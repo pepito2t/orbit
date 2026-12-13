@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Orbit: your whole workday, two keys away</title>
-<meta name="description" content="Orbit is a free, open source desktop workspace for mail, calendar, docs, tasks, pull requests and coding agents. Every action has a shortcut, and your data stays on your machine.">
+<title>Orbit: your whole workday in one window</title>
+<meta name="description" content="Orbit is a free, open source desktop workspace for mail, calendar, notes, tasks, WhatsApp, Telegram, pull requests and coding agents. Your notes stay Markdown files and your data stays on your machine.">
 <meta name="color-scheme" content="dark light">
 <meta name="theme-color" content="#0b0b0d" media="(prefers-color-scheme: dark)">
 <meta name="theme-color" content="#fbfbfc" media="(prefers-color-scheme: light)">
-<meta property="og:title" content="Orbit: your whole workday, two keys away">
-<meta property="og:description" content="Mail, calendar, docs, tasks, pull requests and coding agents in one desktop window. Free and open source.">
+<meta property="og:title" content="Orbit: your whole workday in one window">
+<meta property="og:description" content="Mail, calendar, notes, tasks, chats, pull requests and coding agents in one desktop window. Free and open source.">
 <meta property="og:image" content="https://github.com/pepito2t/orbit/releases/download/readme-assets/home-dark.webp">
 <meta property="og:url" content="https://orbit.tmbk.ch/">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
@@ -38,9 +38,9 @@
 
 <main id="main">
   <section class="hero" aria-labelledby="hero-title">
-    <a class="badge" href="https://github.com/pepito2t/orbit">Free and open source for macOS, Windows and Linux</a>
-    <h1 id="hero-title">Your whole workday, <span class="line">two keys away.</span></h1>
-    <p class="lede">Mail, calendar, docs, tasks, pull requests and coding agents in one desktop window. Every action has a shortcut, and your data stays on your machine.</p>
+    <a class="badge" href="https://github.com/pepito2t/orbit">Free and open source for macOS and Windows</a>
+    <h1 id="hero-title">Your whole workday, <span class="line">in one window.</span></h1>
+    <p class="lede">Mail, calendar, notes, tasks, WhatsApp, Telegram, pull requests and coding agents, linked by @mentions. Your notes stay Markdown files, and your data stays on your machine.</p>
 
     <div class="cta">
       <div class="command">
@@ -58,8 +58,8 @@
 
   <section class="demo" aria-labelledby="demo-title">
     <h2 id="demo-title" class="prompt">
-      <span class="prompt-keys">Go on, press <kbd>G</kbd> then <kbd>M</kbd>.</span>
-      <span class="prompt-touch">Tap a shortcut to switch views.</span>
+      <span class="prompt-keys">Click a view, or press <kbd>G</kbd> then <kbd>M</kbd>.</span>
+      <span class="prompt-touch">Tap a view to switch.</span>
     </h2>
 
     <div class="stage">
@@ -93,7 +93,7 @@
       <button type="button" data-keys="g h" data-file="home" data-label="Home" data-alt="Orbit's Home feed: recent docs, tasks, mail and agent chats, with a preview of the selected doc" aria-pressed="true"><span class="caps"><kbd>G</kbd><kbd>H</kbd></span>Home</button>
       <button type="button" data-keys="g m" data-file="mail" data-label="Mail" data-alt="Mail: every account's folders in the sidebar, Important mail grouped by time, and an open conversation" aria-pressed="false"><span class="caps"><kbd>G</kbd><kbd>M</kbd></span>Mail</button>
       <button type="button" data-keys="g c" data-file="calendar" data-label="Calendar" data-alt="Calendar: a mini month and calendars by account, the week view, and an event with its guests and a Join Google Meet button" aria-pressed="false"><span class="caps"><kbd>G</kbd><kbd>C</kbd></span>Calendar</button>
-      <button type="button" data-keys="g d" data-file="doc" data-label="Docs" data-alt="Docs: a launch plan with a checklist and @mention pills, and the blocks that reference it below" aria-pressed="false"><span class="caps"><kbd>G</kbd><kbd>D</kbd></span>Docs</button>
+      <button type="button" data-keys="g d" data-file="doc" data-label="Notes" data-alt="Notes: a launch plan with a checklist and @mention pills, and the blocks that reference it below" aria-pressed="false"><span class="caps"><kbd>G</kbd><kbd>D</kbd></span>Notes</button>
       <button type="button" data-keys="g t" data-file="tasks" data-label="Tasks" data-alt="Tasks as a kanban board with To do, In progress, Done and Cancelled columns" aria-pressed="false"><span class="caps"><kbd>G</kbd><kbd>T</kbd></span>Tasks</button>
       <button type="button" data-keys="g f" data-file="forges" data-label="Forges" data-alt="Forges: pull requests and issues grouped by reason with their CI state, beside the repo's branches, tags and stashes" aria-pressed="false"><span class="caps"><kbd>G</kbd><kbd>F</kbd></span>Forges</button>
       <button type="button" data-keys="mod+k" data-file="palette" data-label="Command palette" data-alt="The command palette over Home, listing commands with their shortcuts, then recent blocks" aria-pressed="false"><span class="caps"><kbd class="mod">⌘</kbd><kbd>K</kbd></span>Palette</button>
@@ -117,14 +117,30 @@
 
     <section class="feature reveal" aria-labelledby="f-docs">
       <div class="copy-col">
-        <h2 id="f-docs">Docs that stay Markdown files</h2>
-        <p>Every doc is a <code>.md</code> file in a folder you own, so any editor or LLM can read it. Mention a task, a person or a thread with <code>@</code>, and each doc lists what mentions it back.</p>
+        <h2 id="f-docs">Notes that stay your files</h2>
+        <p>Every note is a <code>.md</code> file in a folder you own, and your Obsidian vaults open as they are. The editor shows formatting as you type and reveals the Markdown under the cursor. A <code>.base</code> file turns a folder of notes into a table or cards over their properties, and a <code>.csv</code> opens as a spreadsheet with formulas that Excel reads too.</p>
         <ul class="hints" aria-label="Shortcuts">
-          <li><kbd>@</kbd> mention a block</li>
+          <li><kbd>@</kbd> mention a task, a person or a thread</li>
           <li><kbd>/</kbd> insert a block</li>
         </ul>
       </div>
       <div class="shot"><picture><source media="(prefers-color-scheme: dark)" srcset="https://github.com/pepito2t/orbit/releases/download/readme-assets/doc-editor-dark.webp"><img src="https://github.com/pepito2t/orbit/releases/download/readme-assets/doc-editor-light.webp" width="2400" height="1870" alt="A doc with @mention pills for tasks, people and mail, and its references below" loading="lazy" decoding="async"></picture></div>
+    </section>
+
+    <section class="feature reveal" aria-labelledby="f-tasks">
+      <div class="copy-col">
+        <h2 id="f-tasks">Tasks, and your Trello boards</h2>
+        <p>Orbit tasks as a list or a kanban, with priorities, due dates and assignees. Pick a Trello board and its lists become the columns: drag cards, add them and tick due dates without leaving the window.</p>
+      </div>
+      <div class="shot"><picture><source media="(prefers-color-scheme: dark)" srcset="https://github.com/pepito2t/orbit/releases/download/readme-assets/tasks-board-dark.webp"><img src="https://github.com/pepito2t/orbit/releases/download/readme-assets/tasks-board-light.webp" width="2400" height="1323" alt="Tasks as a kanban board with its columns and cards" loading="lazy" decoding="async"></picture></div>
+    </section>
+
+    <section class="feature reveal" aria-labelledby="f-chats">
+      <div class="copy-col">
+        <h2 id="f-chats">WhatsApp and Telegram beside your work</h2>
+        <p>Both apps behind one Messages button, with their unread counts. Read, reply, send files and voice messages, search a chat and see who has read you.</p>
+      </div>
+      <div class="shot"><picture><source media="(prefers-color-scheme: dark)" srcset="https://github.com/pepito2t/orbit/releases/download/readme-assets/telegram-chat-dark.webp"><img src="https://github.com/pepito2t/orbit/releases/download/readme-assets/telegram-chat-light.webp" width="2400" height="1600" alt="A Telegram chat in Orbit, with messages, a voice message and the composer" loading="lazy" decoding="async"></picture></div>
     </section>
 
     <section class="feature reveal" aria-labelledby="f-review">
@@ -142,9 +158,9 @@
     <section class="feature reveal" aria-labelledby="f-apps">
       <div class="copy-col">
         <h2 id="f-apps">Meetings with their notes</h2>
-        <p>Join a Google Meet from the calendar and its meeting note opens beside the call.</p>
+        <p>Join a Google Meet, Zoom or Teams call in one click from the calendar, Home or the reminder, and its meeting note opens beside the call.</p>
       </div>
-      <div class="shot"><picture><source media="(prefers-color-scheme: dark)" srcset="https://github.com/pepito2t/orbit/releases/download/readme-assets/settings-apps-dialog-dark.webp"><img src="https://github.com/pepito2t/orbit/releases/download/readme-assets/settings-apps-dialog-light.webp" width="2007" height="1660" alt="Settings, Apps: a grid of linkable services with their brand icons" loading="lazy" decoding="async"></picture></div>
+      <div class="shot"><picture><source media="(prefers-color-scheme: dark)" srcset="https://github.com/pepito2t/orbit/releases/download/readme-assets/calendar-week-dark.webp"><img src="https://github.com/pepito2t/orbit/releases/download/readme-assets/calendar-week-light.webp" width="2400" height="1295" alt="The calendar's week view with an event and its Join button" loading="lazy" decoding="async"></picture></div>
     </section>
 
     <section class="feature reveal" aria-labelledby="f-code">
@@ -165,7 +181,7 @@
     <h2 id="local-title">Your data stays on your machine</h2>
     <p class="local-lede">Orbit talks to your mail, calendar and Git providers straight from your computer. There is no Orbit server in between.</p>
     <ul class="facts">
-      <li><strong>One file you own.</strong> Your workspace is one SQLite file, and every doc a Markdown file in <code>~/Documents/Orbit</code>. It works offline.</li>
+      <li><strong>One file you own.</strong> Your workspace is one SQLite file, and every note a Markdown file in <code>~/Documents/Orbit</code>. It works offline.</li>
       <li><strong>Secrets in the keychain.</strong> Passwords, tokens and API keys go to your system keychain, never into the database.</li>
       <li><strong>No telemetry.</strong> No analytics, no tracking, no ads. Sync between devices is opt-in and never includes mail.</li>
     </ul>
@@ -194,7 +210,7 @@
       </div>
       <div>
         <dt>Linux</dt>
-        <dd><p>The <code>.AppImage</code> or <code>.deb</code> from the <a href="https://github.com/pepito2t/orbit/releases/latest">latest release</a>.</p></dd>
+        <dd><p>The <code>.AppImage</code> or <code>.deb</code> from <a href="https://github.com/pepito2t/orbit/releases/tag/v0.7.6">v0.7.6</a>. New Linux builds are paused until macOS is stable.</p></dd>
       </div>
     </dl>
     <div class="note">
@@ -212,11 +228,11 @@
     </details>
     <details>
       <summary>Where is my data?</summary>
-      <p>On your computer. The workspace is one SQLite file in the app data folder, docs are Markdown files in <code>~/Documents/Orbit</code> (or the folder you pick), and sign-in tokens live in your system keychain. Mail and events are fetched straight from your providers and never pass through an Orbit server.</p>
+      <p>On your computer. The workspace is one SQLite file in the app data folder, notes are Markdown files in <code>~/Documents/Orbit</code> (or the folder you pick, Obsidian vaults included), and sign-in tokens live in your system keychain. Mail and events are fetched straight from your providers and never pass through an Orbit server.</p>
     </details>
     <details>
       <summary>Which accounts can I connect?</summary>
-      <p>Gmail and Google Calendar with "Sign in with Google", iCloud with an app-specific password, and any IMAP, SMTP or CalDAV server (Fastmail, Nextcloud, Infomaniak and others). For code: GitHub, GitLab and your local Git repositories. Any website can become a web app in the rail.</p>
+      <p>Gmail and Google Calendar with "Sign in with Google", iCloud with an app-specific password, and any IMAP, SMTP or CalDAV server (Fastmail, Nextcloud, Infomaniak and others). Google Drive, WhatsApp, Telegram and Trello. For code: GitHub, GitLab and your local Git repositories.</p>
     </details>
     <details>
       <summary>Do I need an account?</summary>
@@ -228,7 +244,7 @@
     </details>
     <details>
       <summary>Does it run on Windows and Linux?</summary>
-      <p>Yes. Windows gets an x64 installer, Linux an AppImage and a <code>.deb</code>. Shortcuts use Ctrl where macOS uses ⌘. Meeting links open in your browser.</p>
+      <p>Windows gets an x64 installer with every release. Linux builds stopped at v0.7.6 (AppImage and <code>.deb</code>) while macOS stabilizes. Shortcuts use Ctrl where macOS uses ⌘.</p>
     </details>
   </section>
 </main>

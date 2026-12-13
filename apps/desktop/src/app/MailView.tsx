@@ -265,9 +265,12 @@ export function MailView(props: MailViewProps): JSX.Element {
     setHidden(next);
   };
 
+  // The thread may be the opened one, not the selected one: the selection moves only off itself.
   const moveAway = (thread: ThreadView) => {
-    const next = items()[selected() + 1] ?? items()[selected() - 1];
-    setSelectedId(next?.id ?? null);
+    if (thread.id === current()?.id) {
+      const next = items()[selected() + 1] ?? items()[selected() - 1];
+      setSelectedId(next?.id ?? null);
+    }
     hide(thread.id, true);
   };
 

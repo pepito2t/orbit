@@ -127,8 +127,8 @@ pub struct UploadSession {
 /// What Google answered to one chunk.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Chunk {
-    /// More bytes are expected.
-    More,
+    /// More bytes are expected, from offset `next`: Google may have kept less than was sent.
+    More { next: u64 },
     /// The file is created.
     Done,
 }
@@ -294,6 +294,12 @@ fn decode(bytes: &[u8]) -> String {
 }
 
 /// Reads at most `limit` bytes of the body; `true` when there was more.
+/// "bytes=0-1048575" → 1048576, the first byte Google has not kept.
+fn next_offset(range: &str) -> Option<u64> {
+    let last = range.strip_prefix("bytes=")?.split_once('-')?.1;
+    last.trim().parse::<u64>().ok()?.checked_add(1)
+}
+
 async fn read_capped(
     mut response: reqwest::Response,
     limit: usize,
@@ -504,7 +510,13 @@ impl DriveClient {
             .await?;
         // 308 "Resume Incomplete" is how Google asks for the next chunk.
         if response.status().as_u16() == 308 {
-            return Ok(Chunk::More);
+            let next = response
+                .headers()
+                .get(reqwest::header::RANGE)
+                .and_then(|value| value.to_str().ok())
+                .map_or(Some(0), next_offset)
+                .ok_or_else(|| DriveError::Protocol("unreadable upload range".into()))?;
+            return Ok(Chunk::More { next });
         }
         check(response).await?;
         Ok(Chunk::Done)

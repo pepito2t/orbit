@@ -73,8 +73,9 @@ fn parse_range(header: &str) -> Option<(u32, u32, u32, u32, String)> {
 fn path_after(line: &str, prefix: &str) -> Option<String> {
     let path = line.strip_prefix(prefix)?;
     (path != "/dev/null").then(|| {
-        path.trim_start_matches("a/")
-            .trim_start_matches("b/")
+        path.strip_prefix("a/")
+            .or_else(|| path.strip_prefix("b/"))
+            .unwrap_or(path)
             .to_owned()
     })
 }
@@ -248,6 +249,16 @@ index 1111111..2222222 100644
 +trois
  quatre
 ";
+
+    #[test]
+    fn strips_the_a_and_b_prefixes_only_once() {
+        let diff = DIFF
+            .replace("a/plan.md", "a/a/plan.md")
+            .replace("b/plan.md", "b/b/plan.md");
+        let file = &parse_diff(&diff)[0];
+        assert_eq!(file.path, "b/plan.md");
+        assert_eq!(file.old_path.as_deref(), Some("a/plan.md"));
+    }
 
     #[test]
     fn reads_files_hunks_and_lines() {

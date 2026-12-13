@@ -1,6 +1,7 @@
 import { createEffect, createResource, createSignal, type JSX, onCleanup, Show } from "solid-js";
 import { dataVersion, ready } from "../app/blocks";
 import type { FileViewProps } from "../app/FileView";
+import { pendingSaves } from "../app/pending-saves";
 import { fileTitle } from "../app/plain-files";
 import { showError, showToast } from "../app/state";
 import { commands } from "../bindings";
@@ -59,7 +60,13 @@ export function SheetFile(props: FileViewProps): JSX.Element {
   // Writes run one after another, so each one is checked against the time the previous one left.
   const save = () => {
     timer = undefined;
+    pendingSaves.delete(flush);
     writing = writing.then(write);
+  };
+  const flush = () => {
+    clearTimeout(timer);
+    save();
+    return writing;
   };
 
   // The file changed elsewhere: theirs stays, ours goes to a copy beside it, so neither is lost.
@@ -87,6 +94,7 @@ export function SheetFile(props: FileViewProps): JSX.Element {
     pending = true;
     clearTimeout(timer);
     timer = setTimeout(save, SAVE_DELAY_MS);
+    pendingSaves.add(flush);
   };
   onCleanup(() => {
     if (timer !== undefined) {

@@ -53,6 +53,30 @@ describe("BaseView", () => {
     );
   });
 
+  it("saves a column width to the view it was dragged in, even after switching views", async () => {
+    const writes: string[] = [];
+    mockIPC((command, args) => {
+      if (command === "read_plain_file") {
+        return { text: `${BASE}  - type: table\n    name: Later\n`, modified_ms: 5 };
+      }
+      if (command === "note_rows") return [];
+      if (command === "write_plain_file") {
+        writes.push((args as { text: string }).text);
+        return 6;
+      }
+      return null;
+    });
+    render(() => <BaseView vault="v" path="Books.base" paneIndex={0} focused />);
+    await screen.findByRole("grid", { name: "Books" });
+    const [edge] = screen.getAllByRole("separator", { name: "Resize the column" });
+    fireEvent.keyDown(edge as HTMLElement, { key: "ArrowRight" });
+    fireEvent.click(screen.getByRole("button", { name: "Later" }));
+    await waitFor(() => expect(writes).toHaveLength(1), { timeout: 2000 });
+    const [books, later] = (writes[0] ?? "").split("name: Later");
+    expect(books).toContain("columnSize");
+    expect(later).not.toContain("columnSize");
+  });
+
   it("leaves a note alone when a cell is opened and closed without a change", async () => {
     const calls: { command: string; args: Record<string, unknown> }[] = [];
     mockBase(calls);

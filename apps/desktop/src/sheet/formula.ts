@@ -356,6 +356,8 @@ function compare(left: CellValue, right: CellValue): number {
 /** A range argument, or a single reference, which functions read like a 1x1 range. */
 interface Range {
   cells: CellValue[][];
+  /** Columns the range names; `cells` stops at the data's edge. */
+  width: number;
 }
 
 type Arg = CellValue | Range;
@@ -367,7 +369,7 @@ function isRange(arg: Arg): arg is Range {
 function scalar(arg: Arg): CellValue {
   if (!isRange(arg)) return arg;
   const [row] = arg.cells;
-  if (arg.cells.length === 1 && row?.length === 1) return row[0] ?? null;
+  if (arg.cells.length === 1 && arg.width === 1) return row?.[0] ?? null;
   return new FormulaError("#VALUE!");
 }
 
@@ -438,7 +440,7 @@ function vlookup(args: Arg[]): CellValue {
   if (isError(approximate)) return approximate;
   const index = Math.trunc(column) - 1;
   if (index < 0) return new FormulaError("#VALUE!");
-  if (index >= (tableArg.cells[0]?.length ?? 0)) return new FormulaError("#REF!");
+  if (index >= tableArg.width) return new FormulaError("#REF!");
 
   let match: CellValue[] | undefined;
   for (const row of tableArg.cells) {
@@ -696,16 +698,21 @@ export class SheetEngine {
       case "range": {
         // Cells past the data are empty, so the range stops at the data's edge.
         const bottom = Math.min(node.bottom, this.rows.length - 1);
+        let widest = 0;
+        for (let row = node.top; row <= bottom; row++) {
+          widest = Math.max(widest, this.rows[row]?.length ?? 0);
+        }
+        const end = Math.min(node.right, widest - 1);
         const cells: CellValue[][] = [];
         for (let row = node.top; row <= bottom; row++) {
-          const right = Math.min(node.right, (this.rows[row]?.length ?? 0) - 1);
+          const right = Math.min(end, (this.rows[row]?.length ?? 0) - 1);
           const line: CellValue[] = [];
-          for (let col = node.left; col <= node.right; col++) {
+          for (let col = node.left; col <= end; col++) {
             line.push(col <= right ? this.cell(row, col) : null);
           }
           cells.push(line);
         }
-        return { cells };
+        return { cells, width: node.right - node.left + 1 };
       }
       case "unary": {
         const value = toNumber(scalar(this.evaluate(node.arg)));
@@ -724,7 +731,9 @@ export class SheetEngine {
         if (!builtin) return new FormulaError("#NAME?");
         return builtin(
           node.args.map((arg) =>
-            arg.type === "ref" ? { cells: [[this.cell(arg.row, arg.col)]] } : this.evaluate(arg),
+            arg.type === "ref"
+              ? { cells: [[this.cell(arg.row, arg.col)]], width: 1 }
+              : this.evaluate(arg),
           ),
           this,
         );

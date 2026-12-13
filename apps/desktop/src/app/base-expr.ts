@@ -213,12 +213,14 @@ function durationMs(text: string): number | null {
   return unit === undefined ? null : Number(match[1] ?? 1) * unit;
 }
 
-const ISO_DATE = /^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2})?)?$/;
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$/;
 
 export function asDate(value: unknown): Date | null {
   if (value instanceof Date) return value;
   if (typeof value === "string" && ISO_DATE.test(value)) {
-    const date = new Date(value.length === 10 ? `${value}T00:00:00` : value.replace(" ", "T"));
+    // `Date` reads only `+02:00` offsets everywhere: `+0200` gets its colon.
+    const iso = value.replace(" ", "T").replace(/([+-]\d{2})(\d{2})$/, "$1:$2");
+    const date = new Date(value.length === 10 ? `${value}T00:00:00` : iso);
     return Number.isNaN(date.getTime()) ? null : date;
   }
   return null;

@@ -185,11 +185,19 @@ pub(crate) async fn check(response: reqwest::Response) -> Result<reqwest::Respon
             .and_then(|value| value.to_str().ok())
             .map(str::to_owned)
     };
-    if (status.as_u16() == 403 || status.as_u16() == 429) && exhausted(&response) {
-        let reset = header("x-ratelimit-reset")
-            .or_else(|| header("ratelimit-reset"))
-            .and_then(|value| value.parse::<i64>().ok())
-            .and_then(|seconds| OffsetDateTime::from_unix_timestamp(seconds).ok())
+    let retry_after = header("retry-after").and_then(|value| value.parse::<i64>().ok());
+    // GitHub's secondary limit answers 403 or 429 with Retry-After while quota remains.
+    if (status.as_u16() == 403 || status.as_u16() == 429)
+        && (exhausted(&response) || retry_after.is_some())
+    {
+        let reset = retry_after
+            .map(|seconds| OffsetDateTime::now_utc() + time::Duration::seconds(seconds))
+            .or_else(|| {
+                header("x-ratelimit-reset")
+                    .or_else(|| header("ratelimit-reset"))
+                    .and_then(|value| value.parse::<i64>().ok())
+                    .and_then(|seconds| OffsetDateTime::from_unix_timestamp(seconds).ok())
+            })
             .unwrap_or_else(|| OffsetDateTime::now_utc() + time::Duration::minutes(15));
         return Err(ForgeError::RateLimited(reset));
     }

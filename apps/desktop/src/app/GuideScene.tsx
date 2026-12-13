@@ -48,9 +48,9 @@ function Browser(props: { url: string; crumbs: string[]; button: string }): JSX.
   return (
     <div class={`guide-float w-80 ${surface}`}>
       <div class="flex items-center gap-1.5 border-b border-border px-3 py-2">
-        <span class="size-2 rounded-full bg-[#ff5f57]" />
-        <span class="size-2 rounded-full bg-[#febc2e]" />
-        <span class="size-2 rounded-full bg-[#28c840]" />
+        <span class="size-2 rounded-full bg-window-close" />
+        <span class="size-2 rounded-full bg-window-minimize" />
+        <span class="size-2 rounded-full bg-window-zoom" />
         <span class="ml-2 flex-1 truncate rounded-md bg-hover px-2 py-0.5 font-mono text-[0.625rem] text-muted">
           {props.url}
         </span>
@@ -166,21 +166,21 @@ function Folder(props: { files: string[] }): JSX.Element {
 /** A terminal typing the command. */
 function Terminal(props: { command: string }): JSX.Element {
   return (
-    <div class="guide-float w-80 overflow-hidden rounded-xl border border-border bg-[#0b0b0f] shadow-2xl">
+    <div class="guide-float w-80 overflow-hidden rounded-xl border border-border bg-terminal-bg shadow-2xl">
       <div class="flex gap-1.5 border-b border-on-color/10 px-3 py-2">
-        <span class="size-2 rounded-full bg-[#ff5f57]" />
-        <span class="size-2 rounded-full bg-[#febc2e]" />
-        <span class="size-2 rounded-full bg-[#28c840]" />
+        <span class="size-2 rounded-full bg-window-close" />
+        <span class="size-2 rounded-full bg-window-minimize" />
+        <span class="size-2 rounded-full bg-window-zoom" />
       </div>
       <div
-        class="flex items-center p-4 font-mono text-xs text-[#e6e6e6]"
+        class="flex items-center p-4 font-mono text-xs text-terminal-text"
         style={{ transform: "translateZ(20px)" }}
       >
-        <span class="mr-2 text-[#28c840]">$</span>
+        <span class="mr-2 text-window-zoom">$</span>
         <span class="guide-type inline-block" style={{ "--chars": props.command.length }}>
           {props.command}
         </span>
-        <span class="guide-caret ml-0.5 inline-block h-3.5 w-1.5 bg-[#e6e6e6]" />
+        <span class="guide-caret ml-0.5 inline-block h-3.5 w-1.5 bg-terminal-text" />
       </div>
     </div>
   );

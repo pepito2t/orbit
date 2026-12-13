@@ -38,6 +38,7 @@ mod notifications;
 mod orchestrator;
 mod plain_files;
 mod providers;
+mod quit;
 mod search;
 mod settings_file;
 mod storage;
@@ -617,7 +618,7 @@ pub fn run() -> anyhow::Result<()> {
         .context("tauri runtime failed")?
         .run(|app, event| {
             if let tauri::RunEvent::ExitRequested { code, api, .. } = &event {
-                mail::outbox::on_exit_requested(app, *code, api);
+                quit::on_exit_requested(app, *code, api);
             }
         });
     Ok(())

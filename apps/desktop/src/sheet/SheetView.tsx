@@ -10,6 +10,7 @@ import {
   For,
   Index,
   type JSX,
+  on,
   onCleanup,
   Show,
 } from "solid-js";
@@ -201,6 +202,20 @@ export function SheetView(props: {
     overscan: 10,
     paddingStart: HEADER_HEIGHT,
   });
+  const columnVirtualizer = createVirtualizer({
+    horizontal: true,
+    get count() {
+      return columns();
+    },
+    getScrollElement: () => scroller ?? null,
+    estimateSize: widthOf,
+    overscan: 4,
+    paddingStart: ROW_HEADER_WIDTH,
+  });
+  // Widths are read once per column and cached: a resize must drop the cache.
+  createEffect(on(widths, () => columnVirtualizer.measure(), { defer: true }));
+  const shownColumns = () => columnVirtualizer.getVirtualItems().map((item) => item.index);
+  const leadingWidth = () => offset(shownColumns()[0] ?? 0);
 
   const reveal = (cell: Cell) => {
     const index = position(cell.row);
@@ -416,6 +431,23 @@ export function SheetView(props: {
     });
   };
 
+  const saveWidths = () => {
+    if (props.widthsKey)
+      localStorage.setItem(`orbit.sheet.widths:${props.widthsKey}`, JSON.stringify(widths()));
+  };
+  // Widths follow their column when columns are inserted or deleted before it.
+  const spliceWidths = (at: number, deleted: number, inserted: number) => {
+    if (widths().length <= at) return;
+    const next = widths().slice();
+    next.splice(at, deleted, ...Array<number>(inserted).fill(DEFAULT_WIDTH));
+    setWidths(next);
+    saveWidths();
+  };
+  const insertColumnsAt = (at: number) => {
+    commit(insertColumns(rows(), at, 1));
+    spliceWidths(at, 0, 1);
+  };
+
   const startResize = (event: PointerEvent, col: number) => {
     event.preventDefault();
     event.stopPropagation();
@@ -430,8 +462,7 @@ export function SheetView(props: {
     const onUp = () => {
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
-      if (props.widthsKey)
-        localStorage.setItem(`orbit.sheet.widths:${props.widthsKey}`, JSON.stringify(widths()));
+      saveWidths();
     };
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
@@ -452,12 +483,15 @@ export function SheetView(props: {
   const columnItems = (): RowMenuItem[] => {
     const { at, count } = selectedColumns();
     return [
-      { label: t("Insert column left"), run: () => commit(insertColumns(rows(), at, 1)) },
-      { label: t("Insert column right"), run: () => commit(insertColumns(rows(), at + count, 1)) },
+      { label: t("Insert column left"), run: () => insertColumnsAt(at) },
+      { label: t("Insert column right"), run: () => insertColumnsAt(at + count) },
       {
         label: count > 1 ? t("Delete {count} columns", { count }) : t("Delete column"),
         danger: true,
-        run: () => commit(deleteColumns(rows(), at, count)),
+        run: () => {
+          commit(deleteColumns(rows(), at, count));
+          spliceWidths(at, count, 0);
+        },
       },
     ];
   };
@@ -523,7 +557,6 @@ export function SheetView(props: {
   const active = () => anchor();
   const barText = () => editing()?.text ?? cellText(rows(), active().row, active().col);
   const totalWidth = () => ROW_HEADER_WIDTH + offset(columns());
-  const columnIndices = createMemo(() => Array.from({ length: columns() }, (_, col) => col));
 
   return (
     <div class="flex h-full min-h-0 flex-col bg-bg text-text">
@@ -631,7 +664,8 @@ export function SheetView(props: {
                 class="sticky left-0 z-10 shrink-0 border-r border-border bg-elev-1"
                 style={{ width: `${ROW_HEADER_WIDTH}px` }}
               />
-              <Index each={columnIndices()}>
+              <div class="shrink-0" style={{ width: `${leadingWidth()}px` }} />
+              <Index each={shownColumns()}>
                 {(col) => (
                   <div
                     data-row-key={`col:${col()}`}
@@ -681,7 +715,8 @@ export function SheetView(props: {
                     >
                       {row() + 1}
                     </div>
-                    <Index each={columnIndices()}>
+                    <div class="shrink-0" style={{ width: `${leadingWidth()}px` }} />
+                    <Index each={shownColumns()}>
                       {(col) => {
                         const value = () => computed().value(row(), col());
                         return (
