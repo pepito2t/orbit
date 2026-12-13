@@ -21,6 +21,7 @@ import {
   For,
   type JSX,
   Match,
+  on,
   Show,
   Switch,
 } from "solid-js";
@@ -42,6 +43,7 @@ import { approve, canRerunCi, canReview, rerunCi, setChangesAsked } from "./forg
 import {
   activeForgeAccount,
   CI_LABELS,
+  firstPerAccount,
   INBOX_LABEL,
   INVOLVEMENT_LABELS,
   type InboxFilter,
@@ -120,6 +122,9 @@ export async function itemToTask(id: string): Promise<void> {
   }
 }
 
+/** Rows per account while every account shows; the footer row brings the rest. */
+const FIRST_PER_ACCOUNT = 3;
+
 /** The forge inbox; `onAddRepo` is offered too while Forges has no repo either. `current`: the
  * item under review beside the list, which moving in the list opens instead. */
 export function ForgeView(props: {
@@ -142,10 +147,26 @@ export function ForgeView(props: {
     () => ({ account: props.filter?.forgeRepo ? null : activeAccount(), version: dataVersion() }),
     ({ account }) => commands.forgeInbox(account),
   );
-  const items = createMemo(() =>
+  const allItems = createMemo(() =>
     inboxOrder((ready(inbox) ?? []).filter((item) => inInbox(item, props.filter ?? {}))),
   );
   const [selectedId, setSelectedId] = createSignal<string | null>(null);
+  const [expanded, setExpanded] = createSignal(false);
+  createEffect(
+    on(
+      () => props.filter,
+      () => setExpanded(false),
+      { defer: true },
+    ),
+  );
+  const capped = createMemo(() => firstPerAccount(allItems(), FIRST_PER_ACCOUNT));
+  // An item opened from elsewhere stays reachable even when it is past its account's first few.
+  const showsAll = () =>
+    expanded() ||
+    !showsAccount() ||
+    (props.current !== undefined &&
+      !capped().shown.some((item) => item.block_id === props.current));
+  const items = () => (showsAll() ? allItems() : capped().shown);
   createEffect(() => {
     if (props.current) setSelectedId(props.current);
   });
@@ -223,7 +244,7 @@ export function ForgeView(props: {
       >
         <InboxHeader
           filter={props.filter ?? {}}
-          items={items()}
+          items={allItems()}
           accounts={switchable()}
           logins={new Map((ready(accounts) ?? []).map((entry) => [entry.id, entry.login]))}
           activeAccount={activeAccount()}
@@ -259,6 +280,22 @@ export function ForgeView(props: {
               if (inNewPane) openBlock(item.block_id, true, props.paneIndex);
               else openItem(item.block_id);
             }}
+            footer={
+              <Show when={!showsAll() && capped().hidden > 0}>
+                <button
+                  type="button"
+                  onClick={() => setExpanded(true)}
+                  class="mx-1.5 mt-1 flex h-6 w-[calc(100%-0.75rem)] items-center rounded-full border border-border bg-elev-1 px-2.5 text-meta text-muted hover:bg-hover hover:text-text"
+                >
+                  {capped().hiddenAccounts === 1
+                    ? t("{count} more from 1 account", { count: capped().hidden })
+                    : t("{count} more from {accounts} accounts", {
+                        count: capped().hidden,
+                        accounts: capped().hiddenAccounts,
+                      })}
+                </button>
+              </Show>
+            }
             sectionOf={(item) =>
               props.filter?.involvement || props.filter?.forgeRepo
                 ? undefined
