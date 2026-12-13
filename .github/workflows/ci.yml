@@ -16,7 +16,47 @@ permissions:
   contents: read
 
 jobs:
+  # Rust jobs run only when a pull request touches Rust, native, dependency or CI files; main runs everything.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      rust: ${{ steps.diff.outputs.rust }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name == 'pull_request'
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - id: diff
+        shell: bash
+        run: |
+          if [ "$GITHUB_EVENT_NAME" != pull_request ]; then
+            echo "rust=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # A pull_request checkout is the test merge commit: HEAD^1 is the base, so this is what merging brings.
+          files=$(git diff --name-only HEAD^1 HEAD)
+          echo "$files"
+          pattern='^(crates/|apps/desktop/src-tauri/|\.cargo/|\.github/|Cargo\.(toml|lock)$|rust-toolchain\.toml$|clippy\.toml$|rustfmt\.toml$|package\.json$|apps/desktop/package\.json$|pnpm-(lock|workspace)\.yaml$)'
+          if grep -qE "$pattern" <<< "$files"; then rust=true; else rust=false; fi
+          echo "rust=$rust" | tee -a "$GITHUB_OUTPUT"
+
+  frontend:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Also builds the frontend (pnpm build).
+      - uses: ./.github/actions/setup
+        with:
+          rust: "false"
+      - run: pnpm check
+      - run: pnpm test
+
   lint:
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-22.04
     timeout-minutes: 30
     steps:
@@ -24,14 +64,10 @@ jobs:
       - uses: ./.github/actions/setup
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
-      - run: pnpm check
-      - name: Typed bindings are up to date
-        run: |
-          pnpm bindings
-          git diff --exit-code apps/desktop/src/bindings.ts
 
   test-build:
-    needs: lint
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-22.04
     timeout-minutes: 60
     steps:
@@ -40,8 +76,10 @@ jobs:
       - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
         with:
           tool: cargo-nextest
+      # Runs the export_bindings test too, which rewrites bindings.ts.
       - run: cargo nextest run --workspace
-      - run: pnpm test
+      - name: Typed bindings are up to date
+        run: git diff --exit-code apps/desktop/src/bindings.ts
       # Updater artifacts need the release signing key, which only release.yml gets.
       - run: pnpm tauri build --config '{"bundle":{"createUpdaterArtifacts":false}}'
       - name: Smoke launch (app must still be running after 10 s)
@@ -51,6 +89,7 @@ jobs:
           xvfb-run -a timeout 10s target/release/orbit-desktop || code=$?
           if [ "$code" -ne 124 ]; then echo "app exited early with code $code"; exit 1; fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name != 'pull_request'
         with:
           name: orbit-${{ runner.os }}
           path: target/release/bundle/
@@ -59,6 +98,8 @@ jobs:
 
   compile:
     # GitHub-hosted (free for a public repo): proves the app still builds on macOS and Windows.
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -70,3 +111,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
       - run: cargo clippy --workspace --all-targets -- -D warnings
+
+  # The one check to require: skipped jobs pass, a failed or cancelled one fails it.
+  ci-ok:
+    needs: [changes, frontend, lint, test-build, compile]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every needed job passed or was skipped
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1
