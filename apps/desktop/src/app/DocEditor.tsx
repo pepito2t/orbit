@@ -32,6 +32,7 @@ import { mentionSuggestion, renderPill } from "./mention-suggestion";
 import { focusPaneElement, showToast } from "./state";
 
 const SAVE_DELAY_MS = 600;
+const MAX_FILE_BYTES = 50 * 1024 * 1024;
 
 type SaveState = "saved" | "saving" | "error" | "reloaded";
 
@@ -292,7 +293,10 @@ export function DocEditor(props: DocEditorProps): JSX.Element {
   };
 
   /** Pasted or picked files (no path on disk): their bytes are stored next to the doc. */
-  const addBlobs = (blobs: File[]) => {
+  const addBlobs = (all: File[]) => {
+    // Sent as a number array: refuse what Rust would refuse anyway before serializing it.
+    const blobs = all.filter((blob) => blob.size <= MAX_FILE_BYTES);
+    if (blobs.length < all.length) showToast(t("Files in a doc are limited to 50 MB."), "error");
     if (!editor || blobs.length === 0) return;
     const at = editor.state.selection.to;
     void addFiles(
