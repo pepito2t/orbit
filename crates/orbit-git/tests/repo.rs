@@ -158,6 +158,39 @@ fn history_branches_and_the_graph() {
 }
 
 #[test]
+fn a_remote_with_its_own_push_url_is_listed_once() {
+    let dir = repo();
+    sh(
+        &dir,
+        &["remote", "add", "origin", "https://github.com/o/r.git"],
+    );
+    sh(
+        &dir,
+        &[
+            "remote",
+            "set-url",
+            "--push",
+            "origin",
+            "git@github.com:o/r.git",
+        ],
+    );
+    sh(
+        &dir,
+        &["remote", "add", "upstream", "https://github.com/u/r.git"],
+    );
+    assert_eq!(
+        Repo::open(&dir).unwrap().remote_urls().unwrap(),
+        [
+            ("origin".to_owned(), "https://github.com/o/r.git".to_owned()),
+            (
+                "upstream".to_owned(),
+                "https://github.com/u/r.git".to_owned()
+            ),
+        ]
+    );
+}
+
+#[test]
 fn the_first_push_goes_to_the_only_remote_whatever_its_name() {
     let remote = temp("upstream");
     sh(

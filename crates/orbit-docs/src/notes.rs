@@ -44,10 +44,14 @@ pub fn split_front_matter(text: &str) -> (&str, &str) {
 }
 
 fn value_of<'a>(front_matter: &'a str, key: &str) -> Option<&'a str> {
-    front_matter.lines().find_map(|line| {
-        let value = line.strip_prefix(key)?.trim_start().strip_prefix(':')?;
-        Some(value.trim().trim_matches(['"', '\'']))
-    })
+    front_matter
+        .lines()
+        .find_map(|line| Some(line_value(line, key)?.trim().trim_matches(['"', '\''])))
+}
+
+/// What follows `key:` on a front matter line, `None` when the line sets another key.
+fn line_value<'a>(line: &'a str, key: &str) -> Option<&'a str> {
+    line.strip_prefix(key)?.trim_start().strip_prefix(':')
 }
 
 /// The block id a note's front matter carries, if any.
@@ -77,7 +81,9 @@ pub fn note_text(front_matter: &str, id: Uuid, version: Option<&str>, body: &str
             closing = if trimmed == "..." { "...\n" } else { "---\n" };
             break;
         }
-        if !trimmed.starts_with(NOTE_ID_KEY) && !trimmed.starts_with(NOTE_VERSION_KEY) {
+        if line_value(trimmed, NOTE_ID_KEY).is_none()
+            && line_value(trimmed, NOTE_VERSION_KEY).is_none()
+        {
             kept.push_str(line);
         }
     }
@@ -217,6 +223,16 @@ mod tests {
         assert_eq!(split_front_matter("Text\n---\n"), ("", "Text\n---\n"));
         let crlf = "---\r\na: 1\r\n---\r\n\r\nBody";
         assert_eq!(split_front_matter(crlf).1, "Body");
+    }
+
+    #[test]
+    fn keys_that_only_start_like_orbit_ones_are_kept() {
+        let id = Uuid::now_v7();
+        let front = "---\norbit-identity: me\norbit-versioning: on\n---\n";
+        assert_eq!(
+            note_text(front, id, None, "x"),
+            format!("---\n{NOTE_ID_KEY}: {id}\norbit-identity: me\norbit-versioning: on\n---\n\nx")
+        );
     }
 
     #[test]

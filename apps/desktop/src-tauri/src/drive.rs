@@ -13,7 +13,7 @@ use orbit_store::mail::MailAccount;
 use orbit_store::Store;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State};
-use tokio::io::AsyncReadExt;
+use tokio::io::{AsyncReadExt, AsyncSeekExt};
 
 use crate::drop::DroppedPaths;
 use crate::error::CommandError;
@@ -630,11 +630,15 @@ impl Google<'_> {
                 .map_err(describe)?
             {
                 Chunk::Done => return Ok(()),
-                Chunk::More if offset + (size as u64) < total => {
-                    offset += size as u64;
+                // Without progress the same chunk would be sent forever.
+                Chunk::More { next } if next > offset && next < total => {
+                    offset = next;
+                    file.seek(std::io::SeekFrom::Start(offset))
+                        .await
+                        .map_err(|_| "Couldn't read this file.".to_owned())?;
                     progress(offset);
                 }
-                Chunk::More => return Err("Google Drive error.".to_owned()),
+                Chunk::More { .. } => return Err("Google Drive error.".to_owned()),
             }
         }
     }

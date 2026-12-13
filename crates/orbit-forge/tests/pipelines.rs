@@ -4,7 +4,7 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Redirect};
 use axum::routing::get;
 use axum::Router;
-use orbit_forge::GitHub;
+use orbit_forge::{GitHub, GitLab};
 
 async fn serve(router: Router) -> String {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -39,4 +39,25 @@ async fn a_github_job_log_follows_the_redirect_without_the_token() {
         .unwrap();
     assert_eq!(log.lines().count(), 400);
     assert!(log.ends_with("step 450"));
+}
+
+#[tokio::test]
+async fn a_gitlab_log_bigger_than_the_kept_tail_still_ends_on_its_last_lines() {
+    let gitlab = serve(Router::new().route(
+        "/projects/{project}/jobs/9/trace",
+        get(|| async {
+            (1..=200_000)
+                .map(|n| format!("compiling crate number {n}\n"))
+                .collect::<String>()
+        }),
+    ))
+    .await;
+    let log = GitLab::new(&gitlab, "glpat")
+        .unwrap()
+        .job_log("g/p", 9)
+        .await
+        .unwrap();
+    assert_eq!(log.lines().count(), 400);
+    assert!(log.starts_with("compiling crate number 199601\n"));
+    assert!(log.ends_with("compiling crate number 200000"));
 }

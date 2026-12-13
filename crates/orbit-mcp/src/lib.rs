@@ -189,6 +189,25 @@ fn fail(error: impl std::fmt::Display) -> String {
     error.to_string()
 }
 
+fn modified(path: &Path) -> Result<std::time::SystemTime, String> {
+    std::fs::metadata(path)
+        .and_then(|metadata| metadata.modified())
+        .map_err(fail)
+}
+
+/// Writes `contents` unless the file changed since it was read at modification time `seen`:
+/// overwriting would drop that edit.
+fn write_if_unchanged(
+    path: &Path,
+    contents: &str,
+    seen: std::time::SystemTime,
+) -> Result<(), String> {
+    if modified(path)? != seen {
+        return Err("the note changed while appending to it; append again".into());
+    }
+    write_atomic(path, contents).map(|_| ()).map_err(fail)
+}
+
 fn parse_id(text: &str) -> Result<Uuid, String> {
     Uuid::parse_str(text.trim()).map_err(|_| format!("`{text}` is not a block id"))
 }
@@ -607,12 +626,12 @@ impl OrbitServer {
         if let Some((path, _)) = self.vault_path(id).await? {
             // A plain text append: the rest of the note stays byte for byte as it was. The
             // app's vault watcher then refreshes the cache and resolves any [[wikilinks]].
+            let seen = modified(&path)?;
             let current = tokio::fs::read_to_string(&path).await.map_err(fail)?;
             let updated = format!("{}\n\n{addition}\n", current.trim_end());
-            tokio::task::spawn_blocking(move || write_atomic(&path, &updated))
+            tokio::task::spawn_blocking(move || write_if_unchanged(&path, &updated, seen))
                 .await
-                .map_err(fail)?
-                .map_err(fail)?;
+                .map_err(fail)??;
             workspace::touch(&self.store, id).await.map_err(fail)?;
         } else {
             // Merged from another device, not rendered yet: its Markdown predates the merge, and
@@ -709,6 +728,23 @@ impl ServerHandler for OrbitServer {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_note_changed_since_it_was_read_is_not_overwritten() {
+        let path = std::env::temp_dir().join(format!("orbit-mcp-{}.md", super::Uuid::now_v7()));
+        std::fs::write(&path, "Plan").unwrap();
+        let seen = super::modified(&path).unwrap();
+        let file = std::fs::File::options().write(true).open(&path).unwrap();
+        file.set_modified(seen + std::time::Duration::from_secs(5))
+            .unwrap();
+        drop(file);
+        assert!(super::write_if_unchanged(&path, "Plan\n\nMardi\n", seen).is_err());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "Plan");
+        let seen = super::modified(&path).unwrap();
+        super::write_if_unchanged(&path, "Plan\n\nMardi\n", seen).unwrap();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "Plan\n\nMardi\n");
+        std::fs::remove_file(&path).unwrap();
+    }
+
     #[test]
     fn only_listed_tools_count_as_reads() {
         assert!(!super::writes("search_blocks"));
