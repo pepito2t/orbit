@@ -10,11 +10,11 @@ import { errorMessage } from "./errors";
 import { ForgePanel } from "./ForgePanel";
 import { back, dropCurrentRoute, withTab } from "./layout";
 import { MailThread } from "./MailThread";
+import { MetaRow } from "./MetaRow";
 import { References } from "./References";
 import { focusPaneIfIdle, updateLayout } from "./state";
 import { TaskFields } from "./TaskFields";
 import { TagPicker } from "./tags";
-import { relativeTime } from "./time-groups";
 
 interface BlockViewProps {
   id: string;
@@ -35,14 +35,6 @@ function locationLabel(kind: BlockKind, vaultName: string | undefined): string {
   if (kind === "task") return t("Tasks");
   if (kind !== "doc") return KIND_META[kind].label;
   return vaultName ? `${t("Docs")} / ${vaultName}` : t("Docs");
-}
-
-/** Words a reader sees: link targets and Markdown marks are not words. */
-export function wordCount(markdown: string): number {
-  return markdown
-    .replace(/\]\([^)]*\)/g, "]")
-    .split(/\s+/)
-    .filter((word) => /[\p{L}\p{N}]/u.test(word)).length;
 }
 
 export function BlockView(props: BlockViewProps): JSX.Element {
@@ -131,39 +123,29 @@ export function BlockView(props: BlockViewProps): JSX.Element {
               >
                 {locationLabel(current().block.kind, ready(doc)?.vault?.vault_name)}
               </span>
-              <Show when={current().block.kind === "doc"}>
-                <DocActions
-                  id={current().block.id}
-                  title={displayTitle(current().block)}
-                  favorite={current().favorite}
-                  markdown={ready(doc)?.markdown}
-                />
-              </Show>
+              <div class="flex items-center gap-1">
+                <Show
+                  when={current().block.kind !== "task" && current().block.kind !== "mail_thread"}
+                >
+                  <TagPicker blockId={current().block.id} selected={current().tags} compact />
+                </Show>
+                <Show when={current().block.kind === "doc"}>
+                  <DocActions
+                    id={current().block.id}
+                    title={displayTitle(current().block)}
+                    favorite={current().favorite}
+                    markdown={ready(doc)?.markdown}
+                  />
+                </Show>
+              </div>
             </div>
             <Title block={current().block} renamable={!current().in_vault} />
             <Show when={current().block.kind !== "mail_thread"}>
-              <div class="flex min-h-7 flex-wrap items-center gap-x-2 gap-y-1 text-meta text-muted">
-                <span
-                  title={t("Created {time}", {
-                    time: relativeTime(new Date(current().block.created_at)),
-                  })}
-                >
-                  {t("Edited {time}", { time: relativeTime(new Date(current().block.updated_at)) })}
-                </span>
-                <Show when={ready(doc)?.markdown}>
-                  {(markdown) => (
-                    <>
-                      <span aria-hidden="true">•</span>
-                      <span>{t("{count} words", { count: wordCount(markdown()) })}</span>
-                    </>
-                  )}
-                </Show>
-                <Show when={current().block.kind !== "task"}>
-                  <span class="ml-auto">
-                    <TagPicker blockId={current().block.id} selected={current().tags} />
-                  </span>
-                </Show>
-              </div>
+              <MetaRow
+                block={current().block}
+                markdown={ready(doc)?.markdown}
+                vaultName={ready(doc) && (ready(doc)?.vault?.vault_name ?? null)}
+              />
               <Show when={current().block.kind === "task"}>
                 <TaskFields summary={current()} />
               </Show>

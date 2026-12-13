@@ -111,6 +111,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             commands::mark_read,
             commands::set_archived,
             docs::get_doc,
+            docs::reveal_doc_source,
             docs::save_doc,
             docs::docs_to_render,
             docs::save_render,

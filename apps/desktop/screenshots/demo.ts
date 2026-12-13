@@ -2148,6 +2148,7 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
     version: null,
     file_edit: null,
   }),
+  reveal_doc_source: () => null,
   docs_to_render: () => [],
   save_render: () => null,
   keep_orbit_version: () => null,

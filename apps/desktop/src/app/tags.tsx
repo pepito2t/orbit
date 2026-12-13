@@ -8,7 +8,7 @@ import { fuzzyFilter } from "../command/fuzzy";
 import { t } from "../i18n";
 import { mutedColor, TAG_COLORS } from "../theme/tag-colors";
 import { Chip } from "../ui/Chip";
-import { NO_TEXT_ASSIST } from "../ui/inputs";
+import { iconButton, NO_TEXT_ASSIST } from "../ui/inputs";
 import { dataVersion, notifyDataChanged, ready } from "./blocks";
 import { errorMessage } from "./errors";
 
@@ -19,6 +19,8 @@ export function TagPill(props: { tag: Tag }): JSX.Element {
 interface TagPickerProps {
   blockId: string;
   selected: Tag[];
+  /** Only the icon while no tag is set, as in a toolbar. */
+  compact?: boolean;
 }
 
 /** Popover to toggle a block's tags and create new ones, shared by every block type. */
@@ -64,9 +66,20 @@ export function TagPicker(props: TagPickerProps): JSX.Element {
 
   return (
     <Popover placement="bottom-start" gutter={6}>
-      <Popover.Trigger class="flex h-7 items-center gap-1.5 rounded-md px-2 text-muted hover:bg-hover hover:text-text">
-        <TagIcon size={14} />
-        <Show when={props.selected.length > 0} fallback={<span>{t("Tags")}</span>}>
+      <Popover.Trigger
+        aria-label={props.compact && props.selected.length === 0 ? t("Tags") : undefined}
+        title={t("Tags")}
+        class={
+          props.compact && props.selected.length === 0
+            ? `${iconButton} size-7`
+            : "flex h-7 items-center gap-1.5 rounded-md px-2 text-muted hover:bg-hover hover:text-text"
+        }
+      >
+        <TagIcon size={props.compact ? 15 : 14} />
+        <Show
+          when={props.selected.length > 0}
+          fallback={props.compact ? null : <span>{t("Tags")}</span>}
+        >
           <span class="flex flex-wrap gap-1">
             <For each={props.selected}>{(tag) => <TagPill tag={tag} />}</For>
           </span>
