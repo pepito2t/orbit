@@ -6,7 +6,8 @@ use base64::Engine;
 use orbit_core::ports::BlockRepository;
 use orbit_core::Uuid;
 use orbit_docs::{
-    attachment_file, safe_attachment_name, store_attachment, AttachmentError, ATTACHMENTS_DIR,
+    attachment_file, safe_attachment_name, store_attachment, store_attachment_bytes,
+    AttachmentError, ATTACHMENTS_DIR,
 };
 use orbit_mail::content_type_of;
 use orbit_store::Store;
@@ -77,15 +78,42 @@ async fn attach(
     let link = tokio::task::spawn_blocking(move || store_attachment(&source, &folder))
         .await
         .map_err(CommandError::internal)?
-        .map_err(|error| match error {
-            AttachmentError::TooLarge => {
-                CommandError::invalid("Files in a doc are limited to 50 MB.")
-            }
-            AttachmentError::NotAFile => {
-                CommandError::invalid("Only files can be attached, not folders.")
-            }
-            AttachmentError::Io(error) => error.into(),
-        })?;
+        .map_err(attach_error)?;
+    Ok(DocFile {
+        image: is_image(&name),
+        name,
+        link,
+    })
+}
+
+fn attach_error(error: AttachmentError) -> CommandError {
+    match error {
+        AttachmentError::TooLarge => CommandError::invalid("Files in a doc are limited to 50 MB."),
+        AttachmentError::NotAFile => {
+            CommandError::invalid("Only files can be attached, not folders.")
+        }
+        AttachmentError::Io(error) => error.into(),
+    }
+}
+
+/// Saves a file pasted into a doc (clipboard bytes) next to it and returns how to link it.
+#[tauri::command]
+#[specta::specta]
+pub async fn paste_doc_file(
+    app: AppHandle,
+    store: State<'_, Store>,
+    id: Uuid,
+    name: String,
+    bytes: Vec<u8>,
+) -> Result<DocFile, CommandError> {
+    let folder = folder_of(&store, &files_root(&app)?, id).await?;
+    let name = safe_attachment_name(&name);
+    let stored = name.clone();
+    let link =
+        tokio::task::spawn_blocking(move || store_attachment_bytes(&bytes, &stored, &folder))
+            .await
+            .map_err(CommandError::internal)?
+            .map_err(attach_error)?;
     Ok(DocFile {
         image: is_image(&name),
         name,

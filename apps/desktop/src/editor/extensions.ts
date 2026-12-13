@@ -1,4 +1,5 @@
 import type { AnyExtension } from "@tiptap/core";
+import { CodeBlockLowlight } from "@tiptap/extension-code-block-lowlight";
 import { TaskItem, TaskList } from "@tiptap/extension-list";
 import { TableKit } from "@tiptap/extension-table";
 import { Placeholder } from "@tiptap/extensions";
@@ -6,14 +7,25 @@ import { Markdown } from "@tiptap/markdown";
 import StarterKit from "@tiptap/starter-kit";
 import type { SuggestionOptions } from "@tiptap/suggestion";
 import type { LoroDoc } from "loro-crdt";
+import { common, createLowlight } from "lowlight";
 import { t } from "../i18n";
+import { Callout, CalloutTitle } from "./callout";
+import { Embed } from "./embeds";
+import { FootnoteDefinition, FootnoteReference } from "./footnote";
 import { OrbitImage } from "./image";
 import { LoroCollab } from "./loro";
+import { Highlight, TextColor } from "./marks";
+import { MathEditing, OrbitBlockMath, OrbitInlineMath } from "./math";
 import { type MentionAttrs, OrbitMention } from "./mention";
+
+const lowlight = createLowlight(common);
+export const CODE_LANGUAGES = lowlight.listLanguages().sort();
 
 export interface EditorSetup {
   /** Orbit docs sync with Loro; vault docs edit plain Markdown. */
   loroDoc: LoroDoc | null;
+  /** The doc being edited, handed to embed renderers. */
+  docId?: string;
   wikiTargets: Map<string, string>;
   renderPill?: (attrs: MentionAttrs, dom: HTMLElement) => () => void;
   mentionSuggestion?: Partial<SuggestionOptions>;
@@ -28,7 +40,19 @@ export function editorExtensions(setup: EditorSetup): AnyExtension[] {
     StarterKit.configure({
       undoRedo: setup.loroDoc ? false : undefined,
       link: { openOnClick: false },
+      codeBlock: false,
     }),
+    CodeBlockLowlight.configure({ lowlight, defaultLanguage: null }),
+    Highlight,
+    TextColor,
+    CalloutTitle,
+    Callout,
+    FootnoteReference,
+    FootnoteDefinition,
+    OrbitInlineMath.configure({ katexOptions: { throwOnError: false } }),
+    OrbitBlockMath.configure({ katexOptions: { throwOnError: false, displayMode: true } }),
+    MathEditing,
+    Embed.configure({ docId: setup.docId ?? null }),
     TaskList,
     TaskItem.configure({ nested: true }),
     TableKit.configure({ table: { resizable: false } }),
@@ -68,4 +92,12 @@ export function keepsText(original: string, rewritten: string): boolean {
 /** The editor writes `\n`; a note read with CRLF line endings is written back with them. */
 export function withLineEnding(markdown: string, lineEnding: string): string {
   return lineEnding === "\r\n" ? markdown.replace(/\r?\n/g, "\r\n") : markdown;
+}
+
+const FRONT_MATTER = /^---\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)(?:[ \t]*\r?\n)*/;
+
+/** A note's YAML front matter (with the blank lines after it) and its body. */
+export function splitFrontMatter(markdown: string): [front: string, body: string] {
+  const front = FRONT_MATTER.exec(markdown)?.[0] ?? "";
+  return [front, markdown.slice(front.length)];
 }
