@@ -22,4 +22,15 @@ export const FR_SHEETS: Readonly<Record<string, string>> = {
   "Filter by this value": "Filtrer sur cette valeur",
   Cut: "Couper",
   Paste: "Coller",
+  "{title} (my edits)": "{title} (mes modifications)",
+  "This sheet changed elsewhere; your edits are in {path}.":
+    "Ce tableur a changé ailleurs ; tes modifications sont dans {path}.",
+  "New sheet": "Nouveau tableur",
+  "Untitled sheet": "Tableur sans titre",
+  "Loading the sheet": "Chargement du tableur",
+  "Couldn't open this sheet.": "Impossible d'ouvrir ce tableur.",
+  "Couldn't save this sheet.": "Impossible d'enregistrer ce tableur.",
+  "Couldn't create the sheet.": "Impossible de créer le tableur.",
+  "Choose a notes folder in Settings › Data first.":
+    "Choisis d'abord un dossier de notes dans Réglages › Données.",
 };
