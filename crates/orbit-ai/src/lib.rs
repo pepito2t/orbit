@@ -15,7 +15,7 @@ use tokio::sync::Notify;
 
 pub use agent::{run_agent, run_call, Outcome, ToolHost, ToolKind, MAX_ITERATIONS};
 pub use anthropic::Anthropic;
-pub use models::{list_models, Dialect};
+pub use models::{fast_model, list_models, Dialect};
 pub use openai::OpenAiCompatible;
 
 #[derive(Debug, thiserror::Error)]

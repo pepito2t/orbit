@@ -5,6 +5,7 @@ import Paperclip from "lucide-solid/icons/paperclip";
 import Plus from "lucide-solid/icons/plus";
 import Square from "lucide-solid/icons/square";
 import X from "lucide-solid/icons/x";
+import Zap from "lucide-solid/icons/zap";
 import { createResource, createSignal, For, type JSX, Show } from "solid-js";
 import {
   type Block_Serialize,
@@ -71,6 +72,9 @@ export function AgentComposer(props: {
   initialContext?: Block_Serialize[];
   /** Text already in the field when the composer opens. */
   initialText?: string;
+  /** Whether the chat runs on its provider's fast model; the Fast chip shows unless null. */
+  fast?: boolean | null;
+  onFast?: (fast: boolean) => void;
   onSend: (message: AgentMessage) => Promise<boolean>;
 }): JSX.Element {
   let field: HTMLTextAreaElement | undefined;
@@ -456,6 +460,18 @@ export function AgentComposer(props: {
                 class={`${chip} shrink-0`}
               >
                 <Paperclip size={12} />
+              </button>
+            </Show>
+            <Show when={props.fast != null && props.onFast}>
+              <button
+                type="button"
+                aria-pressed={props.fast === true}
+                title={t("Answer with the provider's fast model")}
+                onClick={() => props.onFast?.(!props.fast)}
+                class={`${chip} shrink-0`}
+              >
+                <Zap size={12} aria-hidden="true" />
+                {t("Fast")}
               </button>
             </Show>
             <span class="shrink-0" aria-hidden="true">

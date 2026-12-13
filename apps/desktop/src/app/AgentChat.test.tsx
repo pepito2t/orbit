@@ -79,6 +79,28 @@ describe("AgentChat", () => {
     );
   });
 
+  it("switches the chat to its provider's fast model, and hides Fast where there is none", async () => {
+    const switched: unknown[] = [];
+    let fast: boolean | null = false;
+    mockIPC((command, args) => {
+      if (command === "agent_chat") return { ...view, fast };
+      if (command === "agent_skills") return [];
+      if (command === "set_agent_chat_fast") switched.push(args);
+      return null;
+    });
+    const { unmount } = render(() => <AgentChat id="c1" />);
+    const chip = await screen.findByRole("button", { name: "Fast" });
+    expect(chip.getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(chip);
+    await waitFor(() => expect(switched).toEqual([{ id: "c1", fast: true }]));
+    unmount();
+
+    fast = null;
+    render(() => <AgentChat id="c1" />);
+    await screen.findByRole("list", { name: "Changes" });
+    expect(screen.queryByRole("button", { name: "Fast" })).toBeNull();
+  });
+
   it("sums up a run of tool calls in one card naming what they read", async () => {
     const tool = (name: string, text: string) => ({
       role: "tool",

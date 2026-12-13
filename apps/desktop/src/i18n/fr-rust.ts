@@ -179,4 +179,5 @@ export const FR_RUST: Readonly<Record<string, string>> = {
   "This number isn't on WhatsApp.": "Ce numéro n'est pas sur WhatsApp.",
   "This chat can't be opened.": "Cette discussion ne peut pas être ouverte.",
   "Couldn't open the app. Is it installed?": "Impossible d'ouvrir l'app. Est-elle installée ?",
+  "This provider has no fast model.": "Ce fournisseur n'a pas de modèle rapide.",
 };
