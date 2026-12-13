@@ -115,4 +115,6 @@ export const FR_SETTINGS_MATCH: Readonly<Record<string, string>> = {
   "More accents": "Autres accents",
   "Show unread in the rail": "Non-lus dans la barre latérale",
   "Counts instead of dots": "Des compteurs au lieu de points",
+  "{linked} connected on this Mac": "{linked} sur ce Mac",
+  "{linked} connected on this device": "{linked} sur cet appareil",
 };
