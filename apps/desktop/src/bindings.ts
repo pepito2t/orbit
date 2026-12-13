@@ -24,6 +24,11 @@ export const commands = {
 	agentSkills: (options?: InvokeOptions) => __TAURI_INVOKE<Skill[]>("agent_skills", undefined, options),
 	saveAgentSkills: (skills: Skill[], options?: InvokeOptions) => __TAURI_INVOKE<null>("save_agent_skills", { skills }, options),
 	agentChat: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<ChatView_Serialize>("agent_chat", { id }, options),
+	/**
+	 *  Switches a chat between its provider's model and that provider's fast model, from the next
+	 *  turn on.
+	 */
+	setAgentChatFast: (id: string, fast: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_agent_chat_fast", { id, fast }, options),
 	/**  Starts a chat with its first message; returns its id at once, the answer streams in events. */
 	startAgentChat: (providerId: string, message: string, context: string[], skill: string | null, clock: ClientClock, orchestrator: string | null, files: string[], options?: InvokeOptions) => __TAURI_INVOKE<string>("start_agent_chat", { providerId, message, context, skill, clock, orchestrator, files }, options),
 	sendAgentMessage: (chatId: string, message: string, context: string[], files: string[], skill: string | null, clock: ClientClock, options?: InvokeOptions) => __TAURI_INVOKE<null>("send_agent_message", { chatId, message, context, files, skill, clock }, options),
@@ -903,6 +908,8 @@ export type ChatView_Deserialize = {
 	pending: PendingCall_Deserialize[],
 	/**  `ask` or `auto` when this chat orchestrates code sessions. */
 	orchestrator?: string | null,
+	/**  Whether the chat runs on its provider's fast model; `None` when the provider has none. */
+	fast?: boolean | null,
 };
 
 export type ChatView_Serialize = {
@@ -915,6 +922,8 @@ export type ChatView_Serialize = {
 	pending: PendingCall_Serialize[],
 	/**  `ask` or `auto` when this chat orchestrates code sessions. */
 	orchestrator: string | null,
+	/**  Whether the chat runs on its provider's fast model; `None` when the provider has none. */
+	fast: boolean | null,
 };
 
 /**  The user's clock, from the UI: the model needs "today" to read "this week". */

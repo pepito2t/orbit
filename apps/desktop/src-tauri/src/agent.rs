@@ -171,6 +171,8 @@ pub struct ChatView {
     pub pending: Vec<PendingCall>,
     /// `ask` or `auto` when this chat orchestrates code sessions.
     pub orchestrator: Option<String>,
+    /// Whether the chat runs on its provider's fast model; `None` when the provider has none.
+    pub fast: Option<bool>,
 }
 
 struct Run {
@@ -483,13 +485,12 @@ pub async fn agent_chat(
         .await?
         .ok_or(CommandError::NotFound)?;
     let configs: Vec<ProviderConfig> = store.setting(PROVIDERS_SETTING).await?;
-    let provider = configs
-        .iter()
-        .find(|config| config.id == chat.provider_id)
-        .map_or_else(
-            || "Provider removed".to_owned(),
-            |config| config.label.clone(),
-        );
+    let config = configs.iter().find(|config| config.id == chat.provider_id);
+    let provider = config.map_or_else(
+        || "Provider removed".to_owned(),
+        |config| config.label.clone(),
+    );
+    let fast = config.and_then(fast_model).map(|fast| chat.model == fast);
     let (running, pending) = state.with(|runs| match runs.get(&id) {
         Some(run) => (
             true,
@@ -506,7 +507,45 @@ pub async fn agent_chat(
         running,
         pending,
         orchestrator: chat.orchestrator,
+        fast,
     })
+}
+
+/// A provider's fast model: Haiku for Claude, through the API or Claude Code.
+fn fast_model(config: &ProviderConfig) -> Option<&'static str> {
+    match config.kind {
+        ProviderKind::Anthropic => orbit_ai::fast_model(&config.model),
+        ProviderKind::ClaudeCode => (config.model != "haiku").then_some("haiku"),
+        ProviderKind::OpenAi => None,
+    }
+}
+
+/// Switches a chat between its provider's model and that provider's fast model, from the next
+/// turn on.
+#[tauri::command]
+#[specta::specta]
+pub async fn set_agent_chat_fast(
+    store: State<'_, Store>,
+    id: String,
+    fast: bool,
+) -> Result<(), CommandError> {
+    let id = parse_chat(&id)?;
+    let chat = store
+        .agents()
+        .chat(id)
+        .await?
+        .ok_or(CommandError::NotFound)?;
+    let configs: Vec<ProviderConfig> = store.setting(PROVIDERS_SETTING).await?;
+    let config = configs
+        .into_iter()
+        .find(|config| config.id == chat.provider_id)
+        .ok_or_else(|| CommandError::invalid("This conversation's provider was removed."))?;
+    let model = match fast_model(&config) {
+        Some(model) if fast => model.to_owned(),
+        None if fast => return Err(CommandError::invalid("This provider has no fast model.")),
+        _ => config.model,
+    };
+    Ok(store.agents().set_model(id, &model).await?)
 }
 
 /// Starts a chat with its first message; returns its id at once, the answer streams in events.
@@ -1945,6 +1984,33 @@ mod tests {
         assert_eq!(target_title(&store, "create_task", &input).await, None);
         assert_eq!(
             target_title(&store, "append_to_doc", &json!({ "id": "nope" })).await,
+            None
+        );
+    }
+
+    #[test]
+    fn only_claude_providers_have_a_fast_model() {
+        let config = |kind, model: &str| ProviderConfig {
+            id: "p".into(),
+            label: "P".into(),
+            kind,
+            base_url: String::new(),
+            model: model.into(),
+            reads_mail: false,
+            reads_calendar: false,
+            reads_messages: false,
+        };
+        assert_eq!(
+            fast_model(&config(ProviderKind::Anthropic, "claude-opus-5-5")),
+            Some("claude-haiku-5-5")
+        );
+        assert_eq!(
+            fast_model(&config(ProviderKind::ClaudeCode, "")),
+            Some("haiku")
+        );
+        assert_eq!(fast_model(&config(ProviderKind::ClaudeCode, "haiku")), None);
+        assert_eq!(
+            fast_model(&config(ProviderKind::OpenAi, "claude-opus-5-5")),
             None
         );
     }

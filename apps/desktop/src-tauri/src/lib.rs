@@ -72,6 +72,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             agent::agent_skills,
             agent::save_agent_skills,
             agent::agent_chat,
+            agent::set_agent_chat_fast,
             agent::start_agent_chat,
             agent::send_agent_message,
             agent::answer_agent_call,
