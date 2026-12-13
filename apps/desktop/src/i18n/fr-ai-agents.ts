@@ -21,4 +21,6 @@ export const FR_AI_AGENTS: Readonly<Record<string, string>> = {
   Fast: "Rapide",
   "Answer with the provider's fast model": "Répondre avec le modèle rapide du fournisseur",
   "Couldn't switch the model.": "Impossible de changer de modèle.",
+  "Removed:": "Retiré :",
+  "Added:": "Ajouté :",
 };

@@ -101,15 +101,19 @@ pub struct PendingCall {
     pub input: String,
     /// Title of the block the call changes (update_task, append_to_doc).
     pub target: Option<String>,
+    /// The task's current fields as a JSON object, keyed like `input` (update_task), so the
+    /// card shows what each change replaces.
+    pub before: Option<String>,
 }
 
 impl PendingCall {
-    fn new(name: &str, input: &Value, target: Option<String>) -> Self {
+    fn new(name: &str, input: &Value, target: Option<String>, before: Option<Value>) -> Self {
         PendingCall {
             id: Uuid::now_v7().to_string(),
             name: name.to_owned(),
             input: pretty(input),
             target,
+            before: before.as_ref().map(pretty),
         }
     }
 }
@@ -1102,6 +1106,28 @@ async fn target_title(store: &Store, name: &str, input: &Value) -> Option<String
         .map(|block| block.title)
 }
 
+/// What an update_task call would overwrite: the task's title and its set fields.
+async fn task_before(store: &Store, name: &str, input: &Value) -> Option<Value> {
+    if name != "update_task" {
+        return None;
+    }
+    let id = Uuid::parse_str(text_arg(input, "id")?).ok()?;
+    let block = orbit_store::workspace::existing(store, id).await.ok()?;
+    if block.kind != BlockKind::Task {
+        return None;
+    }
+    let task = orbit_store::workspace::summarize(store, vec![block])
+        .await
+        .ok()?
+        .pop()?;
+    Some(json!({
+        "title": task.block.title,
+        "status": task.status.map(|status| status.as_str()),
+        "priority": task.priority.map(|priority| priority.as_str()),
+        "due": task.due,
+    }))
+}
+
 /// The same for every request of every chat: the system prompt is part of what signs the
 /// model's thinking, so anything that changes (today's date) goes in the user turn instead.
 const SYSTEM_PROMPT: &str = "You are the Orbit agent, the user's personal workspace: docs, tasks, \
@@ -1659,7 +1685,8 @@ impl<R: Runtime> ToolHost for AppTools<R> {
             Some(_) => crate::orchestrator::target(&self.store, input).await,
             None => target_title(&self.store, name, input).await,
         };
-        let call = PendingCall::new(name, input, target);
+        let before = task_before(&self.store, name, input).await;
+        let call = PendingCall::new(name, input, target, before);
         let Some(receiver) = self.app.state::<AgentState>().ask(self.chat, call.clone()) else {
             return false;
         };
@@ -1988,6 +2015,20 @@ mod tests {
         );
     }
 
+    #[tokio::test]
+    async fn the_confirmation_shows_what_a_task_update_replaces() {
+        let store = Store::in_memory().await.unwrap();
+        let task = orbit_store::workspace::create_block(&store, BlockKind::Task, "Budget")
+            .await
+            .unwrap();
+        let input = json!({ "id": task.id.to_string(), "status": "done" });
+        let before = task_before(&store, "update_task", &input).await.unwrap();
+        assert_eq!(before["title"], "Budget");
+        assert_eq!(before["status"], "todo");
+        assert_eq!(before["due"], Value::Null);
+        assert_eq!(task_before(&store, "append_to_doc", &input).await, None);
+    }
+
     #[test]
     fn only_claude_providers_have_a_fast_model() {
         let config = |kind, model: &str| ProviderConfig {
@@ -2031,8 +2072,8 @@ mod tests {
             })
             .unwrap();
         // Two calls the provider sent without ids: they must not overwrite each other.
-        let first = PendingCall::new("create_task", &json!({ "title": "A" }), None);
-        let second = PendingCall::new("create_task", &json!({ "title": "B" }), None);
+        let first = PendingCall::new("create_task", &json!({ "title": "A" }), None, None);
+        let second = PendingCall::new("create_task", &json!({ "title": "B" }), None, None);
         let mut first_answer = state.ask(chat, first.clone()).unwrap();
         let mut second_answer = state.ask(chat, second).unwrap();
         state.answer(chat, &first.id, true).unwrap();

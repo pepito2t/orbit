@@ -27,7 +27,13 @@ describe("agent notifications", () => {
       chat_id: "chat-1",
       kind: "confirm" as const,
       text: null,
-      call: { id: "call-1", name: "create_task", input: '{"title":"Ship"}', target: null },
+      call: {
+        id: "call-1",
+        name: "create_task",
+        input: '{"title":"Ship"}',
+        target: null,
+        before: null,
+      },
       draft: null,
     };
     noticeForAgent(confirm);

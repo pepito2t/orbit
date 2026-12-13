@@ -111,21 +111,53 @@ export function describeCall(name: string, input: string, target?: string | null
   }
 }
 
-/** What a write call would set, one line per field (a multi-line text gives its own lines). */
-export function callChanges(input: string): string[] {
+export interface ChangeLine {
+  /** A value the call replaces, shown before the new one. */
+  removed: boolean;
+  text: string;
+}
+
+const fieldLine = (key: string, value: unknown): string =>
+  `${key.charAt(0).toUpperCase()}${key.slice(1).replaceAll("_", " ")}: ${typeof value === "string" ? value : JSON.stringify(value)}`;
+
+const added = (text: string): ChangeLine => ({ removed: false, text });
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+function currentFields(before: string | null | undefined): Record<string, unknown> {
+  if (!before) return {};
+  try {
+    const value: unknown = JSON.parse(before);
+    return isRecord(value) ? value : {};
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * What a write call would set, one line per field (a multi-line text gives its own lines). With
+ * `before`, the block's current fields, a field that replaces a value first shows the old one.
+ */
+export function callChanges(input: string, before?: string | null): ChangeLine[] {
   let args: unknown;
   try {
     args = JSON.parse(input);
   } catch {
-    return input.split("\n");
+    return input.split("\n").map(added);
   }
-  if (typeof args !== "object" || args === null || Array.isArray(args)) return [input];
+  if (!isRecord(args)) return [added(input)];
+  const current = currentFields(before);
   return Object.entries(args)
     .filter(([key, value]) => key !== "id" && value !== null && value !== "")
     .flatMap(([key, value]) => {
-      if (typeof value === "string" && value.includes("\n")) return value.split("\n");
-      const text = typeof value === "string" ? value : JSON.stringify(value);
-      return [`${key.charAt(0).toUpperCase()}${key.slice(1).replaceAll("_", " ")}: ${text}`];
+      if (typeof value === "string" && value.includes("\n")) return value.split("\n").map(added);
+      const old = current[key];
+      const replaced = old !== undefined && old !== null && old !== "" && old !== value;
+      return [
+        ...(replaced ? [{ removed: true, text: fieldLine(key, old) }] : []),
+        added(fieldLine(key, value)),
+      ];
     });
 }
 

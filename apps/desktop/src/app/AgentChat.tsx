@@ -180,7 +180,7 @@ export function AgentChat(props: {
                     <ConfirmCard
                       title={describeCall(call.name, call.input, call.target)}
                       input={call.input}
-                      changes={callChanges(call.input)}
+                      changes={callChanges(call.input, call.before)}
                       keys={index() === 0}
                       onAnswer={(approve) => void answer(call, approve)}
                       onAdjust={() => adjust(call)}
