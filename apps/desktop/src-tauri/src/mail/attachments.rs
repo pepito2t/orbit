@@ -13,26 +13,41 @@ use super::sync::server_config;
 use super::{describe, MailSecrets};
 use crate::error::CommandError;
 
-/// `dir/name`, or `dir/stem (2).ext` and up when a file has that name already. Only the file
-/// name of `name` is kept, so a crafted attachment name can't leave `dir`.
-pub(crate) fn free_path(dir: &Path, name: &str) -> PathBuf {
+/// Writes `data` as `dir/name`, or `dir/stem (2).ext` and up when a file has that name already;
+/// returns where. Only the file name of `name` is kept, so a crafted attachment name can't leave
+/// `dir`. `create_new` claims the name atomically, so a file made meanwhile is never overwritten.
+pub(crate) fn write_new(dir: &Path, name: &str, data: &[u8]) -> std::io::Result<PathBuf> {
     let file = Path::new(name)
         .file_name()
         .and_then(|file| file.to_str())
         .filter(|file| !file.is_empty())
         .unwrap_or("attachment");
-    let candidate = dir.join(file);
-    if !candidate.exists() {
-        return candidate;
-    }
     let (stem, extension) = match file.rsplit_once('.') {
         Some((stem, extension)) if !stem.is_empty() => (stem, format!(".{extension}")),
         _ => (file, String::new()),
     };
-    (2..)
-        .map(|n| dir.join(format!("{stem} ({n}){extension}")))
-        .find(|path| !path.exists())
-        .unwrap_or(candidate)
+    let candidates = std::iter::once(dir.join(file))
+        .chain((2u64..).map(|n| dir.join(format!("{stem} ({n}){extension}"))));
+    for path in candidates {
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&path)
+        {
+            Ok(mut created) => {
+                if let Err(error) = std::io::Write::write_all(&mut created, data) {
+                    if let Err(remove) = std::fs::remove_file(&path) {
+                        tracing::warn!(%remove, "couldn't remove a half-written attachment");
+                    }
+                    return Err(error);
+                }
+                return Ok(path);
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(error) => return Err(error),
+        }
+    }
+    Err(std::io::ErrorKind::AlreadyExists.into())
 }
 
 /// Downloads attachment `index` of `message` and writes it in `dir`; returns where.
@@ -60,11 +75,11 @@ pub(crate) async fn save_attachment(
     let (name, data) = fetched
         .map_err(|error| CommandError::invalid(describe(&error)))?
         .ok_or_else(|| CommandError::invalid("This attachment is no longer on the server."))?;
-    let path = free_path(dir, &name);
-    tokio::fs::write(&path, data)
+    let dir = dir.to_owned();
+    tokio::task::spawn_blocking(move || write_new(&dir, &name, &data))
         .await
-        .map_err(CommandError::internal)?;
-    Ok(path)
+        .map_err(CommandError::internal)?
+        .map_err(CommandError::internal)
 }
 
 /// Saves an attachment to Downloads and shows it in the file manager.
@@ -107,13 +122,24 @@ mod tests {
 
     #[test]
     fn numbers_a_taken_name_and_keeps_only_the_file_name() {
-        let dir = scratch_dir("free-path");
-        assert_eq!(free_path(&dir, "a.pdf"), dir.join("a.pdf"));
-        std::fs::write(dir.join("a.pdf"), b"").unwrap();
-        std::fs::write(dir.join("a (2).pdf"), b"").unwrap();
-        assert_eq!(free_path(&dir, "a.pdf"), dir.join("a (3).pdf"));
-        assert_eq!(free_path(&dir, "../../etc/passwd"), dir.join("passwd"));
-        assert_eq!(free_path(&dir, ".."), dir.join("attachment"));
+        let dir = scratch_dir("write-new");
+        assert_eq!(write_new(&dir, "a.pdf", b"one").unwrap(), dir.join("a.pdf"));
+        assert_eq!(
+            write_new(&dir, "a.pdf", b"two").unwrap(),
+            dir.join("a (2).pdf")
+        );
+        assert_eq!(std::fs::read(dir.join("a.pdf")).unwrap(), b"one");
+        assert_eq!(std::fs::read(dir.join("a (2).pdf")).unwrap(), b"two");
+        std::fs::write(dir.join("a (3).pdf"), b"").unwrap();
+        assert_eq!(
+            write_new(&dir, "a.pdf", b"").unwrap(),
+            dir.join("a (4).pdf")
+        );
+        assert_eq!(
+            write_new(&dir, "../../etc/passwd", b"").unwrap(),
+            dir.join("passwd")
+        );
+        assert_eq!(write_new(&dir, "..", b"").unwrap(), dir.join("attachment"));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

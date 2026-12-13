@@ -28,6 +28,14 @@ impl CommandError {
     }
 }
 
+/// A file deleted since it was loaded is a conflict too: the UI reloads instead of failing.
+pub fn conflict_if_gone(error: std::io::Error) -> CommandError {
+    match error.kind() {
+        std::io::ErrorKind::NotFound => CommandError::Conflict,
+        _ => error.into(),
+    }
+}
+
 impl From<StoreError> for CommandError {
     fn from(error: StoreError) -> Self {
         match error {
