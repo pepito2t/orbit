@@ -366,8 +366,6 @@ export const commands = {
 	respondEvent: (calendar: string, id: string, response: string, scope: EventScope, options?: InvokeOptions) => __TAURI_INVOKE<null>("respond_event", { calendar, id, response, scope }, options),
 	/**  One event (an occurrence, for a recurring one) by its id; `None` once it is gone. */
 	calendarEvent: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<EventView_Serialize | null>("calendar_event", { id }, options),
-	/**  The event's notes, if it has some. */
-	meetingNote: (eventId: string, options?: InvokeOptions) => __TAURI_INVOKE<Block_Serialize | null>("meeting_note", { eventId }, options),
 	/**  The event's notes, made from `title` and `markdown` when it has none yet. */
 	createMeetingNote: (eventId: string, title: string, markdown: string, options?: InvokeOptions) => __TAURI_INVOKE<Block_Serialize>("create_meeting_note", { eventId, title, markdown }, options),
 	forgeAccounts: (options?: InvokeOptions) => __TAURI_INVOKE<ForgeAccountView_Serialize[]>("forge_accounts", undefined, options),

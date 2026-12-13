@@ -152,7 +152,12 @@ where
     tokio::fs::create_dir_all(dir).await?;
     prune(dir).await;
     let path = dir.join(format!("{stem}.{}", extension(&mime)));
-    tokio::fs::write(&path, bytes).await?;
+    // Written aside then renamed, so a crash never leaves a truncated file that `find` would
+    // serve. Stems have no dot, so `find` never matches the `.part` file (its stem is `stem.ext`).
+    let mut part = path.clone().into_os_string();
+    part.push(".part");
+    tokio::fs::write(&part, bytes).await?;
+    tokio::fs::rename(&part, &path).await?;
     Ok(path)
 }
 
@@ -254,6 +259,22 @@ mod tests {
         forget_in(&dir, "whatsapp").await;
         assert!(!fetched.exists());
         assert!(other.exists());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_half_written_file_is_never_served() {
+        let dir = std::env::temp_dir().join(format!("orbit-media-{}", uuid::Uuid::now_v7()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("telegram-7-1.jpg.part"), [9]).unwrap();
+        let path = cached(&dir, "telegram-7-1", async {
+            Ok((vec![1], "image/jpeg".to_owned()))
+        })
+        .await
+        .unwrap();
+        assert_eq!(path, dir.join("telegram-7-1.jpg"));
+        assert_eq!(std::fs::read(&path).unwrap(), [1]);
+        assert!(!dir.join("telegram-7-1.jpg.part").exists());
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

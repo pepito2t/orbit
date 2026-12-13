@@ -266,7 +266,9 @@ pub(crate) async fn write_doc(
             // The editor's own copy of the time matters: the watcher refreshes the stored one.
             let expected = expected_modified_ms
                 .ok_or_else(|| CommandError::invalid("The file date is missing."))?;
-            if modified_ms(&location.path)? as f64 != expected {
+            if modified_ms(&location.path).map_err(crate::error::conflict_if_gone)? as f64
+                != expected
+            {
                 return Err(CommandError::Conflict);
             }
             let path = location.path.clone();
