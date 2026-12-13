@@ -154,6 +154,10 @@ pub struct Chat {
     pub presence: Option<Presence>,
     /// How many people are in a group, when Telegram says so in the chat list.
     pub members: Option<u32>,
+    /// A person's public username, to open the chat in the Telegram app.
+    pub username: Option<String>,
+    /// A person's phone number (digits), when they share it with the user.
+    pub phone: Option<String>,
 }
 
 /// A new message in any chat, with what the chat list needs when the chat is new to it.

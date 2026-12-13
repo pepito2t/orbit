@@ -441,10 +441,7 @@ fn chat(dialog: &Dialog, now: i64, photo: Option<i64>) -> Chat {
         }
         _ => (0, false, 0),
     };
-    let presence = match dialog.peer() {
-        Peer::User(user) if !user.is_self() && !user.is_bot() => presence(user.status(), now),
-        _ => None,
-    };
+    let presence = person(dialog.peer()).and_then(|user| presence(user.status(), now));
     Chat {
         id: dialog.peer_id().bot_api_dialog_id_unchecked(),
         name: peer_name(dialog.peer()),
@@ -455,6 +452,16 @@ fn chat(dialog: &Dialog, now: i64, photo: Option<i64>) -> Chat {
         read_outbox,
         presence,
         members: member_count(dialog.peer()),
+        username: person(dialog.peer()).and_then(|user| user.username().map(str::to_owned)),
+        phone: person(dialog.peer()).and_then(|user| user.phone().map(str::to_owned)),
+    }
+}
+
+/// The other person of a one-to-one chat: not a bot, not the user's own saved messages.
+fn person(peer: &Peer) -> Option<&User> {
+    match peer {
+        Peer::User(user) if !user.is_self() && !user.is_bot() => Some(user),
+        _ => None,
     }
 }
 
@@ -475,10 +482,7 @@ fn member_count(peer: &Peer) -> Option<u32> {
 
 /// A person or group found to start a chat with: nothing said in it yet.
 fn found_chat(peer: &Peer, now: i64, photo: Option<i64>) -> Chat {
-    let presence = match peer {
-        Peer::User(user) if !user.is_self() && !user.is_bot() => presence(user.status(), now),
-        _ => None,
-    };
+    let presence = person(peer).and_then(|user| presence(user.status(), now));
     Chat {
         id: peer.id().bot_api_dialog_id_unchecked(),
         name: peer_name(peer),
@@ -489,6 +493,8 @@ fn found_chat(peer: &Peer, now: i64, photo: Option<i64>) -> Chat {
         read_outbox: 0,
         presence,
         members: member_count(peer),
+        username: person(peer).and_then(|user| user.username().map(str::to_owned)),
+        phone: person(peer).and_then(|user| user.phone().map(str::to_owned)),
     }
 }
 
