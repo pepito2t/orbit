@@ -8,7 +8,9 @@ use crate::detail::{
     github_checks, github_detail, GitHubCheckRun, GitHubCheckRuns, GitHubCombinedStatus,
     GitHubComment, GitHubIssue, GitHubPull, GitHubReview, GitHubReviewComment,
 };
-use crate::pipelines::{github_jobs, github_runs, log_tail, GitHubJobs, GitHubRuns, PIPELINES};
+use crate::pipelines::{
+    github_jobs, github_runs, read_log_tail, GitHubJob, GitHubJobs, GitHubRuns, PIPELINES,
+};
 use crate::review::{github_comment, github_event, MAX_PAGES};
 use crate::{
     all_pages, check, check_action, check_write, http, optional_ci, pages, parse_time, ChangedFile,
@@ -908,12 +910,11 @@ impl GitHub {
     }
 
     pub async fn jobs(&self, repo: &str, run: i64) -> Result<Vec<Job>, ForgeError> {
-        let answer: GitHubJobs = self
-            .json(&format!(
-                "/repos/{repo}/actions/runs/{run}/jobs?per_page=100"
-            ))
-            .await?;
-        github_jobs(answer)
+        let (jobs, _) = pages::<GitHubJobs, GitHubJob>(MAX_PAGES, |_| {
+            self.get(&format!("/repos/{repo}/actions/runs/{run}/jobs"))
+        })
+        .await?;
+        github_jobs(jobs)
     }
 
     /// The end of a job's log. GitHub redirects to a signed address on another host: it is
@@ -933,7 +934,7 @@ impl GitHub {
             Some(location) => check(self.http.get(location).send().await?).await?,
             None => check(response).await?,
         };
-        Ok(log_tail(&response.text().await?))
+        read_log_tail(response).await
     }
 }
 

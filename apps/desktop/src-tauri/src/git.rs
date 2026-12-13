@@ -719,6 +719,7 @@ pub async fn git_refs(store: State<'_, Store>, repo: String) -> Result<RefsView,
     let mut remotes: Vec<String> = urls.iter().map(|(name, _)| name.clone()).collect();
     remotes.dedup();
     let mut forge_repos: Vec<String> = urls.iter().filter_map(|(_, url)| forge_path(url)).collect();
+    forge_repos.sort();
     forge_repos.dedup();
     let remote_urls = urls
         .iter()

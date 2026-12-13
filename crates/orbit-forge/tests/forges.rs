@@ -228,6 +228,31 @@ async fn rate_limits_say_when_to_come_back() {
 }
 
 #[tokio::test]
+async fn secondary_rate_limits_are_rate_limits_not_missing_rights() {
+    for status in [StatusCode::FORBIDDEN, StatusCode::TOO_MANY_REQUESTS] {
+        let limited = serve(Router::new().route(
+            "/user",
+            get(move || async move {
+                (
+                    status,
+                    [("x-ratelimit-remaining", "4000"), ("retry-after", "60")],
+                    Json(json!({})),
+                )
+            }),
+        ))
+        .await;
+        let before = time::OffsetDateTime::now_utc();
+        match GitHub::new(&limited, "ghp_x").unwrap().user().await {
+            Err(ForgeError::RateLimited(reset)) => {
+                let wait = (reset - before).whole_seconds();
+                assert!((59..=61).contains(&wait), "{wait}");
+            }
+            other => panic!("{status}: {:?}", other.map(|user| user.login)),
+        }
+    }
+}
+
+#[tokio::test]
 async fn ci_a_token_cannot_read_leaves_the_rest_of_the_inbox() {
     let forbidden = || async { (StatusCode::FORBIDDEN, Json(json!({}))) };
     let search = || async {

@@ -11,6 +11,9 @@ pub(crate) const PIPELINES: u32 = 30;
 /// A job's log is cut to its last lines: the end is where a failure shows.
 pub(crate) const LOG_TAIL_LINES: usize = 400;
 
+/// Bytes of a log kept while reading it: a log can weigh hundreds of megabytes.
+const LOG_TAIL_BYTES: usize = 1024 * 1024;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RunStatus {
     Success,
@@ -157,10 +160,14 @@ pub(crate) struct GitHubJobs {
     jobs: Vec<GitHubJob>,
 }
 
-pub(crate) fn github_jobs(answer: GitHubJobs) -> Result<Vec<Job>, ForgeError> {
-    answer
-        .jobs
-        .into_iter()
+impl From<GitHubJobs> for Vec<GitHubJob> {
+    fn from(answer: GitHubJobs) -> Self {
+        answer.jobs
+    }
+}
+
+pub(crate) fn github_jobs(jobs: Vec<GitHubJob>) -> Result<Vec<Job>, ForgeError> {
+    jobs.into_iter()
         .map(|job| {
             let status = github_status(&job.status, job.conclusion.as_deref());
             // A queued job carries a placeholder start date.
@@ -245,6 +252,25 @@ pub(crate) fn gitlab_jobs(answer: Vec<GitLabJob>) -> Result<Vec<Job>, ForgeError
             })
         })
         .collect()
+}
+
+/// [`log_tail`] of a log streamed in, keeping no more than about twice [`LOG_TAIL_BYTES`].
+pub(crate) async fn read_log_tail(mut response: reqwest::Response) -> Result<String, ForgeError> {
+    let mut tail: Vec<u8> = Vec::new();
+    let mut cut = false;
+    while let Some(chunk) = response.chunk().await? {
+        tail.extend_from_slice(&chunk);
+        if tail.len() > 2 * LOG_TAIL_BYTES {
+            tail.drain(..tail.len() - LOG_TAIL_BYTES);
+            cut = true;
+        }
+    }
+    // The first line kept after a cut is only the end of a line.
+    let start = match tail.iter().position(|&byte| byte == b'\n') {
+        Some(newline) if cut => newline + 1,
+        _ => 0,
+    };
+    Ok(log_tail(&String::from_utf8_lossy(&tail[start..])))
 }
 
 /// The last [`LOG_TAIL_LINES`] lines, without terminal colors nor GitLab's collapsible-section
@@ -354,7 +380,7 @@ mod tests {
             ]}"#,
         )
         .unwrap();
-        let jobs = github_jobs(answer).unwrap();
+        let jobs = github_jobs(answer.into()).unwrap();
         assert_eq!(jobs[0].status, RunStatus::Success);
         assert_eq!(jobs[0].stage, None);
         assert!(jobs[0].finished_at.is_some());

@@ -298,29 +298,17 @@ impl Repo {
             .collect())
     }
 
-    /// Each remote's name and URL, once per remote.
+    /// Each remote's name and fetch URL, once per remote even when its push URL differs.
     pub fn remote_urls(&self) -> Result<Vec<(String, String)>, GitError> {
-        let mut urls: Vec<(String, String)> = self
+        Ok(self
             .git(&["remote", "-v"])?
             .lines()
             .filter_map(|line| {
                 let mut parts = line.split_whitespace();
-                Some((parts.next()?.to_owned(), parts.next()?.to_owned()))
+                let (name, url) = (parts.next()?, parts.next()?);
+                (parts.next()? == "(fetch)").then(|| (name.to_owned(), url.to_owned()))
             })
-            .collect();
-        urls.dedup();
-        Ok(urls)
-    }
-
-    /// What each remote points to on a forge (`owner/name`), once per repository.
-    pub fn forge_paths(&self) -> Result<Vec<String>, GitError> {
-        let mut paths: Vec<String> = self
-            .remote_urls()?
-            .iter()
-            .filter_map(|(_, url)| forge_path(url))
-            .collect();
-        paths.dedup();
-        Ok(paths)
+            .collect())
     }
 
     /// Throws away the work tree changes of these files: tracked ones go back to the index,
