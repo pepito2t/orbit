@@ -106,6 +106,9 @@ export function setCalendarAccount(id: string | null): void {
   else localStorage.removeItem(ACCOUNT_KEY);
 }
 
+/** The Monday of the week the week view shows; `null` in the agenda. */
+export const [shownWeek, setShownWeek] = createSignal<Date | null>(null);
+
 /** The agenda lists only invitations waiting for an answer. */
 export const [invitationsOnly, setInvitationsOnly] = createSignal(false);
 
