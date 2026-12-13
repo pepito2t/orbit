@@ -269,6 +269,9 @@ importers:
       lucide-solid:
         specifier: 1.88.0
         version: 1.88.0(solid-js@1.9.20)
+      marked:
+        specifier: 17.0.6
+        version: 17.0.6
       simple-icons:
         specifier: 16.39.0
         version: 16.39.0

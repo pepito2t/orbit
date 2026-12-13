@@ -1,10 +1,10 @@
 import { Editor, type JSONContent } from "@tiptap/core";
 import { TaskItem, TaskList } from "@tiptap/extension-list";
 import { TableKit } from "@tiptap/extension-table";
-import { Markdown } from "@tiptap/markdown";
 import StarterKit from "@tiptap/starter-kit";
 import { createEffect, type JSX, onCleanup, onMount } from "solid-js";
 import { Details, DetailsSummary } from "../editor/details";
+import { markdownOfItsOwn } from "../editor/extensions";
 import { OrbitImage } from "../editor/image";
 import { parseForgeBody } from "./forge-html";
 import { openExternal } from "./links";
@@ -50,7 +50,7 @@ export function ForgeMarkdown(props: { text: string; label: string }): JSX.Eleme
         TaskList,
         TaskItem.configure({ nested: true }),
         TableKit.configure({ table: { resizable: false } }),
-        Markdown,
+        markdownOfItsOwn(),
         OrbitImage,
         Details,
         DetailsSummary,

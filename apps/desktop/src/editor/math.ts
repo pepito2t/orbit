@@ -3,6 +3,7 @@ import { BlockMath, InlineMath } from "@tiptap/extension-mathematics";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import "katex/dist/katex.min.css";
 import { t } from "../i18n";
+import { firstBlock } from "./markdown-scan";
 import { openPrompt } from "./prompt";
 
 // Obsidian: no space just inside the `$`, and `$5 and $6` (a digit after the closing `$`) is text.
@@ -42,7 +43,7 @@ export const OrbitBlockMath = BlockMath.extend({
   markdownTokenizer: {
     name: "blockMath",
     level: "block",
-    start: (src: string) => src.search(/^\$\$/m),
+    start: (src: string) => firstBlock(src).search(/^\$\$/m),
     tokenize(src: string) {
       const match = BLOCK.exec(src);
       if (!match?.[1]?.trim()) return undefined;
