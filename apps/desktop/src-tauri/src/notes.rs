@@ -383,6 +383,9 @@ pub async fn create_doc_in(
     links: &[Link],
     place: Option<NotePlace>,
 ) -> Result<Block, CommandError> {
+    if let Some(place) = &place {
+        crate::remote_folders::local_root(&place.vault)?;
+    }
     let block = workspace::create_block(store, BlockKind::Doc, title).await?;
     if !body.is_empty() {
         let content = DocContent {
@@ -1020,6 +1023,29 @@ mod tests {
         }
         std::fs::remove_dir_all(root).ok();
         std::fs::remove_dir_all(files).ok();
+    }
+
+    #[tokio::test]
+    async fn a_note_is_never_created_in_a_folder_over_ssh() {
+        let store = Store::in_memory().await.unwrap();
+        let remote = Vault {
+            id: Uuid::now_v7(),
+            name: "orbit-dayz".into(),
+            path: "ssh://dev@box:2222/srv/orbit-dayz".into(),
+            notes: false,
+        };
+        store.vaults().insert(&remote).await.unwrap();
+        let created =
+            create_doc_in(&store, "Plan", "Body", &[], Some(NotePlace::root(remote))).await;
+        assert!(
+            matches!(created, Err(CommandError::Invalid { .. })),
+            "{created:?}"
+        );
+        assert!(store.blocks().list(None, 10).await.unwrap().is_empty());
+        assert!(
+            !Path::new("ssh:").exists(),
+            "nothing written under a local ssh: folder"
+        );
     }
 
     #[tokio::test]

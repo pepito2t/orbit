@@ -55,4 +55,7 @@ export const FR_REMOTE_FOLDERS: Readonly<Record<string, string>> = {
     "Il n'y a pas de dossier à ce chemin sur cette machine.",
   "This folder is already in Orbit.": "Ce dossier est déjà dans Orbit.",
   "This vault isn't in Orbit.": "Ce coffre n'est pas dans Orbit.",
+  "This folder is on a server over SSH: Orbit opens and edits its notes, but can't do this there yet.":
+    "Ce dossier est sur un serveur en SSH : Orbit ouvre et modifie ses notes, mais ne sait pas encore faire ça là-bas.",
+  "This note isn't UTF-8 text.": "Cette note n'est pas du texte UTF-8.",
 };

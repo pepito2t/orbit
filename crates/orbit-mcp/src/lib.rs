@@ -252,11 +252,9 @@ impl OrbitServer {
             .ok_or_else(|| format!("block {id} not found"))
     }
 
-    /// Where a vault note lives on disk, if this block is one.
-    async fn vault_path(
-        &self,
-        id: Uuid,
-    ) -> Result<Option<(PathBuf, orbit_core::VaultFile)>, String> {
+    /// Where a vault note lives on disk, if this block is one. A note of a folder over SSH has
+    /// no local file: `Some(None)`, read from the cache and never written here.
+    async fn vault_path(&self, id: Uuid) -> Result<Option<Option<PathBuf>>, String> {
         let Some(file) = self.store.vaults().file_of_block(id).await.map_err(fail)? else {
             return Ok(None);
         };
@@ -265,11 +263,14 @@ impl OrbitServer {
             .iter()
             .find(|vault| vault.id == file.vault_id)
             .ok_or("vault of this note is missing")?;
-        Ok(Some((Path::new(&vault.path).join(&file.rel_path), file)))
+        if vault.remote().is_some() {
+            return Ok(Some(None));
+        }
+        Ok(Some(Some(Path::new(&vault.path).join(&file.rel_path))))
     }
 
     async fn markdown_of(&self, id: Uuid) -> Result<String, String> {
-        if let Some((path, _)) = self.vault_path(id).await? {
+        if let Some(Some(path)) = self.vault_path(id).await? {
             return tokio::fs::read_to_string(&path).await.map_err(fail);
         }
         Ok(self
@@ -623,7 +624,11 @@ impl OrbitServer {
         if addition.is_empty() {
             return Err("nothing to append".into());
         }
-        if let Some((path, _)) = self.vault_path(id).await? {
+        let vault_file = self.vault_path(id).await?;
+        if let Some(None) = vault_file {
+            return Err("this note is on a server over SSH: append to it in the app".into());
+        }
+        if let Some(Some(path)) = vault_file {
             // A plain text append: the rest of the note stays byte for byte as it was. The
             // app's vault watcher then refreshes the cache and resolves any [[wikilinks]].
             let seen = modified(&path)?;

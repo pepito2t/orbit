@@ -56,7 +56,8 @@ export function VaultSettings(): JSX.Element {
   const [picked, setPicked] = createSignal<string | null>(null);
   const [adding, setAdding] = createSignal(false);
   const [error, setError] = createSignal<string | null>(null);
-  const all = () => ready(trees) ?? [];
+  // Folders over SSH are vaults too, listed with their host below.
+  const all = () => (ready(trees) ?? []).filter((tree) => !tree.vault.path.startsWith("ssh://"));
   const remoteList = () => ready(remotes) ?? [];
   const main = () => all().find((tree) => tree.vault.notes) ?? all()[0];
   const total = () => all().reduce((sum, tree) => sum + tree.files.length, 0);

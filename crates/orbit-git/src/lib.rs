@@ -5,6 +5,7 @@
 mod diff;
 mod graph;
 mod ops;
+mod remote;
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -17,6 +18,7 @@ pub use ops::{
     forge_host, forge_path, is_commit_id, parse_blame, valid_ref_name, BlameLine, Operation,
     Outcome, Stash, Tag,
 };
+pub use remote::{file_time, list_files, read_files, write_file, RemoteFile, RemoteListing};
 
 /// Network operations (fetch, pull, push) give up after this.
 const NETWORK_TIMEOUT: Duration = Duration::from_secs(120);
@@ -663,7 +665,7 @@ fn remote_command(host: &str, at: &Path, args: &[&str], env: &[(&str, &str)]) ->
 
 /// `ssh` with the user's own configuration, never prompting. Connections to the same host
 /// share one session for a minute (OpenSSH multiplexing, not available on Windows).
-fn ssh(host: &str, remote_line: &str) -> Command {
+pub(crate) fn ssh(host: &str, remote_line: &str) -> Command {
     let mut command = Command::new("ssh");
     command.args(["-o", "BatchMode=yes", "-o", "ConnectTimeout=10"]);
     if cfg!(unix) {
@@ -753,7 +755,20 @@ fn spawn_failure(over_ssh: bool, error: std::io::Error) -> GitError {
     }
 }
 
-fn run(mut command: Command, input: Option<&str>, accepted: &[i32]) -> Result<String, GitError> {
+fn run(command: Command, input: Option<&str>, accepted: &[i32]) -> Result<String, GitError> {
+    run_raw(command, input, accepted).map(|stdout| String::from_utf8_lossy(&stdout).into_owned())
+}
+
+/// stdout as bytes: file contents must come back unaltered.
+pub(crate) fn run_bytes(command: Command, input: Option<&str>) -> Result<Vec<u8>, GitError> {
+    run_raw(command, input, &[])
+}
+
+fn run_raw(
+    mut command: Command,
+    input: Option<&str>,
+    accepted: &[i32],
+) -> Result<Vec<u8>, GitError> {
     let over_ssh = is_ssh(&command);
     if input.is_some() {
         command.stdin(Stdio::piped());
@@ -773,7 +788,7 @@ fn run(mut command: Command, input: Option<&str>, accepted: &[i32]) -> Result<St
     })?;
     let code = output.status.code().unwrap_or(-1);
     if output.status.success() || accepted.contains(&code) {
-        Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+        Ok(output.stdout)
     } else {
         Err(failure(
             over_ssh,

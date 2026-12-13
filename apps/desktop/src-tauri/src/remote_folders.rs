@@ -1,15 +1,29 @@
-//! Folders on another machine, read over the user's own SSH setup (ADR 0069).
+//! Folders on another machine, read over the user's own SSH setup (ADRs 0069 and 0070).
 
-use std::path::Path;
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::time::Duration;
 
+use orbit_core::ports::VaultRepository;
+use orbit_core::{FileKind, Uuid, Vault};
+use orbit_docs::ScannedFile;
 use orbit_git::GitError;
 use orbit_store::Store;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, State};
 
+use crate::changes::mark_seen;
+use crate::docs::RemoteNote;
 use crate::error::CommandError;
 use crate::git::{self, RepoEntry};
+use crate::vaults::{FolderScan, VaultWatchers};
+
+/// No file watcher reaches another machine: its folders are read again this often.
+const POLL: Duration = Duration::from_secs(30);
+
+const NOT_OVER_SSH: &str =
+    "This folder is on a server over SSH: Orbit opens and edits its notes, but can't do this there yet.";
 
 const REMOTE_FOLDERS_SETTING: &str = "remote_folders";
 const SSH_PREFIX: &str = "ssh://";
@@ -129,6 +143,10 @@ pub async fn add_remote_folder(
     }
     folders.push(folder.clone());
     store.set_setting(REMOTE_FOLDERS_SETTING, &folders).await?;
+    if let Some(vault) = mount(&store, &folder).await? {
+        crate::vaults::resync(&app, &store, &vault).await;
+        poll(&app, vault);
+    }
     if let Some(repo) = &folder.repo {
         let top = repo
             .rsplit('/')
@@ -155,11 +173,179 @@ pub async fn remote_folders(store: State<'_, Store>) -> Result<Vec<RemoteFolder>
 /// Forgets the folder; nothing on the host changes, and its repository stays in Forges.
 #[tauri::command]
 #[specta::specta]
-pub async fn remove_remote_folder(store: State<'_, Store>, id: String) -> Result<(), CommandError> {
+pub async fn remove_remote_folder(
+    store: State<'_, Store>,
+    watchers: State<'_, VaultWatchers>,
+    id: String,
+) -> Result<(), CommandError> {
     let mut folders: Vec<RemoteFolder> = store.setting(REMOTE_FOLDERS_SETTING).await?;
     folders.retain(|folder| folder.id != id);
     store.set_setting(REMOTE_FOLDERS_SETTING, &folders).await?;
+    if let Some(vault) = store
+        .vaults()
+        .list()
+        .await?
+        .into_iter()
+        .find(|vault| vault.path == id)
+    {
+        watchers.forget(vault.id);
+        store.vaults().remove(vault.id).await?;
+        mark_seen(&store).await;
+    }
     Ok(())
+}
+
+/// The folder as a vault, so its notes are docs like any other (ADR 0070). `None` when it
+/// already is one.
+async fn mount(store: &Store, folder: &RemoteFolder) -> Result<Option<Vault>, CommandError> {
+    if store
+        .vaults()
+        .list()
+        .await?
+        .iter()
+        .any(|vault| vault.path == folder.id)
+    {
+        return Ok(None);
+    }
+    let vault = Vault {
+        id: Uuid::now_v7(),
+        name: folder.name.clone(),
+        path: folder.id.clone(),
+        notes: false,
+    };
+    store.vaults().insert(&vault).await?;
+    Ok(Some(vault))
+}
+
+/// Folders added before their notes came to Orbit become vaults too.
+pub(crate) async fn mount_all(store: &Store) {
+    let folders: Vec<RemoteFolder> = match store.setting(REMOTE_FOLDERS_SETTING).await {
+        Ok(folders) => folders,
+        Err(error) => {
+            tracing::warn!(%error, "cannot read the remote folders");
+            return;
+        }
+    };
+    for folder in folders {
+        if let Err(error) = mount(store, &folder).await {
+            tracing::warn!(?error, folder = %folder.id, "remote folder not mounted");
+        }
+    }
+}
+
+/// A vault's folder on this computer; one over SSH is refused, so nothing local is written
+/// under a path like `ssh:/host/…`.
+pub(crate) fn local_root(vault: &Vault) -> Result<PathBuf, CommandError> {
+    match vault.remote() {
+        Some(_) => Err(CommandError::invalid(NOT_OVER_SSH)),
+        None => Ok(PathBuf::from(&vault.path)),
+    }
+}
+
+/// Rereads a vault over SSH every `POLL`, while watching is on, until the vault is removed.
+pub(crate) fn poll(app: &AppHandle, vault: Vault) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let store = app.state::<Store>().inner().clone();
+        loop {
+            tokio::time::sleep(POLL).await;
+            match store.vaults().list().await {
+                Ok(vaults) if !vaults.iter().any(|known| known.id == vault.id) => break,
+                Ok(_) => {}
+                Err(error) => {
+                    tracing::warn!(%error, "cannot list vaults");
+                    continue;
+                }
+            }
+            if crate::vaults::watching(&store).await {
+                crate::vaults::resync(&app, &store, &vault).await;
+            }
+        }
+    });
+}
+
+/// The folder's files, as a local scan reports them: the changed notes read, the plain files
+/// apart, and its subfolders. Nothing is evicted: a file gone from the server is gone.
+pub(crate) fn scan(
+    host: &str,
+    root: &str,
+    known_times: &HashMap<String, i64>,
+) -> anyhow::Result<(FolderScan, Vec<String>)> {
+    let extensions: Vec<&str> = FileKind::ALL.iter().map(|kind| kind.extension()).collect();
+    let listing = orbit_git::list_files(host, root, &extensions)?;
+    let (scanned, plain): (Vec<ScannedFile>, Vec<ScannedFile>) = listing
+        .files
+        .into_iter()
+        .filter(|file| FileKind::of(&file.rel_path).is_some())
+        .map(|file| ScannedFile {
+            rel_path: file.rel_path,
+            modified_ms: file.modified_ms,
+        })
+        .partition(|file| FileKind::of(&file.rel_path) == Some(FileKind::Markdown));
+    let stale: Vec<&ScannedFile> = scanned
+        .iter()
+        .filter(|file| known_times.get(&file.rel_path) != Some(&file.modified_ms))
+        .collect();
+    let paths: Vec<String> = stale.iter().map(|file| file.rel_path.clone()).collect();
+    let texts = orbit_git::read_files(host, root, &paths)?;
+    let changed = stale
+        .into_iter()
+        .zip(texts)
+        .filter_map(|(file, text)| match text {
+            Some(text) => Some((file.clone(), text)),
+            None => {
+                tracing::warn!(path = %file.rel_path, "remote note skipped");
+                None
+            }
+        })
+        .collect();
+    Ok(((scanned, changed, HashSet::new(), plain), listing.folders))
+}
+
+/// The note's time and text, read on its server.
+pub(crate) async fn read_note(note: &RemoteNote) -> Result<(i64, String), CommandError> {
+    let (host, root, rel) = (
+        note.host.clone(),
+        note.root.clone(),
+        note.file.rel_path.clone(),
+    );
+    tauri::async_runtime::spawn_blocking(move || {
+        let time = orbit_git::file_time(&host, &root, &rel)?;
+        let text = orbit_git::read_files(&host, &root, std::slice::from_ref(&rel))?.pop();
+        Ok::<_, GitError>((time, text.flatten()))
+    })
+    .await
+    .map_err(CommandError::internal)?
+    .map_err(git::git_error)
+    .and_then(|found| match found {
+        (Some(time), Some(text)) => Ok((time, text)),
+        (None, _) => Err(CommandError::NotFound),
+        (Some(_), None) => Err(CommandError::invalid("This note isn't UTF-8 text.")),
+    })
+}
+
+/// Saves the note on its server, unless it changed there since the editor read it (`expected`).
+pub(crate) async fn write_note(
+    note: &RemoteNote,
+    expected: f64,
+    text: String,
+) -> Result<i64, CommandError> {
+    let (host, root, rel) = (
+        note.host.clone(),
+        note.root.clone(),
+        note.file.rel_path.clone(),
+    );
+    tauri::async_runtime::spawn_blocking(move || {
+        match orbit_git::file_time(&host, &root, &rel)? {
+            Some(time) if time as f64 == expected => {}
+            _ => return Ok(None),
+        }
+        orbit_git::write_file(&host, &root, &rel, &text).map(Some)
+    })
+    .await
+    .map_err(CommandError::internal)?
+    .map_err(git::git_error)?
+    .ok_or(CommandError::Conflict)
 }
 
 /// What `ssh -G` resolves for the host, from the user's config and ssh's defaults.

@@ -101,7 +101,7 @@ fn already_there() -> CommandError {
 
 /// Renames on disk, refusing to replace anything (a case-only rename on macOS is the same file).
 async fn rename_on_disk(vault: &Vault, from: &str, to: &str) -> Result<(), CommandError> {
-    let root = PathBuf::from(&vault.path);
+    let root = crate::remote_folders::local_root(vault)?;
     let (from, to) = (root.join(from), root.join(to));
     tokio::task::spawn_blocking(move || {
         if !from.exists() {
@@ -139,7 +139,7 @@ pub(crate) async fn create_folder(
     name: &str,
 ) -> Result<String, CommandError> {
     let path = join(checked_path(parent)?, checked_name(name)?);
-    let target = Path::new(&vault.path).join(&path);
+    let target = crate::remote_folders::local_root(vault)?.join(&path);
     tokio::task::spawn_blocking(move || {
         if target.exists() {
             return Err(already_there());
@@ -257,6 +257,7 @@ pub(crate) async fn trash_entry(
     vault: &Vault,
     path: &str,
 ) -> Result<(), CommandError> {
+    let root = crate::remote_folders::local_root(vault)?;
     let path = checked_entry(path)?.to_owned();
     let files = files_under(store, vault, &path).await?;
     let ids: Vec<Uuid> = files.iter().map(|file| file.block_id).collect();
@@ -274,7 +275,6 @@ pub(crate) async fn trash_entry(
     for file in &files {
         store.vaults().unbind(file.block_id).await?;
     }
-    let root = PathBuf::from(&vault.path);
     let rel = path.clone();
     let moved = tokio::task::spawn_blocking(move || move_to_trash(&root, &rel))
         .await

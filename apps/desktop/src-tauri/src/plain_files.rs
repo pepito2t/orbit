@@ -29,7 +29,7 @@ async fn vault_root(store: &Store, vault: Uuid) -> Result<PathBuf, CommandError>
         .into_iter()
         .find(|candidate| candidate.id == vault)
         .ok_or(CommandError::NotFound)?;
-    Ok(PathBuf::from(vault.path))
+    crate::remote_folders::local_root(&vault)
 }
 
 /// The file `rel_path` of `root`, if it is a plain file kind and stays inside the folder once
