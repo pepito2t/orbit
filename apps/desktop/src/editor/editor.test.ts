@@ -2,6 +2,7 @@ import { Editor } from "@tiptap/core";
 import { LoroDoc } from "loro-crdt";
 import { afterEach, describe, expect, it } from "vitest";
 import { editorExtensions } from "./extensions";
+import { registerEmbed } from "./embeds";
 import { insertFiles } from "./image";
 
 const ID = "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b";
@@ -139,5 +140,79 @@ describe("editor markdown", () => {
       "Avant![plan.png](attachments/1-plan.png) [devis.pdf](attachments/2-devis.pdf)";
     expect(first.getMarkdown().trim()).toBe(markdown);
     expect(second.getMarkdown().trim()).toBe(markdown);
+  });
+});
+
+describe("formatting commands write Obsidian Markdown", () => {
+  const typed = (markdown: string, run: (editor: Editor) => void) => {
+    const editor = makeEditor();
+    editor.commands.setContent(markdown, { contentType: "markdown" });
+    run(editor);
+    return editor.getMarkdown().trim();
+  };
+  const selectAll = (editor: Editor) => editor.commands.setTextSelection({ from: 1, to: 5 });
+
+  it("colours and highlights the selection", () => {
+    expect(
+      typed("Mots", (e) => {
+        selectAll(e);
+        e.commands.setTextColor("var(--color-red)");
+      }),
+    ).toBe('<span style="color: var(--color-red)">Mots</span>');
+    expect(
+      typed("Mots", (e) => {
+        selectAll(e);
+        e.commands.toggleHighlight();
+      }),
+    ).toBe("==Mots==");
+  });
+
+  it("numbers a new footnote after the existing ones and defines it at the end", () => {
+    const out = typed("Un[^1] deux\n\n[^1]: Premier", (e) => {
+      e.commands.setTextSelection(9);
+      e.commands.insertFootnote();
+    });
+    expect(out).toBe("Un[^1] deux[^2]\n\n[^1]: Premier\n\n[^2]:");
+  });
+
+  it("turns the selection into a callout", () => {
+    expect(
+      typed("Attention", (e) => {
+        e.commands.selectAll();
+        e.commands.setCallout("warning");
+      }),
+    ).toBe("> [!warning]\n> Attention");
+  });
+
+  it("aligns a table column", () => {
+    const out = typed("| A | B |\n| --- | --- |\n| 1 | 2 |", (e) => {
+      e.commands.setTextSelection(3);
+      e.commands.setCellAttribute("align", "center");
+    });
+    expect(out.split("\n")[1]).toMatch(/^\| :-+: \| -+ \|$/);
+  });
+});
+
+describe("embeds", () => {
+  it("draws ![[…]] with the renderer registered for its file", () => {
+    const drawn: string[] = [];
+    const unregister = registerEmbed({
+      matches: (target) => target.endsWith(".base"),
+      mount: ({ target, raw, dom }) => {
+        drawn.push(`${target}|${raw}`);
+        dom.textContent = "vue";
+        return () => drawn.push("gone");
+      },
+    });
+    const editor = makeEditor();
+    editor.commands.setContent("![[Projets.base#Tableau]] et ![[schema.png]]", {
+      contentType: "markdown",
+    });
+    expect(drawn).toEqual(["Projets.base|Projets.base#Tableau"]);
+    expect(editor.view.dom.querySelector(".orbit-embed-chip")?.textContent).toBe("schema.png");
+    expect(editor.getMarkdown().trim()).toBe("![[Projets.base#Tableau]] et ![[schema.png]]");
+    editor.destroy();
+    expect(drawn).toContain("gone");
+    unregister();
   });
 });

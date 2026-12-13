@@ -10,12 +10,19 @@ import {
   onMount,
   Show,
 } from "solid-js";
-import { commands, type DocPayload_Serialize } from "../bindings";
-import { editorExtensions, roundTripsExactly, withLineEnding } from "../editor/extensions";
+import { commands, type DocFile, type DocPayload_Serialize } from "../bindings";
+import { editLink } from "../editor/actions";
+import {
+  editorExtensions,
+  roundTripsExactly,
+  splitFrontMatter,
+  withLineEnding,
+} from "../editor/extensions";
 import { ATTACHMENT_PREFIX, insertFiles } from "../editor/image";
 import { collectMentions } from "../editor/mention";
 import { isLossy } from "../editor/render";
 import { SlashCommands } from "../editor/slash";
+import { EditorToolbar, SelectionBubble } from "../editor/Toolbar";
 import { t } from "../i18n";
 import { smallButton } from "../ui/inputs";
 import { notifyDataChanged } from "./blocks";
@@ -34,14 +41,18 @@ interface DocEditorProps {
   placeholder?: string;
 }
 
-/** Esc leaves the editor for the page title, so the keyboard shortcuts work again. */
-const EscapeToTitle = Extension.create({
-  name: "escapeToTitle",
+/** Esc leaves the editor for the page title, so the keyboard shortcuts work again; ⌘K edits a link. */
+const DocShortcuts = Extension.create({
+  name: "docShortcuts",
   addKeyboardShortcuts() {
     return {
       Escape: () => {
         this.editor.commands.blur();
         focusPaneElement();
+        return true;
+      },
+      "Mod-k": () => {
+        editLink(this.editor);
         return true;
       },
     };
@@ -51,6 +62,9 @@ const EscapeToTitle = Extension.create({
 export function DocEditor(props: DocEditorProps): JSX.Element {
   let element: HTMLDivElement | undefined;
   let editor: Editor | null = null;
+  const [mounted, setMounted] = createSignal<Editor | null>(null);
+  /** A vault note's front matter, kept as read: the editor only shows the body. */
+  let frontMatter = "";
   let loroDoc: LoroDoc | null = null;
   /**
    * Loro version the stored snapshot already holds: saves send only the edits since. `null`
@@ -92,9 +106,11 @@ export function DocEditor(props: DocEditorProps): JSX.Element {
   /** Shows a vault note; locks it if saving would not give back exactly the same file. */
   const showVaultText = (markdown: string, modifiedMs: number | null) => {
     if (!editor) return;
-    editor.commands.setContent(markdown, { contentType: "markdown", emitUpdate: false });
+    const [front, body] = splitFrontMatter(markdown);
+    frontMatter = front;
+    editor.commands.setContent(body, { contentType: "markdown", emitUpdate: false });
     const rewritten = editor.getMarkdown();
-    const lossless = roundTripsExactly(markdown, rewritten);
+    const lossless = roundTripsExactly(body, rewritten);
     lineEnding = markdown.includes("\r\n") ? "\r\n" : "\n";
     editor.setEditable(lossless, false);
     setReadOnly(!lossless);
@@ -152,7 +168,7 @@ export function DocEditor(props: DocEditorProps): JSX.Element {
       showPayload(payload);
       return;
     }
-    if (roundTripsExactly(payload.markdown, lastSaved)) {
+    if (roundTripsExactly(payload.markdown, frontMatter + lastSaved)) {
       // Same text, newer version (the file was touched): the edits here still apply on top.
       version = versionOf(payload);
       if (retrySave) await save(false);
@@ -199,7 +215,7 @@ export function DocEditor(props: DocEditorProps): JSX.Element {
       const written = await commands.saveDoc(
         props.blockId,
         changes,
-        withLineEnding(markdown, lineEnding),
+        withLineEnding(frontMatter + markdown, lineEnding),
         mentions,
         version,
       );
@@ -255,17 +271,43 @@ export function DocEditor(props: DocEditorProps): JSX.Element {
     } catch {
       // No layout to measure (the drop lands at the cursor instead).
     }
-    const results = await Promise.allSettled(
+    await addFiles(
       paths.map((path) => commands.attachDocFile(props.blockId, path)),
+      at,
     );
+  };
+
+  /** Inserts the files once stored next to the doc; failures are reported, the others kept. */
+  const addFiles = async (stored: Promise<DocFile>[], at: number) => {
+    const results = await Promise.allSettled(stored);
     const files = results.flatMap((result) =>
       result.status === "fulfilled" ? [result.value] : [],
     );
-    if (files.length > 0) insertFiles(editor, files, Math.min(at, editor.state.doc.content.size));
+    if (editor && files.length > 0) {
+      insertFiles(editor, files, Math.min(at, editor.state.doc.content.size));
+    }
     const failed = results.find((result) => result.status === "rejected");
     if (failed)
       showToast(errorMessage(failed.reason, t("Couldn't add the file to the doc.")), "error");
   };
+
+  /** Pasted or picked files (no path on disk): their bytes are stored next to the doc. */
+  const addBlobs = (blobs: File[]) => {
+    if (!editor || blobs.length === 0) return;
+    const at = editor.state.selection.to;
+    void addFiles(
+      blobs.map(async (blob) =>
+        commands.pasteDocFile(
+          props.blockId,
+          blob.name || `Pasted image.${blob.type.split("/")[1] ?? "png"}`,
+          Array.from(new Uint8Array(await blob.arrayBuffer())),
+        ),
+      ),
+      at,
+    );
+  };
+
+  let imageInput: HTMLInputElement | undefined;
 
   onMount(() => {
     if (!element) return;
@@ -287,10 +329,18 @@ export function DocEditor(props: DocEditorProps): JSX.Element {
         mentionSuggestion: mentionSuggestion({ inVault: vault !== null, selfId: props.blockId }),
         placeholder: props.placeholder,
         resolveFile,
-        extra: [SlashCommands, EscapeToTitle],
+        docId: props.blockId,
+        extra: [SlashCommands, DocShortcuts],
       }),
       editorProps: {
         attributes: { class: "orbit-editor", "aria-label": t("Content") },
+        handlePaste: (_view, event) => {
+          const files = Array.from(event.clipboardData?.files ?? []);
+          if (files.length === 0 || readOnly()) return false;
+          event.preventDefault();
+          addBlobs(files);
+          return true;
+        },
         handleDOMEvents: {
           click: (_view, event) => {
             const link = (event.target as HTMLElement | null)?.closest?.("a");
@@ -327,6 +377,7 @@ export function DocEditor(props: DocEditorProps): JSX.Element {
       lastSaved = "";
       timer = setTimeout(() => void save(), SAVE_DELAY_MS);
     }
+    setMounted(editor);
     editor.on("update", () => {
       clearTimeout(timer);
       timer = setTimeout(() => void save(), SAVE_DELAY_MS);
@@ -400,6 +451,25 @@ export function DocEditor(props: DocEditorProps): JSX.Element {
           </div>
         )}
       </Show>
+      <Show when={!readOnly() && mounted()}>
+        {(current) => (
+          <>
+            <EditorToolbar editor={current()} onImage={() => imageInput?.click()} />
+            <SelectionBubble editor={current()} />
+          </>
+        )}
+      </Show>
+      <input
+        ref={imageInput}
+        type="file"
+        accept="image/*"
+        multiple
+        hidden
+        onChange={(event) => {
+          addBlobs(Array.from(event.currentTarget.files ?? []));
+          event.currentTarget.value = "";
+        }}
+      />
       <div
         ref={(node) => {
           element = node;
