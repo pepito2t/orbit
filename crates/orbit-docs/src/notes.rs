@@ -181,7 +181,7 @@ pub fn free_note_name(folder: &Path, title: &str, current: &str) -> io::Result<S
 /// Whether two paths are one file: `Plan.md` and `plan.md` on a case-insensitive disk (APFS).
 /// A name compare would not do: on a case-sensitive disk they are two files.
 #[cfg(unix)]
-fn same_file(a: &Path, b: &Path) -> bool {
+pub fn same_file(a: &Path, b: &Path) -> bool {
     use std::os::unix::fs::MetadataExt;
     match (fs::metadata(a), fs::metadata(b)) {
         (Ok(a), Ok(b)) => a.dev() == b.dev() && a.ino() == b.ino(),
@@ -191,7 +191,7 @@ fn same_file(a: &Path, b: &Path) -> bool {
 
 // shortcut: no inode on Windows, so a case-only rename there gets `Plan 2.md`; use the file index if Windows matters.
 #[cfg(not(unix))]
-fn same_file(_: &Path, _: &Path) -> bool {
+pub fn same_file(_: &Path, _: &Path) -> bool {
     false
 }
 

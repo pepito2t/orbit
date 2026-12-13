@@ -18,6 +18,7 @@ import { FR_MEETINGS } from "./fr-meetings";
 import { FR_MOUSE } from "./fr-mouse";
 import { FR_NOTES_EDITOR } from "./fr-notes-editor";
 import { FR_NOTES_TASKS } from "./fr-notes-tasks";
+import { FR_NOTES_TREE } from "./fr-notes-tree";
 import { FR_NOTIFICATIONS } from "./fr-notifications";
 import { FR_PIPELINES } from "./fr-pipelines";
 import { FR_PROVIDERS } from "./fr-providers";
@@ -42,6 +43,7 @@ export const FR: Readonly<Record<string, string>> = {
   ...FR_SETTINGS_PROFILE,
   ...FR_SETTINGS_MATCH,
   ...FR_RUST,
+  ...FR_NOTES_TREE,
   ...FR_AI_AGENTS,
   ...FR_CALENDAR,
   ...FR_DRIVE,
