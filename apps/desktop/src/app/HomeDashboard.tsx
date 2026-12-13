@@ -63,7 +63,7 @@ import {
   switchColumn,
 } from "./home-layout";
 import { focusPane, type ModuleId, navigate } from "./layout";
-import { setMailPlace, unreadIn } from "./mail";
+import { loadThreads, setMailPlace, unreadIn } from "./mail";
 import { joinMeeting } from "./meetings";
 import { moduleMeta } from "./modules";
 import { senderPhoto } from "./sender-photos";
@@ -115,7 +115,7 @@ async function loadMail(): Promise<Connected<MailGlance>> {
   const [accounts, counts, threads] = await Promise.all([
     commands.mailAccounts(),
     commands.mailUnreadCounts(),
-    commands.mailThreads("inbox", null, null),
+    loadThreads("inbox", null, null),
   ]);
   const withMail = accounts.filter((account) => account.has_mail);
   if (withMail.length === 0) return null;

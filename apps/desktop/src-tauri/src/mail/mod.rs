@@ -85,7 +85,8 @@ async fn wake_snoozed(app: &AppHandle, store: &Store) {
         return;
     }
     mark_seen(store).await;
-    let title = notifications::tr(notifications::locale(store).await, "Back from snooze");
+    let locale = notifications::locale(store).await;
+    let title = notifications::tr(locale, "Back from snooze");
     let notices = woken
         .into_iter()
         .map(|(thread, subject)| Notice {
@@ -96,7 +97,11 @@ async fn wake_snoozed(app: &AppHandle, store: &Store) {
                 OffsetDateTime::now_utc().unix_timestamp()
             ),
             title: title.to_owned(),
-            body: subject,
+            body: if subject.is_empty() {
+                notifications::tr(locale, "(no subject)").to_owned()
+            } else {
+                subject
+            },
             data: NoticeData::default(),
         })
         .collect();

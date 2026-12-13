@@ -59,6 +59,7 @@ pub(crate) fn tr(locale: Locale, english: &'static str) -> &'static str {
         "Tasks" => "Tâches",
         "Reminder" => "Rappel",
         "Back from snooze" => "Fin de la mise en attente",
+        "(no subject)" => "(sans objet)",
         "Leave the meeting?" => "Quitter la réunion ?",
         "Closing this window ends the call for you." => {
             "Fermer cette fenêtre vous fait quitter l'appel."

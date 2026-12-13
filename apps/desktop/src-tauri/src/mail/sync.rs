@@ -533,7 +533,13 @@ async fn sync_folder(
     let saved = FolderCursor {
         uid_validity: validity,
         last_uid: newest,
-        highest_modseq: listing.state.highest_modseq,
+        // Without HIGHESTMODSEQ while content is missing: an unchanged folder would otherwise
+        // skip the next listing, and the retry with it.
+        highest_modseq: if missing.is_empty() {
+            listing.state.highest_modseq
+        } else {
+            0
+        },
         uid_next: listing.state.uid_next,
         message_count: listing.state.message_count,
     };
@@ -624,6 +630,18 @@ fn address(parsed: &orbit_mail::Address) -> MailAddress {
     }
 }
 
+/// An unreadable message is kept as its raw text rather than skipped: the cursor moves past it,
+/// and retrying would fail the same way every pass.
+fn parsed_or_placeholder(uid: u32, raw: &[u8]) -> orbit_mail::ParsedMessage {
+    parse_message(raw).unwrap_or_else(|| {
+        tracing::warn!(uid, "unreadable message stored as raw text");
+        orbit_mail::ParsedMessage {
+            text: String::from_utf8_lossy(raw).into_owned(),
+            ..Default::default()
+        }
+    })
+}
+
 /// Parses and stores one downloaded message. Returns it when it is new, unread, incoming mail
 /// (what may deserve a notification).
 async fn store_message(
@@ -634,10 +652,7 @@ async fn store_message(
     fetched: FetchedMessage,
     gmail_category: Option<Category>,
 ) -> Result<Option<NewMail>, SyncError> {
-    let Some(parsed) = parse_message(&fetched.raw) else {
-        tracing::warn!(uid = fetched.uid, "unreadable message skipped");
-        return Ok(None);
-    };
+    let parsed = parsed_or_placeholder(fetched.uid, &fetched.raw);
     let from = parsed.from.as_ref().map(address).unwrap_or(MailAddress {
         name: None,
         address: String::new(),
@@ -1812,5 +1827,34 @@ mod fake_server_tests {
 
         sync_account(&store, &account, &secret()).await.unwrap();
         assert_eq!(server.find("Sent", "s@x").len(), 1, "filed once");
+    }
+
+    #[tokio::test]
+    async fn content_missing_from_a_fetch_comes_in_on_the_next_pass() {
+        let server = dovecot().await;
+        server.deliver("INBOX", &mail("a@x", "camille@x.ch", "Kept"), &[], &[]);
+        let late = server.deliver("INBOX", &mail("b@x", "leo@x.ch", "Late"), &[], &[]);
+        server.withhold(late, true);
+        let (store, account) = account_on(&server).await;
+        sync_account(&store, &account, &secret()).await.unwrap();
+        assert_eq!(titles(&store, Mailbox::Inbox, None).await, ["Kept"]);
+
+        server.withhold(late, false);
+        sync_account(&store, &account, &secret()).await.unwrap();
+        assert_eq!(titles(&store, Mailbox::Inbox, None).await, ["Kept", "Late"]);
+    }
+
+    #[tokio::test]
+    async fn an_unreadable_message_is_stored_rather_than_skipped() {
+        assert!(
+            parse_message(b"").is_none(),
+            "the parser must reject this sample"
+        );
+        let server = dovecot().await;
+        server.deliver("INBOX", b"", &[], &[]);
+        server.deliver("INBOX", &mail("a@x", "camille@x.ch", "Kept"), &[], &[]);
+        let (store, account) = account_on(&server).await;
+        sync_account(&store, &account, &secret()).await.unwrap();
+        assert_eq!(titles(&store, Mailbox::Inbox, None).await, ["", "Kept"]);
     }
 }
