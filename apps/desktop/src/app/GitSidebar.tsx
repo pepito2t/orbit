@@ -79,7 +79,14 @@ type Entry = { key: string; section?: string } & (
   | { kind: "history" }
   | { kind: "branches"; branch: BranchView }
   | { kind: "branch"; branch: BranchView }
-  | { kind: "repo"; repo: RepoEntry; active: boolean; status?: StatusView | null }
+  /** `flat`: a repo over SSH drawn like the account repos above it, so it follows their indent. */
+  | {
+      kind: "repo";
+      repo: RepoEntry;
+      active: boolean;
+      status?: StatusView | null;
+      flat?: boolean;
+    }
   | { kind: "account"; account: ForgeAccountView; repos: number; open: boolean }
   /** `flat`: one account's repos under "Repositories", not nested under its account row. */
   | { kind: "forgeRepo"; account: string; repo: string; count: number; flat?: boolean }
@@ -199,6 +206,7 @@ export function GitSidebar(): JSX.Element {
       repo,
       active: repo.path === gitRepo(),
       status: ready(statuses)?.get(repo.path),
+      flat: (ready(accounts) ?? []).length <= 1,
     });
     const shown = (ready(repos) ?? []).filter(
       (repo) => Boolean(remoteHost(repo.path)) === (how === "ssh"),
@@ -423,7 +431,9 @@ export function GitSidebar(): JSX.Element {
           items={entries()}
           label={t(GIT_SIDEBAR_LABEL)}
           rowHeight={32}
-          rowHeightOf={(entry) => (entry.kind === "repo" ? 44 : undefined)}
+          rowHeightOf={(entry) =>
+            entry.kind === "repo" && !remoteHost(entry.repo.path) ? 44 : undefined
+          }
           selectedIndex={selected()}
           onSelect={(index) => {
             const entry = entries()[index];
@@ -507,7 +517,19 @@ function SidebarRow(props: { entry: Entry }): JSX.Element {
         <Match when={props.entry.kind === "repo" && props.entry}>
           {(entry) => (
             <span class={`${entry().active ? marked : ""} flex min-w-0 flex-1 items-center gap-2`}>
-              <RepoRow repo={entry().repo} status={entry().status} />
+              <Show
+                when={remoteHost(entry().repo.path)}
+                fallback={<RepoRow repo={entry().repo} status={entry().status} />}
+              >
+                {(host) => (
+                  <RepoLine
+                    name={entry().repo.path.split("/").filter(Boolean).pop() ?? entry().repo.name}
+                    flat={entry().flat}
+                    title={`${host()}:${entry().repo.path.slice(`ssh://${host()}`.length)}`}
+                    count={entry().status?.ahead ? `↑${entry().status?.ahead}` : null}
+                  />
+                )}
+              </Show>
             </span>
           )}
         </Match>
@@ -545,18 +567,11 @@ function SidebarRow(props: { entry: Entry }): JSX.Element {
         </Match>
         <Match when={props.entry.kind === "forgeRepo" && props.entry}>
           {(entry) => (
-            <>
-              <Show when={!entry().flat}>
-                <span class="w-3 shrink-0" />
-              </Show>
-              <GitBranch size={14} class={icon} />
-              <span class="truncate" classList={{ "font-mono text-mono": !entry().flat }}>
-                {entry().repo}
-              </span>
-              <Show when={!entry().flat}>
-                <Count value={entry().count} />
-              </Show>
-            </>
+            <RepoLine
+              name={entry().repo}
+              flat={entry().flat}
+              count={!entry().flat && entry().count > 0 ? String(entry().count) : null}
+            />
           )}
         </Match>
         <Match when={props.entry.kind === "mentioned" && props.entry}>
@@ -600,10 +615,33 @@ function SidebarRow(props: { entry: Entry }): JSX.Element {
   );
 }
 
-/** A repo on two lines, local or over SSH alike: its name and branch, then how it stands and its host. */
+/** A forge repo, or a repo over SSH drawn the same way: one line with its name and a count. */
+function RepoLine(props: {
+  name: string;
+  flat?: boolean;
+  count?: string | null;
+  title?: string;
+}): JSX.Element {
+  return (
+    <span class="flex min-w-0 flex-1 items-center gap-2" title={props.title}>
+      <Show when={!props.flat}>
+        <span class="w-3 shrink-0" />
+      </Show>
+      <GitBranch size={14} class="shrink-0 text-muted" />
+      <span class="truncate" classList={{ "font-mono text-mono": !props.flat }}>
+        {props.name}
+      </span>
+      <Show when={props.count}>
+        <span class="ml-auto shrink-0 font-mono text-mono text-muted tabular-nums">
+          {props.count}
+        </span>
+      </Show>
+    </span>
+  );
+}
+
+/** A local repo on two lines: its name and branch, then how it stands. */
 function RepoRow(props: { repo: RepoEntry; status?: StatusView | null }): JSX.Element {
-  const host = () => remoteHost(props.repo.path);
-  const name = () => (host() ? props.repo.path.split("/").filter(Boolean).pop() : props.repo.name);
   const standing = () => {
     const status = props.status;
     if (!status) return null;
@@ -616,7 +654,7 @@ function RepoRow(props: { repo: RepoEntry; status?: StatusView | null }): JSX.El
       <GitBranch size={14} class="mt-0.5 shrink-0 self-start text-muted" />
       <span class="flex min-w-0 flex-1 flex-col gap-0.5 leading-tight">
         <span class="flex min-w-0 items-center gap-2">
-          <span class="truncate">{name()}</span>
+          <span class="truncate">{props.repo.name}</span>
           <span class="ml-auto shrink-0 truncate font-mono text-mono text-muted">
             {props.status?.branch ?? ""}
           </span>
@@ -634,20 +672,6 @@ function RepoRow(props: { repo: RepoEntry; status?: StatusView | null }): JSX.El
                 />
                 <span class="truncate">{text()}</span>
               </>
-            )}
-          </Show>
-          <Show when={host()}>
-            {(sshHost) => (
-              <span
-                class="flex min-w-0 max-w-1/2 shrink-0 items-center gap-1"
-                title={t("Over SSH")}
-              >
-                <Show when={standing()}>
-                  <span aria-hidden="true">·</span>
-                </Show>
-                <Server size={10} class="shrink-0" />
-                <span class="truncate">{sshHost()}</span>
-              </span>
             )}
           </Show>
         </span>

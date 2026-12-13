@@ -138,7 +138,7 @@ describe("Sidebar", () => {
     });
     render(() => <Sidebar module="forges" />);
     const list = await screen.findByRole("listbox", { name: "Forges and repos" });
-    await waitFor(() => expect(list.textContent).toContain("appdevbox"));
+    await waitFor(() => expect(within(list).getByTitle("devbox:/srv/app").textContent).toBe("app"));
     expect(list.textContent).not.toContain("Repositories");
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "Forges" }));
