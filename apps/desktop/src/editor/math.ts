@@ -1,4 +1,4 @@
-import { type Editor, Extension, type MarkdownToken } from "@tiptap/core";
+import { type Editor, Extension, InputRule, type MarkdownToken } from "@tiptap/core";
 import { BlockMath, InlineMath } from "@tiptap/extension-mathematics";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import "katex/dist/katex.min.css";
@@ -25,6 +25,16 @@ export const OrbitInlineMath = InlineMath.extend({
   },
   parseMarkdown: (token) => ({ type: "inlineMath", attrs: { latex: latexOf(token) } }),
   renderMarkdown: (node) => `$${node.attrs?.latex ?? ""}$`,
+  addInputRules() {
+    return [
+      new InputRule({
+        find: /(?<![$\\])\$(?!\s)([^$\n]+?)(?<!\s)\$$/,
+        handler: ({ state, range, match }) => {
+          state.tr.replaceWith(range.from, range.to, this.type.create({ latex: match[1] }));
+        },
+      }),
+    ];
+  },
 });
 
 /** `$$ … $$` on lines of their own. */
