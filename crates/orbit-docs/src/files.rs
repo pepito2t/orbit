@@ -19,11 +19,6 @@ pub fn scan_files(root: &Path, kinds: &[FileKind]) -> io::Result<Vec<ScannedFile
     scan(root, kinds, &mut |_, error| Err(error))
 }
 
-/// Every `.md` file under `root`, as `scan_files`.
-pub fn scan_markdown_files(root: &Path) -> io::Result<Vec<ScannedFile>> {
-    scan_files(root, &[FileKind::Markdown])
-}
-
 /// Like `scan_files`, but a subfolder or file that cannot be read is handed to `skipped` and
 /// left out: only an unreadable `root` fails.
 pub fn scan_readable_files(
@@ -191,7 +186,7 @@ mod tests {
     #[test]
     fn finds_markdown_files_and_skips_hidden_ones() {
         let dir = temp_vault();
-        let paths: Vec<String> = scan_markdown_files(&dir)
+        let paths: Vec<String> = scan_files(&dir, &[FileKind::Markdown])
             .unwrap()
             .into_iter()
             .map(|file| file.rel_path)
@@ -210,7 +205,7 @@ mod tests {
         std::os::unix::fs::symlink(dir.join("Projets/Plan.md"), dir.join("Lien.md")).unwrap();
         std::os::unix::fs::symlink(dir.join("Projets"), dir.join("Dossier lié")).unwrap();
         std::os::unix::fs::symlink(dir.join("Absent.md"), dir.join("Cassé.md")).unwrap();
-        let paths: Vec<String> = scan_markdown_files(&dir)
+        let paths: Vec<String> = scan_files(&dir, &[FileKind::Markdown])
             .unwrap()
             .into_iter()
             .map(|file| file.rel_path)

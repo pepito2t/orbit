@@ -350,10 +350,7 @@ pub(crate) async fn write_note(
 
 /// What `ssh -G` resolves for the host, from the user's config and ssh's defaults.
 fn key_for(host: &str, home: &Path) -> Option<SshKey> {
-    let (name, port) = match host.rsplit_once(':') {
-        Some((name, port)) => (name, Some(port)),
-        None => (host, None),
-    };
+    let (name, port) = orbit_git::split_port(host);
     let mut resolve = Command::new("ssh");
     resolve.arg("-G");
     if let Some(port) = port {

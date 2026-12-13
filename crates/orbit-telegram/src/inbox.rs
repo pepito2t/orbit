@@ -6,10 +6,14 @@ use crate::{Chat, Incoming, Presence};
 /// Seconds after which a message reaching Orbit is no news: delivered late, it was most likely
 /// read elsewhere meanwhile.
 pub const NOTIFY_WINDOW: i64 = 120;
+/// The most a fast local clock is forgiven: beyond it, a message is late whatever the clock says.
+const MAX_CLOCK_AHEAD: i64 = 300;
 
 #[derive(Debug, Default)]
 pub struct Inbox {
     chats: Vec<Chat>,
+    /// Seconds the local clock seems ahead of Telegram's, once a message was seen.
+    clock_ahead: Option<i64>,
 }
 
 impl Inbox {
@@ -30,9 +34,10 @@ impl Inbox {
 
     /// Puts a new message at the top of its chat; `true` when it deserves a notification:
     /// received, in a chat that isn't muted, not seen before, and sent within `NOTIFY_WINDOW`
-    /// of `now` (Unix seconds).
+    /// of its sending (`now` in Unix seconds).
     pub fn record(&mut self, incoming: &Incoming, now: i64) -> bool {
         let message = &incoming.message;
+        let in_time = self.arrived_in_time(message.at, now);
         let position = self.chats.iter().position(|chat| chat.id == message.chat);
         let mut chat = match position {
             Some(at) => self.chats.remove(at),
@@ -57,9 +62,19 @@ impl Inbox {
                 chat.unread += 1;
             }
         }
-        let notify = fresh && !message.outgoing && !chat.muted && message.at >= now - NOTIFY_WINDOW;
+        let notify = fresh && !message.outgoing && !chat.muted && in_time;
         self.chats.insert(0, chat);
         notify
+    }
+
+    /// Whether a message stamped `at` by the server arrives within `NOTIFY_WINDOW` of its
+    /// sending. The local clock may run ahead of the server's: the smallest delay seen so far
+    /// tells by how much (capped), so a fast clock does not make every message look late.
+    fn arrived_in_time(&mut self, at: i64, now: i64) -> bool {
+        let lag = now - at;
+        let ahead = self.clock_ahead.map_or(lag, |ahead| ahead.min(lag));
+        self.clock_ahead = Some(ahead);
+        lag - ahead.clamp(0, MAX_CLOCK_AHEAD) <= NOTIFY_WINDOW
     }
 
     /// After the chat was read, here or elsewhere: what is still unread in it.
@@ -180,9 +195,29 @@ mod tests {
     fn a_message_delivered_late_counts_but_does_not_notify() {
         let mut inbox = Inbox::default();
         inbox.replace(vec![chat(1, 10, 0, false)]);
+        assert!(inbox.record(&incoming(message(1, 11, false)), NOW));
         let late = NOW + NOTIFY_WINDOW + 1;
+        assert!(!inbox.record(&incoming(message(1, 12, false)), late + 1));
+        assert_eq!(inbox.unread(), 2);
+    }
+
+    #[test]
+    fn a_message_far_too_late_never_notifies_even_first() {
+        let mut inbox = Inbox::default();
+        inbox.replace(vec![chat(1, 10, 0, false)]);
+        let late = NOW + MAX_CLOCK_AHEAD + NOTIFY_WINDOW + 1;
         assert!(!inbox.record(&incoming(message(1, 11, false)), late));
-        assert_eq!(inbox.unread(), 1);
+    }
+
+    #[test]
+    fn a_local_clock_minutes_ahead_still_notifies_live_messages() {
+        let mut inbox = Inbox::default();
+        inbox.replace(vec![chat(1, 10, 0, false)]);
+        let ahead = 180;
+        assert!(inbox.record(&incoming(message(1, 11, false)), NOW + ahead));
+        assert!(inbox.record(&incoming(message(1, 12, false)), NOW + ahead + 1));
+        let late = NOW + ahead + NOTIFY_WINDOW + 10;
+        assert!(!inbox.record(&incoming(message(1, 13, false)), late));
     }
 
     #[test]

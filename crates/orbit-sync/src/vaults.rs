@@ -2,8 +2,9 @@
 //! their text travels through the server. A file changed here since the last sync is never overwritten: the
 //! other version lands next to it as a conflict copy. Deleted elsewhere: moved to `.trash/`.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Component, Path, PathBuf};
+use std::sync::Mutex;
 
 use orbit_core::FileKind;
 use orbit_store::sync::{Change, Fields, RemoteRecord, VaultBase};
@@ -95,6 +96,23 @@ fn read(path: &Path) -> std::io::Result<Option<String>> {
         Ok(text) => Ok(Some(text)),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(error) => Err(error),
+    }
+}
+
+/// Files that cannot sync (too big, not UTF-8) with the time they had: each is warned about once
+/// and not read again until it changes.
+static LEFT_OUT: Mutex<BTreeSet<(PathBuf, i64)>> = Mutex::new(BTreeSet::new());
+
+fn is_left_out(file: &(PathBuf, i64)) -> bool {
+    LEFT_OUT
+        .lock()
+        .is_ok_and(|left_out| left_out.contains(file))
+}
+
+fn leave_out(file: (PathBuf, i64), reason: &str) {
+    tracing::warn!(path = %file.0.display(), reason, "vault note not synced");
+    if let Ok(mut left_out) = LEFT_OUT.lock() {
+        left_out.insert(file);
     }
 }
 
@@ -213,9 +231,22 @@ async fn outgoing(store: &Store, vault: &VaultDir) -> Result<Vec<Outgoing>, Sync
         if base.is_some_and(|base| base.hash.is_some() && base.modified_ms == file.modified_ms) {
             continue;
         }
-        let markdown = match read(&vault.root.join(&file.rel_path)) {
+        let path = vault.root.join(&file.rel_path);
+        let version = (path.clone(), file.modified_ms);
+        if is_left_out(&version) {
+            continue;
+        }
+        if std::fs::metadata(&path).is_ok_and(|meta| meta.len() > crate::MAX_BATCH_BYTES as u64) {
+            leave_out(version, "too big");
+            continue;
+        }
+        let markdown = match read(&path) {
             Ok(Some(markdown)) => markdown,
             Ok(None) => continue,
+            Err(error) if error.kind() == std::io::ErrorKind::InvalidData => {
+                leave_out(version, "not UTF-8");
+                continue;
+            }
             Err(error) => {
                 tracing::warn!(%error, path = %file.rel_path, "vault note skipped");
                 continue;
@@ -496,6 +527,25 @@ mod tests {
                 "{unsafe_path}"
             );
         }
+    }
+
+    #[tokio::test]
+    async fn files_too_big_or_not_utf8_are_left_out_before_sending() {
+        let root = std::env::temp_dir().join(format!("orbit-left-out-{}", std::process::id()));
+        std::fs::create_dir_all(&root).ok();
+        std::fs::write(root.join("Small.md"), "# ok").unwrap();
+        std::fs::write(root.join("Huge.md"), "x".repeat(crate::MAX_BATCH_BYTES + 1)).unwrap();
+        std::fs::write(root.join("Latin1.csv"), [0xe9u8]).unwrap();
+        let vault = VaultDir {
+            name: "Notes".into(),
+            root: root.clone(),
+            kinds: vec![FileKind::Markdown, FileKind::Csv],
+        };
+        let store = Store::in_memory().await.unwrap();
+        let paths = |out: Vec<Outgoing>| out.into_iter().map(|o| o.path).collect::<Vec<_>>();
+        assert_eq!(paths(outgoing(&store, &vault).await.unwrap()), ["Small.md"]);
+        assert_eq!(paths(outgoing(&store, &vault).await.unwrap()), ["Small.md"]);
+        std::fs::remove_dir_all(&root).ok();
     }
 
     #[test]

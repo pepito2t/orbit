@@ -19,6 +19,8 @@ pub const MESSAGE_LIMIT: usize = 200;
 /// Seconds after which a message reaching Orbit is no news: delivered on reconnect, it was most
 /// likely read on the phone meanwhile.
 pub const NOTIFY_WINDOW: i64 = 120;
+/// The most a fast local clock is forgiven: beyond it, a message is late whatever the clock says.
+const MAX_CLOCK_AHEAD: i64 = 300;
 
 /// What the chat list file keeps of a chat: no message.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -129,6 +131,8 @@ pub struct Inbox {
     push_names: HashMap<String, String>,
     /// Group sizes by JID, asked once per launch: not saved.
     members: HashMap<String, u32>,
+    /// Seconds the local clock seems ahead of WhatsApp's, once a message was seen.
+    clock_ahead: Option<i64>,
 }
 
 impl Inbox {
@@ -158,6 +162,7 @@ impl Inbox {
             subjects: HashMap::new(),
             push_names,
             members: HashMap::new(),
+            clock_ahead: None,
         })
     }
 
@@ -334,6 +339,7 @@ impl Inbox {
     }
 
     fn record(&mut self, message: Message, now: i64) -> Update {
+        let in_time = self.arrived_in_time(message.at, now);
         if !message.outgoing {
             if let Some(sender) = &message.sender {
                 let author = message.sender_id.as_ref().unwrap_or(&message.chat);
@@ -354,13 +360,23 @@ impl Inbox {
             return Update::Changed(Some(chat));
         }
         entry.saved.unread += 1;
-        let quiet = entry.muted(now) || notice.at < now - NOTIFY_WINDOW;
+        let quiet = entry.muted(now) || !in_time;
         self.prune();
         if quiet {
             Update::Changed(Some(chat))
         } else {
             Update::Notify(Box::new(notice))
         }
+    }
+
+    /// Whether a message stamped `at` by the server arrives within `NOTIFY_WINDOW` of its
+    /// sending. The local clock may run ahead of the server's: the smallest delay seen so far
+    /// tells by how much (capped), so a fast clock does not make every message look late.
+    fn arrived_in_time(&mut self, at: i64, now: i64) -> bool {
+        let lag = now - at;
+        let ahead = self.clock_ahead.map_or(lag, |ahead| ahead.min(lag));
+        self.clock_ahead = Some(ahead);
+        lag - ahead.clamp(0, MAX_CLOCK_AHEAD) <= NOTIFY_WINDOW
     }
 
     /// Most recent first.
@@ -559,10 +575,40 @@ mod tests {
     #[test]
     fn a_message_delivered_late_counts_but_does_not_notify() {
         let mut inbox = inbox();
-        let late = message(ANA, "a3", NOW - NOTIFY_WINDOW - 1, false);
+        let live = message(ANA, "a3", NOW, false);
+        assert!(matches!(
+            inbox.apply(WhatsAppEvent::Message(live), NOW),
+            Update::Notify(_)
+        ));
+        let late = message(ANA, "a4", NOW - NOTIFY_WINDOW - 1, false);
         let update = inbox.apply(WhatsAppEvent::Message(late), NOW);
         assert_eq!(update, Update::Changed(Some(ANA.into())));
-        assert_eq!(inbox.unread(NOW), 3);
+        assert_eq!(inbox.unread(NOW), 4);
+    }
+
+    #[test]
+    fn a_message_far_too_late_never_notifies_even_first() {
+        let mut inbox = inbox();
+        let late = message(ANA, "a3", NOW - MAX_CLOCK_AHEAD - NOTIFY_WINDOW - 1, false);
+        let update = inbox.apply(WhatsAppEvent::Message(late), NOW);
+        assert_eq!(update, Update::Changed(Some(ANA.into())));
+    }
+
+    #[test]
+    fn a_local_clock_minutes_ahead_still_notifies_live_messages() {
+        let mut inbox = inbox();
+        let ahead = NOW + 180;
+        let live = |id: &str, at: i64| WhatsAppEvent::Message(message(ANA, id, at, false));
+        assert!(matches!(
+            inbox.apply(live("a3", NOW), ahead),
+            Update::Notify(_)
+        ));
+        assert!(matches!(
+            inbox.apply(live("a4", NOW + 5), ahead + 5),
+            Update::Notify(_)
+        ));
+        let late = inbox.apply(live("a5", NOW), ahead + NOTIFY_WINDOW + 10);
+        assert_eq!(late, Update::Changed(Some(ANA.into())));
     }
 
     #[test]

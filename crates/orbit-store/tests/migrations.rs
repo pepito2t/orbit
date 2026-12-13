@@ -566,3 +566,32 @@ async fn threads_titled_sans_objet_lose_that_title() {
         ]
     );
 }
+
+#[tokio::test]
+async fn mail_search_pages_through_the_sent_index() {
+    let path = temp_db();
+    drop(Store::open(&path).await.unwrap());
+    let pool = raw(&path).await;
+    let plan: Vec<(i64, i64, i64, String)> = sqlx::query_as(
+        "EXPLAIN QUERY PLAN SELECT m.id FROM mail_messages m
+         WHERE (?1 IS NULL OR m.sent_at < ?1 OR (m.sent_at = ?1 AND m.id > ?2))
+         ORDER BY m.sent_at DESC, m.id LIMIT 500",
+    )
+    .bind(None::<i64>)
+    .bind(None::<String>)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    let plan: Vec<&str> = plan
+        .iter()
+        .map(|(_, _, _, detail)| detail.as_str())
+        .collect();
+    assert!(
+        plan.iter().any(|step| step.contains("mail_messages_sent")),
+        "{plan:?}"
+    );
+    assert!(
+        !plan.iter().any(|step| step.contains("TEMP B-TREE")),
+        "{plan:?}"
+    );
+}

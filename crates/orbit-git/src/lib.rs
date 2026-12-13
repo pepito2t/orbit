@@ -667,7 +667,17 @@ fn remote_command(host: &str, at: &Path, args: &[&str], env: &[(&str, &str)]) ->
 /// share one session for a minute (OpenSSH multiplexing, not available on Windows).
 pub(crate) fn ssh(host: &str, remote_line: &str) -> Command {
     let mut command = Command::new("ssh");
-    command.args(["-o", "BatchMode=yes", "-o", "ConnectTimeout=10"]);
+    // A dead link fails within ~30 s instead of hanging until the OS gives up on TCP.
+    command.args([
+        "-o",
+        "BatchMode=yes",
+        "-o",
+        "ConnectTimeout=10",
+        "-o",
+        "ServerAliveInterval=15",
+        "-o",
+        "ServerAliveCountMax=2",
+    ]);
     if cfg!(unix) {
         // In ~/.ssh, private to the user: a shared /tmp would let another account plant a socket.
         command.args([
@@ -715,7 +725,7 @@ pub fn valid_host(host: &str) -> bool {
 }
 
 /// `devbox:2222` → (`devbox`, `Some("2222")`); ssh takes the port as `-p`.
-fn split_port(host: &str) -> (&str, Option<&str>) {
+pub fn split_port(host: &str) -> (&str, Option<&str>) {
     match host.rsplit_once(':') {
         Some((name, port)) => (name, Some(port)),
         None => (host, None),
