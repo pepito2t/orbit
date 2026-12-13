@@ -66,16 +66,6 @@ async fn chosen_place(store: &Store, settings: &Value) -> Result<Option<NotePlac
     Ok(place)
 }
 
-/// The event's notes, if it has some.
-#[tauri::command]
-#[specta::specta]
-pub async fn meeting_note(
-    store: State<'_, Store>,
-    event_id: String,
-) -> Result<Option<Block>, CommandError> {
-    note_of(&store, &event_id).await
-}
-
 /// The event's notes, made from `title` and `markdown` when it has none yet.
 #[tauri::command]
 #[specta::specta]
