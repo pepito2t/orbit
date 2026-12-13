@@ -5,7 +5,7 @@ export interface TreeFolder {
   /** Inside the vault, `/`-separated; empty for the vault itself. */
   path: string;
   folders: TreeFolder[];
-  files: { id: string; name: string }[];
+  files: { id: string; name: string; path: string }[];
 }
 
 const byName = (a: { name: string }, b: { name: string }) =>
@@ -19,23 +19,35 @@ function sortTree(folder: TreeFolder): TreeFolder {
   };
 }
 
-/** A vault's file paths as nested folders, folders and files each sorted by name. */
-export function buildTree(files: readonly TreeFile[]): TreeFolder {
+function folderAt(root: TreeFolder, parts: readonly string[]): TreeFolder {
+  let folder = root;
+  for (const part of parts) {
+    let child = folder.folders.find((candidate) => candidate.name === part);
+    if (!child) {
+      const path = folder.path ? `${folder.path}/${part}` : part;
+      child = { name: part, path, folders: [], files: [] };
+      folder.folders.push(child);
+    }
+    folder = child;
+  }
+  return folder;
+}
+
+/**
+ * A vault's file paths and folders (empty ones too) as nested folders, folders and files each
+ * sorted by name.
+ */
+export function buildTree(files: readonly TreeFile[], folders: readonly string[]): TreeFolder {
   const root: TreeFolder = { name: "", path: "", folders: [], files: [] };
+  for (const path of folders) folderAt(root, path.split("/"));
   for (const file of files) {
     const parts = file.path.split("/");
     const fileName = parts.pop() ?? file.path;
-    let folder = root;
-    for (const part of parts) {
-      let child = folder.folders.find((candidate) => candidate.name === part);
-      if (!child) {
-        const path = folder.path ? `${folder.path}/${part}` : part;
-        child = { name: part, path, folders: [], files: [] };
-        folder.folders.push(child);
-      }
-      folder = child;
-    }
-    folder.files.push({ id: file.id, name: fileName.replace(/\.md$/i, "") });
+    folderAt(root, parts).files.push({
+      id: file.id,
+      name: fileName.replace(/\.md$/i, ""),
+      path: file.path,
+    });
   }
   return sortTree(root);
 }

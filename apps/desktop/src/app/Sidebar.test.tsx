@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
+import { fireEvent, render, screen, waitFor, within } from "@solidjs/testing-library";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import userEvent from "@testing-library/user-event";
 import { Show } from "solid-js";
@@ -187,6 +187,7 @@ describe("Sidebar", () => {
               { id: "d1", path: "Inbox.md" },
               { id: "d2", path: "Projets/Plan.md" },
             ],
+            folders: ["Projets", "Vide"],
           },
         ];
       if (command === "list_task_summaries" || command === "list_blocks") return [];
@@ -198,6 +199,7 @@ describe("Sidebar", () => {
     expect(vault.getAttribute("aria-expanded")).toBe("true");
     expect(screen.getByRole("button", { name: "Inbox" })).toBeTruthy();
     const folder = screen.getByRole("button", { name: "Projets" });
+    expect(screen.getByRole("button", { name: "Vide" }), "an empty folder shows").toBeTruthy();
     expect(screen.queryByRole("button", { name: "Plan" })).toBeNull();
     fireEvent.click(folder);
     expect(screen.getByRole("button", { name: "Plan" })).toBeTruthy();
@@ -209,5 +211,31 @@ describe("Sidebar", () => {
     fireEvent.click(screen.getByRole("button", { name: "Unfold Tasks" }));
     fireEvent.click(vault);
     fireEvent.click(folder);
+  });
+
+  it("creates a folder inside a folder from its hover button", async () => {
+    const calls: unknown[] = [];
+    mockIPC((command, args) => {
+      if (command === "vault_trees")
+        return [
+          {
+            vault: { id: "v1", path: "/Users/me/Obsidian", name: "Obsidian", notes: false },
+            files: [],
+            folders: ["Projets"],
+          },
+        ];
+      if (command === "create_note_folder") calls.push(args);
+      if (command === "list_task_summaries" || command === "list_blocks") return [];
+      return null;
+    });
+    updateLayout(() => initialLayout());
+    render(() => <Sidebar module="docs" />);
+    const row = (await screen.findByRole("button", { name: "Projets" })).parentElement;
+    if (!row) throw new Error("no folder row");
+    fireEvent.click(within(row).getByRole("button", { name: "New folder" }));
+    const field = await screen.findByRole("textbox", { name: "New folder" });
+    fireEvent.input(field, { target: { value: "2027" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    await waitFor(() => expect(calls).toEqual([{ vault: "v1", parent: "Projets", name: "2027" }]));
   });
 });

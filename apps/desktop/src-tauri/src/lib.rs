@@ -31,6 +31,7 @@ mod mail_photos;
 mod media_cache;
 mod meeting_notes;
 mod meetings;
+mod note_tree;
 mod notes;
 mod notifications;
 mod orchestrator;
@@ -128,6 +129,11 @@ fn specta_builder() -> Builder<tauri::Wry> {
             vaults::vault_trees,
             vaults::add_vault,
             vaults::remove_vault,
+            note_tree::create_note_folder,
+            note_tree::create_note_in_folder,
+            note_tree::rename_note_entry,
+            note_tree::move_note_entry,
+            note_tree::trash_note_entry,
             notes::notes_folder,
             notes::move_notes_folder,
             notes::notes_folder_available,

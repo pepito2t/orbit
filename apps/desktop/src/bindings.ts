@@ -123,6 +123,12 @@ export const commands = {
 	addVault: (path: string | null, options?: InvokeOptions) => __TAURI_INVOKE<Vault | null>("add_vault", { path }, options),
 	/**  Unmounts a vault: its docs leave Orbit, its files stay on disk. */
 	removeVault: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_vault", { id }, options),
+	createNoteFolder: (vault: string, parent: string, name: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("create_note_folder", { vault, parent, name }, options),
+	/**  A new empty note in `folder`; returns its doc. */
+	createNoteInFolder: (vault: string, folder: string, title: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("create_note_in_folder", { vault, folder, title }, options),
+	renameNoteEntry: (vault: string, path: string, name: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("rename_note_entry", { vault, path, name }, options),
+	moveNoteEntry: (vault: string, path: string, into: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("move_note_entry", { vault, path, into }, options),
+	trashNoteEntry: (vault: string, path: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("trash_note_entry", { vault, path }, options),
 	/**  Where the notes folder is, `None` before it is set up. */
 	notesFolder: (options?: InvokeOptions) => __TAURI_INVOKE<string | null>("notes_folder", undefined, options),
 	/**
@@ -3161,6 +3167,8 @@ export type VaultDocInfo = {
 export type VaultTree = {
 	vault: Vault,
 	files: TreeFile[],
+	/**  Every visible subfolder, empty ones included, `/`-separated. */
+	folders: string[],
 };
 
 export type VerdictInput = "approve" | "request_changes" | "comment";

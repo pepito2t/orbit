@@ -2203,9 +2203,15 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
         .filter((entry) => entry.in_vault)
         .map((entry) => ({
           id: entry.block.id,
-          path: `${entry.block.title}.md`,
+          path: `${entry.block.id === ROADMAP ? "Projects/" : ""}${entry.block.title}.md`,
         })),
+      folders: ["Archive", "Projects", "Projects/2027"],
     })),
+  create_note_folder: (args) => String(args.name),
+  create_note_in_folder: () => ROADMAP,
+  rename_note_entry: () => null,
+  move_note_entry: () => null,
+  trash_note_entry: () => null,
   forge_pipelines: () => [],
   notes_folder: () => "/Users/alex/Documents/Orbit",
   move_notes_folder: () => null,
