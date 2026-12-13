@@ -314,7 +314,7 @@ export function AppsSettings(): JSX.Element {
         {(app) => (
           <section
             aria-label={t(app.name)}
-            class={`${card} flex min-h-0 flex-col gap-4 overflow-y-auto px-4.5 pt-4 pb-4.5`}
+            class={`${card} relative flex min-h-0 flex-col gap-4 overflow-y-auto px-4.5 pt-4 pb-4.5`}
           >
             <div class="flex items-center gap-3">
               <Tile app={app} size={36} />

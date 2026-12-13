@@ -39,6 +39,7 @@ mod orchestrator;
 mod plain_files;
 mod providers;
 mod quit;
+mod remote_folders;
 mod search;
 mod settings_file;
 mod storage;
@@ -132,6 +133,13 @@ fn specta_builder() -> Builder<tauri::Wry> {
             vaults::vault_trees,
             vaults::add_vault,
             vaults::remove_vault,
+            vaults::vault_watching,
+            vaults::set_vault_watching,
+            vaults::reveal_vault,
+            remote_folders::test_remote_folder,
+            remote_folders::add_remote_folder,
+            remote_folders::remote_folders,
+            remote_folders::remove_remote_folder,
             note_tree::create_note_folder,
             note_tree::create_note_in_folder,
             note_tree::rename_note_entry,

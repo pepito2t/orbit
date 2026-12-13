@@ -33,6 +33,25 @@ impl VaultWatchers {
             watchers.remove(&vault);
         }
     }
+
+    fn forget_all(&self) {
+        if let Ok(mut watchers) = self.0.lock() {
+            watchers.clear();
+        }
+    }
+}
+
+/// Off: folders are read at startup only, and edits made outside Orbit wait for the next one.
+const WATCH_PAUSED_SETTING: &str = "vault_watch_paused";
+
+async fn watching(store: &Store) -> bool {
+    match store.setting::<bool>(WATCH_PAUSED_SETTING).await {
+        Ok(paused) => !paused,
+        Err(error) => {
+            tracing::warn!(%error, "cannot read the vault watch setting");
+            true
+        }
+    }
 }
 
 pub(crate) fn time_from_ms(millis: i64) -> OffsetDateTime {
@@ -315,9 +334,12 @@ pub fn start(app: &AppHandle) {
                 return;
             }
         };
+        let watching = watching(&store).await;
         for vault in vaults {
             resync(&app, &store, &vault).await;
-            watch(&app, vault);
+            if watching {
+                watch(&app, vault);
+            }
         }
         crate::notes::keep_retrying(&app);
     });
@@ -534,9 +556,59 @@ pub async fn add_vault(
     sync_vault(&store, &vault)
         .await
         .map_err(|error| CommandError::internal(format!("{error:#}")))?;
-    watch(&app, vault.clone());
+    if watching(&store).await {
+        watch(&app, vault.clone());
+    }
     mark_seen(&store).await;
     Ok(Some(vault))
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn vault_watching(store: State<'_, Store>) -> Result<bool, CommandError> {
+    Ok(watching(&store).await)
+}
+
+/// Turning it back on rescans first: edits made while it was off show up at once.
+#[tauri::command]
+#[specta::specta]
+pub async fn set_vault_watching(
+    app: AppHandle,
+    store: State<'_, Store>,
+    watchers: State<'_, VaultWatchers>,
+    on: bool,
+) -> Result<(), CommandError> {
+    store.set_setting(WATCH_PAUSED_SETTING, &!on).await?;
+    if !on {
+        watchers.forget_all();
+        return Ok(());
+    }
+    for vault in store.vaults().list().await? {
+        resync(&app, &store, &vault).await;
+        watch(&app, vault);
+    }
+    Ok(())
+}
+
+/// Shows a vault's folder in the Finder.
+#[tauri::command]
+#[specta::specta]
+pub async fn reveal_vault(
+    app: AppHandle,
+    store: State<'_, Store>,
+    id: Uuid,
+) -> Result<(), CommandError> {
+    use tauri_plugin_opener::OpenerExt;
+    let vault = store
+        .vaults()
+        .list()
+        .await?
+        .into_iter()
+        .find(|vault| vault.id == id)
+        .ok_or_else(|| CommandError::invalid("This vault isn't in Orbit."))?;
+    app.opener()
+        .reveal_item_in_dir(&vault.path)
+        .map_err(CommandError::internal)
 }
 
 /// Unmounts a vault: its docs leave Orbit, its files stay on disk.

@@ -902,6 +902,24 @@ const SHOTS: Shot[] = [
     crops: [{ name: "dialog", target: (page) => page.getByRole("dialog"), margin: 0 }],
   },
   {
+    name: "settings-vault-ssh",
+    route: { type: "module", module: "home" },
+    full: false,
+    onDemand: true,
+    prepare: async (page) => {
+      await visible(page.getByRole("listbox", { name: "Home" }));
+      await openSettings(page, "Apps");
+      await page.getByRole("button", { name: /^Markdown vaults/ }).click();
+      await page.getByRole("button", { name: "Add remote folder…" }).click();
+      await page.getByLabel("Host").fill("dev@lumen-server");
+      await page.getByLabel("Port").fill("2222");
+      await page.getByLabel("Folder path").fill("/srv/orbit-dayz");
+      await page.getByRole("button", { name: "Test", exact: true }).click();
+      await visible(page.getByText(/Key accepted/));
+    },
+    crops: [{ name: "dialog", target: (page) => page.getByRole("dialog"), margin: 0 }],
+  },
+  {
     name: "settings-data",
     route: { type: "module", module: "home" },
     full: false,

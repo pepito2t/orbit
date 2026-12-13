@@ -123,6 +123,18 @@ export const commands = {
 	addVault: (path: string | null, options?: InvokeOptions) => __TAURI_INVOKE<Vault | null>("add_vault", { path }, options),
 	/**  Unmounts a vault: its docs leave Orbit, its files stay on disk. */
 	removeVault: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_vault", { id }, options),
+	vaultWatching: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("vault_watching", undefined, options),
+	/**  Turning it back on rescans first: edits made while it was off show up at once. */
+	setVaultWatching: (on: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_vault_watching", { on }, options),
+	/**  Shows a vault's folder in the Finder. */
+	revealVault: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("reveal_vault", { id }, options),
+	/**  Connects once and reads the folder, without adding it. */
+	testRemoteFolder: (host: string, port: number | null, path: string, options?: InvokeOptions) => __TAURI_INVOKE<RemoteProbe_Serialize>("test_remote_folder", { host, port, path }, options),
+	/**  Adds a folder on an SSH host; one in a git work tree also adds its repository to Forges. */
+	addRemoteFolder: (host: string, port: number | null, path: string, options?: InvokeOptions) => __TAURI_INVOKE<RemoteFolder_Serialize>("add_remote_folder", { host, port, path }, options),
+	remoteFolders: (options?: InvokeOptions) => __TAURI_INVOKE<RemoteFolder_Serialize[]>("remote_folders", undefined, options),
+	/**  Forgets the folder; nothing on the host changes, and its repository stays in Forges. */
+	removeRemoteFolder: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_remote_folder", { id }, options),
 	createNoteFolder: (vault: string, parent: string, name: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("create_note_folder", { vault, parent, name }, options),
 	/**  A new empty note in `folder`; returns its doc. */
 	createNoteInFolder: (vault: string, folder: string, title: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("create_note_in_folder", { vault, folder, title }, options),
@@ -2647,6 +2659,42 @@ export type RefsView_Serialize = {
 
 export type RemoteAction = "fetch" | "pull" | "push";
 
+export type RemoteFolder = RemoteFolder_Serialize | RemoteFolder_Deserialize;
+
+export type RemoteFolder_Deserialize = {
+	/**  `ssh://<host><absolute path>`, the form repositories over SSH use (ADR 0043). */
+	id: string,
+	name: string,
+	/**  The ssh destination, `:port` included when it isn't 22. */
+	host: string,
+	path: string,
+	/**  Its Forges repository id, when the folder is in a git work tree there. */
+	repo?: string | null,
+};
+
+export type RemoteFolder_Serialize = {
+	/**  `ssh://<host><absolute path>`, the form repositories over SSH use (ADR 0043). */
+	id: string,
+	name: string,
+	/**  The ssh destination, `:port` included when it isn't 22. */
+	host: string,
+	path: string,
+	/**  Its Forges repository id, when the folder is in a git work tree there. */
+	repo: string | null,
+};
+
+export type RemoteProbe = RemoteProbe_Serialize | RemoteProbe_Deserialize;
+
+export type RemoteProbe_Deserialize = {
+	folder: RemoteFolder_Deserialize,
+	key?: SshKey | null,
+};
+
+export type RemoteProbe_Serialize = {
+	folder: RemoteFolder_Serialize,
+	key: SshKey | null,
+};
+
 export type RemoteView = {
 	name: string,
 	/**  Without a password or token it may hold. */
@@ -2839,6 +2887,12 @@ export type SettingsText = {
 export type Skill = {
 	name: string,
 	instructions: string,
+};
+
+/**  The key ssh offers first for a host, and whether the agent (or the macOS keychain) holds it. */
+export type SshKey = {
+	path: string,
+	loaded: boolean,
 };
 
 export type StashAction = 

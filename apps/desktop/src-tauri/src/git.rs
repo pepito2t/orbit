@@ -124,7 +124,7 @@ pub(crate) async fn with_repo<T: Send + 'static>(
         .map_err(git_error)
 }
 
-async fn remember(store: &Store, entry: RepoEntry) -> Result<RepoEntry, CommandError> {
+pub(crate) async fn remember(store: &Store, entry: RepoEntry) -> Result<RepoEntry, CommandError> {
     let mut repos: Vec<RepoEntry> = store.setting(REPOS_SETTING).await?;
     if !repos.iter().any(|repo| repo.path == entry.path) {
         repos.push(entry.clone());
