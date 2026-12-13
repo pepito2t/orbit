@@ -10,4 +10,5 @@ export const FR_NOTES_FILES: Readonly<Record<string, string>> = {
   "This note changed elsewhere; your edits are in {title}.":
     "Cette note a changé ailleurs ; tes modifications sont dans {title}.",
   "Couldn't save your edits.": "Impossible d'enregistrer tes modifications.",
+  "File not found": "Fichier introuvable",
 };

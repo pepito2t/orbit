@@ -60,7 +60,7 @@ export function toRecord(row: NoteRow): NoteRecord {
 const folderOf = (path: string) => (path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "");
 
 /** A `.base` file: its views over the folder's notes, edited in place and saved to the file. */
-export function BaseView(props: FileViewProps): JSX.Element {
+export function BaseView(props: FileViewProps & { embedded?: boolean }): JSX.Element {
   const [file, { refetch: reloadFile }] = createResource(
     () => ({ vault: props.vault, path: props.path, version: dataVersion() }),
     ({ vault, path }) => commands.readPlainFile(vault, path),
@@ -146,97 +146,99 @@ export function BaseView(props: FileViewProps): JSX.Element {
 
   return (
     <div class="flex h-full min-h-0 flex-col">
-      <header class="flex h-11 shrink-0 items-center gap-2 border-b border-border px-3">
-        <RowMenu
-          class="flex min-w-0 items-center gap-0.5 rounded-tile bg-hover p-0.5"
-          itemsFor={(key) => {
-            const at = Number(key);
-            return [
-              [
-                {
-                  label: t("Rename view"),
-                  run: () => {
-                    setViewIndex(at);
-                    setNaming("rename-view");
-                  },
-                },
-                {
-                  label:
-                    base()?.views[at]?.type === "cards" ? t("Show as table") : t("Show as cards"),
-                  run: () => {
-                    const current = base();
-                    if (current)
-                      save(
-                        setViewType(
-                          current,
-                          at,
-                          current.views[at]?.type === "cards" ? "table" : "cards",
-                        ),
-                      );
-                  },
-                },
-              ],
-              (base()?.views.length ?? 0) > 1
-                ? [
-                    {
-                      label: t("Delete view"),
-                      danger: true,
-                      run: () => {
-                        const current = base();
-                        if (!current) return;
-                        setViewIndex(0);
-                        save(removeView(current, at));
-                      },
+      <Show when={!props.embedded || (base()?.views.length ?? 0) > 1}>
+        <header class="flex h-11 shrink-0 items-center gap-2 border-b border-border px-3">
+          <RowMenu
+            class="flex min-w-0 items-center gap-0.5 rounded-tile bg-hover p-0.5"
+            itemsFor={(key) => {
+              const at = Number(key);
+              return [
+                [
+                  {
+                    label: t("Rename view"),
+                    run: () => {
+                      setViewIndex(at);
+                      setNaming("rename-view");
                     },
-                  ]
-                : [],
-            ];
-          }}
-        >
-          <For each={base()?.views ?? []}>
-            {(shown, at) => (
-              <button
-                type="button"
-                data-row-key={String(at())}
-                aria-pressed={at() === index()}
-                title={t("Right-click for the view's options")}
-                onClick={() => setViewIndex(at())}
-                class={tabButton}
-              >
-                <Show when={shown.type === "cards"} fallback={<Table size={14} />}>
-                  <LayoutGrid size={14} />
-                </Show>
-                <span class="truncate">{shown.name || t("View")}</span>
-              </button>
-            )}
-          </For>
-        </RowMenu>
-        <button
-          type="button"
-          aria-label={t("Add a view")}
-          title={t("Add a view")}
-          onClick={() => setNaming("view")}
-          class={`${headerButton} px-1.5`}
-        >
-          <Plus size={14} />
-        </button>
-        <Show when={base() && view()}>
-          <div class="ml-auto flex items-center gap-1">
-            <BaseFilters
-              base={base() as BaseFile}
-              index={index()}
-              properties={rows() ?? []}
-              label={label}
-              onChange={save}
-            />
-            <SortMenu base={base() as BaseFile} index={index()} label={label} onChange={save} />
-            <GroupMenu base={base() as BaseFile} index={index()} label={label} onChange={save} />
-          </div>
-        </Show>
-        <button type="button" onClick={() => setNewNote(true)} class={`${primaryButton} ml-2`}>
-          {t("New note")}
-        </button>
-      </header>
+                  },
+                  {
+                    label:
+                      base()?.views[at]?.type === "cards" ? t("Show as table") : t("Show as cards"),
+                    run: () => {
+                      const current = base();
+                      if (current)
+                        save(
+                          setViewType(
+                            current,
+                            at,
+                            current.views[at]?.type === "cards" ? "table" : "cards",
+                          ),
+                        );
+                    },
+                  },
+                ],
+                (base()?.views.length ?? 0) > 1
+                  ? [
+                      {
+                        label: t("Delete view"),
+                        danger: true,
+                        run: () => {
+                          const current = base();
+                          if (!current) return;
+                          setViewIndex(0);
+                          save(removeView(current, at));
+                        },
+                      },
+                    ]
+                  : [],
+              ];
+            }}
+          >
+            <For each={base()?.views ?? []}>
+              {(shown, at) => (
+                <button
+                  type="button"
+                  data-row-key={String(at())}
+                  aria-pressed={at() === index()}
+                  title={t("Right-click for the view's options")}
+                  onClick={() => setViewIndex(at())}
+                  class={tabButton}
+                >
+                  <Show when={shown.type === "cards"} fallback={<Table size={14} />}>
+                    <LayoutGrid size={14} />
+                  </Show>
+                  <span class="truncate">{shown.name || t("View")}</span>
+                </button>
+              )}
+            </For>
+          </RowMenu>
+          <button
+            type="button"
+            aria-label={t("Add a view")}
+            title={t("Add a view")}
+            onClick={() => setNaming("view")}
+            class={`${headerButton} px-1.5`}
+          >
+            <Plus size={14} />
+          </button>
+          <Show when={base() && view()}>
+            <div class="ml-auto flex items-center gap-1">
+              <BaseFilters
+                base={base() as BaseFile}
+                index={index()}
+                properties={rows() ?? []}
+                label={label}
+                onChange={save}
+              />
+              <SortMenu base={base() as BaseFile} index={index()} label={label} onChange={save} />
+              <GroupMenu base={base() as BaseFile} index={index()} label={label} onChange={save} />
+            </div>
+          </Show>
+          <button type="button" onClick={() => setNewNote(true)} class={`${primaryButton} ml-2`}>
+            {t("New note")}
+          </button>
+        </header>
+      </Show>
       <div class="min-h-0 flex-1 overflow-auto">
         <Switch>
           <Match when={parseError()}>
