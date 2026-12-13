@@ -298,6 +298,28 @@ describe("Forges module", () => {
     );
   });
 
+  it("switches between the inbox and the open repos from their tabs, and adds one from +", async () => {
+    const calls: unknown[] = [];
+    mockGit({}, calls);
+    renderModule();
+    const tabs = await screen.findByRole("tablist", { name: "Repos" });
+    fireEvent.click(await within(tabs).findByRole("tab", { name: "site" }));
+    await waitFor(() => expect(gitRepo()).toBe("/r/site"));
+    expect(within(tabs).getByRole("tab", { name: "site" }).getAttribute("aria-selected")).toBe(
+      "true",
+    );
+    fireEvent.click(within(tabs).getByRole("tab", { name: "Inbox" }));
+    await waitFor(() =>
+      expect(within(tabs).getByRole("tab", { name: "Inbox" }).getAttribute("aria-selected")).toBe(
+        "true",
+      ),
+    );
+    fireEvent.click(within(tabs).getByRole("button", { name: "Close orbit" }));
+    await waitFor(() => expect(calls).toContainEqual(["remove_git_repo", { path: "/r/orbit" }]));
+    await pick("Add a repo", "Add a local folder…");
+    await waitFor(() => expect(calls).toContainEqual(["add_git_repo", { path: null }]));
+  });
+
   it("removes a repo from Orbit from its sidebar row", async () => {
     const calls: unknown[] = [];
     mockGit({}, calls);
@@ -588,7 +610,7 @@ describe("Forges module", () => {
     renderModule();
     expect(await screen.findByText(/or add a Git repo/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Link GitHub or GitLab in Apps" })).toBeTruthy();
-    expect(screen.getAllByRole("button", { name: "Add a repo" }).length).toBe(1);
+    expect(screen.getAllByRole("button", { name: "Add a repo" }).length).toBe(2);
   });
 
   it("credits Fourchette in the sidebar title's menu, linking to its repo", async () => {
