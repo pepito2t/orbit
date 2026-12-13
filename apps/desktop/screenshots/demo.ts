@@ -264,7 +264,29 @@ Research backing the new onboarding: ${link(RESEARCH)}.`,
 - ${link(RENAME_BUG)} stays the top bug.`,
   [RESEARCH]: `Twelve interviews, three patterns. People want their first doc to exist before they sign up.`,
   [PRICING_COPY]: `Three tiers: Solo, Team, Business. Lead with the free trial.`,
-  [ROADMAP]: `Offline mode, shared inboxes, calendar scheduling links.`,
+  [ROADMAP]: `Offline mode, shared inboxes, calendar scheduling links. The ==offline mode== ships first, <span style="color: var(--color-green)">on track</span>.
+
+> [!tip] Scope
+> Each item needs a *design doc* and a ~~date~~ owner before it starts.
+
+## Order
+
+| Item | Quarter | Effort |
+| :--- | :---: | ---: |
+| Offline mode | Q1 | 8 |
+| Shared inboxes | Q2 | 5 |
+
+- [x] Survey the sync engine
+- [ ] Draft the conflict rules
+  - [ ] Review with Priya
+
+Load estimate: $L = n \\cdot r$ requests per second[^1].
+
+\`\`\`ts
+const offline = await cache.open("orbit");
+\`\`\`
+
+[^1]: Measured on the beta cohort.`,
 };
 
 const BACKLINKS: Record<string, Backlink_Serialize[]> = {
@@ -2151,6 +2173,11 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
   docs_to_render: () => [],
   save_render: () => null,
   keep_orbit_version: () => null,
+  paste_doc_file: (args) => ({
+    link: `attachments/${String(args.name)}`,
+    name: String(args.name),
+    image: true,
+  }),
   list_backlinks: (args) => BACKLINKS[String(args.id)] ?? [],
   list_vaults: () => VAULTS,
   vault_trees: () =>

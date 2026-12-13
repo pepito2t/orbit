@@ -67,10 +67,29 @@ pub fn store_attachment(source: &Path, folder: &Path) -> Result<String, Attachme
         .file_name()
         .map(|name| name.to_string_lossy().into_owned())
         .unwrap_or_default();
-    let file_name = format!("{}-{}", Uuid::now_v7(), safe_attachment_name(&name));
+    let file_name = fresh_name(&name);
     fs::create_dir_all(folder)?;
     fs::copy(source, folder.join(&file_name))?;
     Ok(format!("{ATTACHMENTS_DIR}/{file_name}"))
+}
+
+/// `store_attachment` for bytes with no file of their own (an image pasted from the clipboard).
+pub fn store_attachment_bytes(
+    bytes: &[u8],
+    name: &str,
+    folder: &Path,
+) -> Result<String, AttachmentError> {
+    if bytes.len() as u64 > MAX_ATTACHMENT_BYTES {
+        return Err(AttachmentError::TooLarge);
+    }
+    let file_name = fresh_name(name);
+    fs::create_dir_all(folder)?;
+    fs::write(folder.join(&file_name), bytes)?;
+    Ok(format!("{ATTACHMENTS_DIR}/{file_name}"))
+}
+
+fn fresh_name(name: &str) -> String {
+    format!("{}-{}", Uuid::now_v7(), safe_attachment_name(name))
 }
 
 /// The file a link points to, if it is an attachment link that stays inside `folder`.
@@ -164,6 +183,18 @@ mod tests {
             store_attachment(&folder, &folder),
             Err(AttachmentError::NotAFile)
         ));
+        fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn stores_pasted_bytes_under_a_safe_name() {
+        let dir = temp("paste");
+        let link = store_attachment_bytes(b"PNG", "Pasted image.png", &dir).unwrap();
+        assert!(link.ends_with("-Pasted-image.png"));
+        assert_eq!(
+            fs::read(attachment_file(&dir, &link).unwrap()).unwrap(),
+            b"PNG"
+        );
         fs::remove_dir_all(&dir).ok();
     }
 
