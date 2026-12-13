@@ -35,6 +35,20 @@ function mockBase(calls: { command: string; args: Record<string, unknown> }[]) {
 }
 
 describe("BaseView", () => {
+  it("drops its toolbar when embedded with a single view", async () => {
+    mockBase([]);
+    render(() => <BaseView vault="v" path="Books.base" paneIndex={-1} focused={false} embedded />);
+    await screen.findByRole("grid", { name: "Books" });
+    expect(screen.queryByRole("button", { name: "Sort" })).toBeNull();
+  });
+
+  it("keeps its toolbar when opened on its own", async () => {
+    mockBase([]);
+    render(() => <BaseView vault="v" path="Books.base" paneIndex={0} focused />);
+    await screen.findByRole("grid", { name: "Books" });
+    expect(screen.getByRole("button", { name: "Sort" })).toBeTruthy();
+  });
+
   it("edits a cell into the note's front matter, leaving its other lines alone", async () => {
     const calls: { command: string; args: Record<string, unknown> }[] = [];
     mockBase(calls);
