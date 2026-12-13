@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Saving a vault note keeps how it ends.** The final line break (or its absence) and the front matter stay as the file had them, so Obsidian and git see no stray change (#253).
 - **WhatsApp and Telegram share one Messages button.** The rail shows Messages instead of two chat icons, with both apps' unread messages on its badge; the top of its sidebar switches between the signed-in apps (`g s`), and it reopens on the last one.
 - **Bases and spreadsheets in the notes folder.** `.base` (Obsidian Bases) and `.csv` files in the notes folder or a vault now show in the Notes tree, follow edits made in other apps and sync to your other devices like vault notes. Their views come next. See ADR 0065.
 - **Spreadsheets in Notes.** "New sheet" in the Notes sidebar creates a `.csv` in the notes folder, and any `.csv` in the tree opens as a sheet: select cells and ranges, type to edit, Enter, Tab and arrows, copy and paste with Excel or Google Sheets, drag the fill handle, insert or delete rows and columns, resize columns, sort and filter a column, undo and redo, all from the right-click menus too, with a formula bar. Formulas cover arithmetic, references and ranges, SUM, AVERAGE, MIN, MAX, COUNT, COUNTA, IF, AND, OR, ROUND, CONCAT, TODAY and VLOOKUP, recalculate as you type and show #REF!, #DIV/0!, #NAME? and friends. They are saved as the cell text, so Excel and LibreOffice open the same file. Demo: New sheet, type 2 in A1, 3 in A2 and `=SUM(A1:A2)` in A3. See ADR 0067.

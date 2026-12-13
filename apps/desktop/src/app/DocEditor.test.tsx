@@ -457,7 +457,21 @@ describe("DocEditor save conflicts", () => {
     const editor = await mountedEditor();
     typeAtEnd(editor, " Tapé.");
     await waitFor(() => expect(saved).toHaveLength(1), { timeout: 2000 });
-    expect(saved[0]).toBe("# Note\r\n\r\nTexte simple. Tapé.");
+    expect(saved[0]).toBe("# Note\r\n\r\nTexte simple. Tapé.\r\n");
+  });
+
+  it("keeps the front matter and the final line break of a vault note", async () => {
+    const saved: string[] = [];
+    mockIPC((command, args) => {
+      if (command === "save_doc") saved.push((args as { markdown: string }).markdown);
+      return command === "save_doc" ? 2000 : null;
+    });
+    const file = "---\ntags: [a]\n---\n\n# Note\n\nTexte simple.\n";
+    render(() => <DocEditor blockId={A} payload={note(file, 1000)} />);
+    const editor = await mountedEditor();
+    typeAtEnd(editor, " Tapé.");
+    await waitFor(() => expect(saved).toHaveLength(1), { timeout: 2000 });
+    expect(saved[0]).toBe("---\ntags: [a]\n---\n\n# Note\n\nTexte simple. Tapé.\n");
   });
 });
 
