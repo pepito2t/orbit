@@ -11,6 +11,8 @@ export const FR_FORGES_MATCH: Readonly<Record<string, string>> = {
   "up to date": "à jour",
   "fetched {when}": "récupéré {when}",
   "Assigned to me": "Assignées à moi",
+  "Repositories · {count}": "Dépôts · {count}",
+  "Mentioned in": "Mentionné dans",
   "My pull requests": "Mes pull requests",
   Mentioned: "Mentionné",
   "Forges inbox": "Boîte des forges",

@@ -81,7 +81,9 @@ type Entry = { key: string; section?: string } & (
   | { kind: "branch"; branch: BranchView }
   | { kind: "repo"; repo: RepoEntry; active: boolean; status?: StatusView | null }
   | { kind: "account"; account: ForgeAccountView; repos: number; open: boolean }
-  | { kind: "forgeRepo"; account: string; repo: string; count: number }
+  /** `flat`: one account's repos under "Repositories", not nested under its account row. */
+  | { kind: "forgeRepo"; account: string; repo: string; count: number; flat?: boolean }
+  | { kind: "mentioned"; account: string; repo: string; count: number }
   | { kind: "add"; how: "local" | "ssh" }
 );
 
@@ -92,6 +94,8 @@ const acts = (entry: Entry): entry is ActionEntry => entry.kind === "repo" || en
 function placeKey(place: GitPlace): string {
   switch (place.kind) {
     case "inbox":
+      if (place.forgeRepo && place.involvement === "mentioned")
+        return `mentioned:${forgeAccount() ?? ""}:${place.forgeRepo}`;
       if (place.forgeRepo) return `forge-repo:${forgeAccount() ?? ""}:${place.forgeRepo}`;
       if (place.repos) return "pulls";
       // The whole inbox of the picked account: its row in the accounts.
@@ -121,6 +125,8 @@ function placeOf(entry: Exclude<Entry, ActionEntry>): GitPlace {
       return { kind: "inbox", repos: entry.repos };
     case "forgeRepo":
       return { kind: "inbox", forgeRepo: entry.repo };
+    case "mentioned":
+      return { kind: "inbox", involvement: "mentioned", forgeRepo: entry.repo };
     case "changes":
       return { kind: "changes" };
     case "pipelines":
@@ -232,6 +238,43 @@ export function GitSidebar(): JSX.Element {
     return list;
   };
 
+  /** The only linked account: its repos, then where it is mentioned, instead of an accounts tree. */
+  const oneAccountEntries = (items: readonly ForgeItemView[], account: string): Entry[] => {
+    const own = items.filter((item) => item.account_id === account);
+    const repos = reposByAccount(own).get(account) ?? [];
+    const mentioned =
+      reposByAccount(own.filter((item) => item.involvement === "mentioned")).get(account) ?? [];
+    const section = t("Repositories · {count}", { count: repos.length });
+    return [
+      ...repos.map(
+        ({ repo, count }): Entry => ({
+          key: `forge-repo:${account}:${repo}`,
+          section,
+          kind: "forgeRepo",
+          account,
+          repo,
+          count,
+          flat: true,
+        }),
+      ),
+      ...mentioned.map(
+        ({ repo, count }): Entry => ({
+          key: `mentioned:${account}:${repo}`,
+          section: t("Mentioned in"),
+          kind: "mentioned",
+          account,
+          repo,
+          count,
+        }),
+      ),
+    ];
+  };
+  const forgeEntries = (items: readonly ForgeItemView[]): Entry[] => {
+    const linked = ready(accounts) ?? [];
+    const [only] = linked;
+    return only && linked.length === 1 ? oneAccountEntries(items, only.id) : accountEntries(items);
+  };
+
   const entries = createMemo<Entry[]>(() => {
     const items = ready(inbox) ?? [];
     const inboxEntries: Entry[] = [];
@@ -247,7 +290,7 @@ export function GitSidebar(): JSX.Element {
     const path = gitRepo();
     const loaded = ready(refs);
     if (!path || inInbox(shownPlace()))
-      return [...inboxEntries, ...accountEntries(items), ...repoEntries("ssh")];
+      return [...inboxEntries, ...forgeEntries(items), ...repoEntries("ssh")];
     const status = ready(statuses)?.get(path);
     const list: Entry[] = [{ key: "changes", kind: "changes", count: status?.files.length ?? 0 }];
     list.push({ key: "history", kind: "history" });
@@ -359,7 +402,8 @@ export function GitSidebar(): JSX.Element {
             if (!entry) return;
             if (acts(entry)) return setFolderCursor(entry.key);
             setFolderCursor(null);
-            if (entry.kind === "forgeRepo") setForgeAccount(entry.account);
+            if (entry.kind === "forgeRepo" || entry.kind === "mentioned")
+              setForgeAccount(entry.account);
             if (entry.kind === "account") setForgeAccount(entry.account.id);
             setGitPlace(placeOf(entry));
           }}
@@ -474,9 +518,24 @@ function SidebarRow(props: { entry: Entry }): JSX.Element {
         <Match when={props.entry.kind === "forgeRepo" && props.entry}>
           {(entry) => (
             <>
-              <span class="w-3 shrink-0" />
+              <Show when={!entry().flat}>
+                <span class="w-3 shrink-0" />
+              </Show>
               <GitBranch size={14} class={icon} />
-              <span class="truncate font-mono text-mono">{entry().repo}</span>
+              <span class="truncate" classList={{ "font-mono text-mono": !entry().flat }}>
+                {entry().repo}
+              </span>
+              <Show when={!entry().flat}>
+                <Count value={entry().count} />
+              </Show>
+            </>
+          )}
+        </Match>
+        <Match when={props.entry.kind === "mentioned" && props.entry}>
+          {(entry) => (
+            <>
+              <AtSign size={14} class={icon} />
+              <span class="truncate">{entry().repo}</span>
               <Count value={entry().count} />
             </>
           )}
