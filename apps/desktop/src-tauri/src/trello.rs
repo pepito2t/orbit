@@ -220,19 +220,28 @@ async fn wait_for_token(listener: &TcpListener, state: &str) -> Result<String, C
         let Ok(Ok(path)) = tokio::time::timeout(READ_TIMEOUT, read_path(&mut stream)).await else {
             continue;
         };
-        let url = reqwest::Url::parse(&format!("http://127.0.0.1{path}"))
-            .map_err(CommandError::internal)?;
+        let url = match reqwest::Url::parse(&format!("http://127.0.0.1{path}")) {
+            Ok(url) => url,
+            Err(error) => {
+                tracing::debug!(%error, "ignored a request with an unreadable path");
+                continue;
+            }
+        };
         let param = |name: &str| {
             url.query_pairs()
                 .find(|(key, _)| key == name)
                 .map(|(_, value)| value.into_owned())
         };
         if param("state").as_deref() != Some(state) {
-            respond(&mut stream, "404 Not Found", "").await?;
+            if let Err(error) = respond(&mut stream, "404 Not Found", "").await {
+                tracing::debug!(%error, "could not answer a stray request");
+            }
             continue;
         }
         if url.path() != "/token" {
-            respond(&mut stream, "200 OK", RELAY_PAGE).await?;
+            if let Err(error) = respond(&mut stream, "200 OK", RELAY_PAGE).await {
+                tracing::debug!(%error, "could not serve the relay page");
+            }
             continue;
         }
         match param("token").filter(|token| !token.is_empty()) {

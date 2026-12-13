@@ -236,7 +236,6 @@ fn specta_builder() -> Builder<tauri::Wry> {
             calendar::event_series,
             calendar::respond_event,
             calendar::calendar_event,
-            meeting_notes::meeting_note,
             meeting_notes::create_meeting_note,
             forge::forge_accounts,
             forge::add_forge_account,
@@ -487,7 +486,10 @@ pub fn run() -> anyhow::Result<()> {
         .init();
 
     let builder = specta_builder();
-    let app = tauri::Builder::default();
+    // Registered first: a second launch must stop before it opens orbit.db or the chat sessions.
+    let app = tauri::Builder::default().plugin(tauri_plugin_single_instance::init(|app, _, _| {
+        tray::show_main(app);
+    }));
     // macOS's default menu binds ⌘W to closing the window; Orbit's own menu leaves it to splits.
     #[cfg(target_os = "macos")]
     let app = app.menu(app_menu::app_menu);

@@ -6,7 +6,7 @@ use std::time::Duration;
 use notify::{RecommendedWatcher, RecursiveMode, Watcher};
 use orbit_core::ports::{BlockRepository, DocRepository, VaultRepository};
 use orbit_core::{Block, BlockKind, DocContent, FileKind, OffsetDateTime, Uuid, Vault, VaultFile};
-use orbit_docs::{is_evicted, looks_unavailable, scan_files, ScannedFile};
+use orbit_docs::{is_evicted, looks_unavailable, scan_readable_files, ScannedFile};
 use orbit_store::Store;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tokio::sync::mpsc;
@@ -73,20 +73,50 @@ pub(crate) type FolderScan = (
     Vec<ScannedFile>,
 );
 
-/// Scans a folder: every Markdown file, the changed ones read, the known ones iCloud evicted,
-/// and the files of the other kinds (`.base`, `.csv`).
+/// `path` under `root` as a vault-relative path (`/`-separated), as scans name files.
+fn rel_path_of(root: &Path, path: &Path) -> Option<String> {
+    let relative = path.strip_prefix(root).ok()?;
+    Some(
+        relative
+            .components()
+            .map(|part| part.as_os_str().to_string_lossy())
+            .collect::<Vec<_>>()
+            .join("/"),
+    )
+}
+
+/// Scans a folder: every Markdown file, the changed ones read, the known ones iCloud evicted
+/// or left in an unreadable subfolder (both kept, never deleted), and the files of the other
+/// kinds (`.base`, `.csv`).
 pub(crate) fn scan_folder(
     root: &Path,
     known_times: HashMap<String, i64>,
 ) -> std::io::Result<FolderScan> {
-    let (scanned, plain): (Vec<ScannedFile>, Vec<ScannedFile>) = scan_files(root, &FileKind::ALL)?
-        .into_iter()
-        .partition(|file| FileKind::of(&file.rel_path) == Some(FileKind::Markdown));
+    let mut unreadable: Vec<String> = Vec::new();
+    let mut skipped = |path: &Path, error: std::io::Error| {
+        tracing::warn!(%error, path = %path.display(), "vault entry skipped");
+        unreadable.extend(rel_path_of(root, path));
+    };
+    let (scanned, plain): (Vec<ScannedFile>, Vec<ScannedFile>) =
+        scan_readable_files(root, &FileKind::ALL, &mut skipped)?
+            .into_iter()
+            .partition(|file| FileKind::of(&file.rel_path) == Some(FileKind::Markdown));
     let changed = read_changed(root, &scanned, &known_times);
     let on_disk: HashSet<&str> = scanned.iter().map(|f| f.rel_path.as_str()).collect();
+    let under_unreadable = |path: &str| {
+        unreadable.iter().any(|dir| {
+            dir.is_empty()
+                || path == dir
+                || path
+                    .strip_prefix(dir.as_str())
+                    .is_some_and(|rest| rest.starts_with('/'))
+        })
+    };
     let evicted: HashSet<String> = known_times
         .into_keys()
-        .filter(|path| !on_disk.contains(path.as_str()) && is_evicted(root, path))
+        .filter(|path| {
+            !on_disk.contains(path.as_str()) && (is_evicted(root, path) || under_unreadable(path))
+        })
         .collect();
     Ok((scanned, changed, evicted, plain))
 }
@@ -328,12 +358,28 @@ async fn resync(app: &AppHandle, store: &Store, vault: &Vault) {
     }
 }
 
+/// True unless every path is inside a hidden entry of the vault (`.obsidian`, `.git`, `.trash`…),
+/// which scans skip anyway. No paths, or one outside `root` (a resolved symlink), counts.
+fn touches_visible_path(root: &Path, paths: &[PathBuf]) -> bool {
+    paths.is_empty()
+        || paths.iter().any(|path| match path.strip_prefix(root) {
+            Ok(relative) => !relative
+                .components()
+                .any(|part| part.as_os_str().to_string_lossy().starts_with('.')),
+            Err(_) => true,
+        })
+}
+
 pub(crate) fn watch(app: &AppHandle, vault: Vault) {
     let (sender, mut receiver) = mpsc::unbounded_channel::<()>();
+    let root = PathBuf::from(&vault.path);
     // notify calls this closure on its own thread; the channel hands events to the async task.
     let watcher = notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
         // Linux reports reads as Access events: the rescan's own reads would trigger another one.
-        if event.is_ok_and(|event| !matches!(event.kind, notify::EventKind::Access(_))) {
+        if event.is_ok_and(|event| {
+            !matches!(event.kind, notify::EventKind::Access(_))
+                && touches_visible_path(&root, &event.paths)
+        }) {
             let _ = sender.send(());
         }
     });
@@ -678,6 +724,54 @@ mod tests {
         assert!(
             store.links().backlinks(plan).await.unwrap().is_empty(),
             "[[Plan]] no longer resolves"
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn hidden_folders_alone_do_not_trigger_a_rescan() {
+        let root = Path::new("/vault");
+        let paths = |list: &[&str]| list.iter().map(PathBuf::from).collect::<Vec<_>>();
+        assert!(!touches_visible_path(
+            root,
+            &paths(&["/vault/.obsidian/workspace.json"])
+        ));
+        assert!(!touches_visible_path(
+            root,
+            &paths(&["/vault/.git/index", "/vault/Notes/.trash/A.md"])
+        ));
+        assert!(touches_visible_path(
+            root,
+            &paths(&["/vault/.git/index", "/vault/A.md"])
+        ));
+        assert!(touches_visible_path(root, &paths(&["/vault/Projets/B.md"])));
+        assert!(touches_visible_path(root, &paths(&["/private/vault/A.md"])));
+        assert!(touches_visible_path(root, &[]));
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn an_unreadable_subfolder_keeps_the_notes_in_it_and_the_others() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let (dir, store, vault) = mounted(&[("A.md", b"a"), ("Projets/B.md", b"b")]).await;
+        let locked = dir.join("Projets");
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
+        // Root reads any folder: nothing to test there.
+        if std::fs::read_dir(&locked).is_ok() {
+            std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
+            std::fs::remove_dir_all(&dir).ok();
+            return;
+        }
+        std::fs::write(dir.join("C.md"), "c").unwrap();
+        let synced = sync_vault(&store, &vault).await;
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
+        assert!(synced.unwrap());
+        assert!(block_at(&store, &vault, "A.md").await.is_some());
+        assert!(block_at(&store, &vault, "C.md").await.is_some());
+        assert!(
+            block_at(&store, &vault, "Projets/B.md").await.is_some(),
+            "unreadable, not deleted"
         );
         std::fs::remove_dir_all(&dir).ok();
     }
