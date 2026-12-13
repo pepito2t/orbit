@@ -1,7 +1,9 @@
 //! The Repositories module: local Git through `orbit-git`. Only folders the user added are
 //! ever touched; git runs on a blocking thread, never on the UI's async workers.
 
+use std::collections::HashMap;
 use std::path::PathBuf;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use orbit_git::{
     forge_path, lanes, Commit, FileDiff, GitError, GraphRow, LineKind, Operation, Outcome, Repo,
@@ -13,6 +15,8 @@ use tauri::{AppHandle, State};
 use crate::error::CommandError;
 
 pub(crate) const REPOS_SETTING: &str = "git_repos";
+/// Each repo's last successful fetch or pull, in Unix seconds.
+const FETCHED_SETTING: &str = "git_fetched";
 const LOG_LIMIT: u32 = 400;
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, specta::Type)]
@@ -641,6 +645,8 @@ pub struct BranchView {
     pub remote: bool,
     pub upstream: Option<String>,
     pub commit: String,
+    /// Commits not yet on the upstream.
+    pub ahead: u32,
 }
 
 #[derive(Debug, Serialize, specta::Type)]
@@ -691,6 +697,9 @@ pub struct RefsView {
     pub forge_repos: Vec<String>,
     pub tags: Vec<TagView>,
     pub stashes: Vec<StashView>,
+    /// The last successful fetch or pull from Orbit, in Unix seconds.
+    #[specta(type = Option<f64>)]
+    pub fetched_at: Option<i64>,
 }
 
 #[tauri::command]
@@ -706,6 +715,7 @@ pub async fn git_refs(store: State<'_, Store>, repo: String) -> Result<RefsView,
         ))
     })
     .await?;
+    let fetched: HashMap<String, i64> = store.setting(FETCHED_SETTING).await?;
     let mut remotes: Vec<String> = urls.iter().map(|(name, _)| name.clone()).collect();
     remotes.dedup();
     let mut forge_repos: Vec<String> = urls.iter().filter_map(|(_, url)| forge_path(url)).collect();
@@ -726,6 +736,7 @@ pub async fn git_refs(store: State<'_, Store>, repo: String) -> Result<RefsView,
                 remote: branch.remote,
                 upstream: branch.upstream,
                 commit: branch.commit,
+                ahead: branch.ahead,
             })
             .collect(),
         remotes,
@@ -748,6 +759,7 @@ pub async fn git_refs(store: State<'_, Store>, repo: String) -> Result<RefsView,
                 at: stash.at,
             })
             .collect(),
+        fetched_at: fetched.get(&repo).copied(),
     })
 }
 
@@ -1037,7 +1049,17 @@ pub async fn git_remote(
         RemoteAction::Pull => repo.pull(),
         RemoteAction::Push => repo.push(),
     })
-    .await
+    .await?;
+    if matches!(action, RemoteAction::Fetch | RemoteAction::Pull) {
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_err(CommandError::internal)?
+            .as_secs();
+        let mut fetched: HashMap<String, i64> = store.setting(FETCHED_SETTING).await?;
+        fetched.insert(repo, i64::try_from(now).map_err(CommandError::internal)?);
+        store.set_setting(FETCHED_SETTING, &fetched).await?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]

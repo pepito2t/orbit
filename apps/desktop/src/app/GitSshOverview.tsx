@@ -12,7 +12,7 @@ import { openApps } from "./AppsSettings";
 import { ready } from "./blocks";
 import { remoteAction, SidebarButton } from "./GitHeader";
 import { type GitPlace, gitVersion, remoteHost } from "./git";
-import { shortTime } from "./time-groups";
+import { relativeTime, shortTime } from "./time-groups";
 
 const RECENT_COMMITS = 8;
 
@@ -65,6 +65,16 @@ export function GitSshOverview(props: {
             </Show>
             <Show when={ready(refs)}>
               <span class="shrink-0">{t("{count} branches", { count: branches().length })}</span>
+            </Show>
+            <Show when={ready(refs)?.fetched_at}>
+              {(at) => (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span class="shrink-0">
+                    {t("fetched {when}", { when: relativeTime(new Date(at() * 1000)) })}
+                  </span>
+                </>
+              )}
             </Show>
           </p>
         </div>
@@ -171,6 +181,9 @@ export function GitSshOverview(props: {
                   <span class="min-w-0 flex-1 truncate font-mono text-mono text-text">
                     {branch.name}
                   </span>
+                  <Show when={branch.ahead > 0}>
+                    <span class="shrink-0 font-mono text-mono text-muted">↑{branch.ahead}</span>
+                  </Show>
                   <Show when={branch.current}>
                     <span class="shrink-0 text-accent">{t("current")}</span>
                   </Show>

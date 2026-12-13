@@ -108,6 +108,17 @@ pub struct Branch {
     pub remote: bool,
     pub upstream: Option<String>,
     pub commit: String,
+    /// Commits not yet on the upstream; 0 without one.
+    pub ahead: u32,
+}
+
+/// `%(upstream:track,nobracket)`: `ahead 2, behind 1`, `behind 3`, `gone` or empty.
+fn ahead_of(track: &str) -> u32 {
+    track
+        .split(", ")
+        .find_map(|part| part.strip_prefix("ahead "))
+        .and_then(|count| count.parse().ok())
+        .unwrap_or(0)
 }
 
 fn change(code: char) -> Option<Change> {
@@ -433,7 +444,7 @@ impl Repo {
     pub fn branches(&self) -> Result<Vec<Branch>, GitError> {
         let output = self.git(&[
             "for-each-ref",
-            "--format=%(HEAD)%00%(refname)%00%(refname:short)%00%(upstream:short)%00%(objectname)",
+            "--format=%(HEAD)%00%(refname)%00%(refname:short)%00%(upstream:short)%00%(objectname)%00%(upstream:track,nobracket)",
             "refs/heads",
             "refs/remotes",
         ])?;
@@ -441,7 +452,7 @@ impl Repo {
             .lines()
             .filter_map(|line| {
                 let parts: Vec<&str> = line.split('\0').collect();
-                let [head, full, short, upstream, commit] = parts.as_slice() else {
+                let [head, full, short, upstream, commit, track] = parts.as_slice() else {
                     return None;
                 };
                 if full.ends_with("/HEAD") {
@@ -453,6 +464,7 @@ impl Repo {
                     remote: full.starts_with("refs/remotes/"),
                     upstream: (!upstream.is_empty()).then(|| (*upstream).to_owned()),
                     commit: (*commit).to_owned(),
+                    ahead: ahead_of(track),
                 })
             })
             .collect())
