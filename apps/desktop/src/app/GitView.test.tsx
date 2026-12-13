@@ -65,15 +65,23 @@ const commit = (id: string, subject: string): CommitView => ({
 
 const refs: RefsView = {
   branches: [
-    { name: "main", current: true, remote: false, upstream: null, commit: "aaaa111" },
-    { name: "feature", current: false, remote: false, upstream: null, commit: "bbbb222" },
-    { name: "origin/main", current: false, remote: true, upstream: null, commit: "aaaa111" },
+    { name: "main", current: true, remote: false, upstream: null, commit: "aaaa111", ahead: 0 },
+    { name: "feature", current: false, remote: false, upstream: null, commit: "bbbb222", ahead: 0 },
+    {
+      name: "origin/main",
+      current: false,
+      remote: true,
+      upstream: null,
+      commit: "aaaa111",
+      ahead: 0,
+    },
   ],
   remotes: ["origin"],
   remote_urls: [{ name: "origin", url: "git@github.com:orbit/app.git" }],
   forge_repos: ["orbit/app"],
   tags: [{ name: "v1", commit: "aaaa111", message: "" }],
   stashes: [{ index: 0, commit: "5a5h", message: "On main: wip", at: 0 }],
+  fetched_at: null,
 };
 
 function mockGit(
@@ -189,8 +197,13 @@ describe("Forges module", () => {
     expect(gitRepo()).toBe("/r/site");
   });
 
-  it("lists every local branch, the current one ahead; a branch jumps to its commit", async () => {
-    mockGit({ ahead: 2 });
+  it("lists every local branch with its commits ahead; a branch jumps to its commit", async () => {
+    mockGit({}, [], undefined, {
+      ...refs,
+      branches: refs.branches.map((entry) =>
+        entry.name === "main" ? { ...entry, upstream: "origin/main", ahead: 2 } : entry,
+      ),
+    });
     setGitPlace({ kind: "history" });
     renderModule();
     const sidebar = await screen.findByRole("listbox", { name: "Forges and repos" });
@@ -259,8 +272,16 @@ describe("Forges module", () => {
           remote: true,
           upstream: null,
           commit: "bbbb222",
+          ahead: 0,
         },
-        { name: "origin/HEAD", current: false, remote: true, upstream: null, commit: "aaaa111" },
+        {
+          name: "origin/HEAD",
+          current: false,
+          remote: true,
+          upstream: null,
+          commit: "aaaa111",
+          ahead: 0,
+        },
       ],
     });
     renderModule();
@@ -512,6 +533,28 @@ describe("Forges module", () => {
     expect(screen.getByText("git@github.com:orbit/app.git")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Open in Git" }));
     expect(await screen.findByText("main · dayz")).toBeTruthy();
+  });
+
+  it("shows each branch's commits ahead and when a repo over SSH was last fetched", async () => {
+    mockGit(
+      {},
+      [],
+      undefined,
+      {
+        ...refs,
+        branches: refs.branches.map((entry) =>
+          entry.name === "feature" ? { ...entry, upstream: "origin/feature", ahead: 3 } : entry,
+        ),
+        fetched_at: Math.round(Date.now() / 1000) - 120,
+      },
+      [{ path: "ssh://dev@box/srv/dayz", name: "dayz · box" }],
+    );
+    setGitPlace({ kind: "inbox" });
+    renderModule();
+    const sidebar = await screen.findByRole("listbox", { name: "Forges and repos" });
+    fireEvent.click(await within(sidebar).findByText("dayz"));
+    expect(await screen.findByText(/fetched 2 minutes ago/)).toBeTruthy();
+    expect(await screen.findByText("↑3")).toBeTruthy();
   });
 
   it("offers both a forge account and a repo when there is neither", async () => {

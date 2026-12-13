@@ -78,7 +78,7 @@ type Entry = { key: string; section?: string } & (
   | { kind: "pipelines" }
   | { kind: "history" }
   | { kind: "branches"; branch: BranchView }
-  | { kind: "branch"; branch: BranchView; ahead: number }
+  | { kind: "branch"; branch: BranchView }
   | { kind: "repo"; repo: RepoEntry; active: boolean; status?: StatusView | null }
   | { kind: "account"; account: ForgeAccountView; repos: number; open: boolean }
   | { kind: "forgeRepo"; account: string; repo: string; count: number }
@@ -269,7 +269,6 @@ export function GitSidebar(): JSX.Element {
         section: t("Branches"),
         kind: "branch",
         branch,
-        ahead: branch.current ? (status?.ahead ?? 0) : 0,
       });
     }
     return list;
@@ -501,9 +500,9 @@ function SidebarRow(props: { entry: Entry }): JSX.Element {
             >
               <GitBranch size={14} class={icon} />
               <span class="truncate font-mono text-mono">{entry().branch.name}</span>
-              <Show when={entry().ahead > 0}>
+              <Show when={entry().branch.ahead > 0}>
                 <span class="ml-auto shrink-0 font-mono text-mono text-muted">
-                  ↑{entry().ahead}
+                  ↑{entry().branch.ahead}
                 </span>
               </Show>
             </span>

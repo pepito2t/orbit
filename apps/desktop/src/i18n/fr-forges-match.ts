@@ -9,6 +9,7 @@ export const FR_FORGES_MATCH: Readonly<Record<string, string>> = {
   "{count} commits behind": "{count} commits en retard",
   "{count} commits ahead": "{count} commits en avance",
   "up to date": "à jour",
+  "fetched {when}": "récupéré {when}",
   "Assigned to me": "Assignées à moi",
   "My pull requests": "Mes pull requests",
   Mentioned: "Mentionné",

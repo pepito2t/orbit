@@ -788,6 +788,8 @@ export type BranchView_Deserialize = {
 	remote: boolean,
 	upstream?: string | null,
 	commit: string,
+	/**  Commits not yet on the upstream. */
+	ahead: number,
 };
 
 export type BranchView_Serialize = {
@@ -796,6 +798,8 @@ export type BranchView_Serialize = {
 	remote: boolean,
 	upstream: string | null,
 	commit: string,
+	/**  Commits not yet on the upstream. */
+	ahead: number,
 };
 
 export type CalendarAccountView = CalendarAccountView_Serialize | CalendarAccountView_Deserialize;
@@ -2535,6 +2539,8 @@ export type RefsView_Deserialize = {
 	forge_repos: string[],
 	tags: TagView[],
 	stashes: StashView[],
+	/**  The last successful fetch or pull from Orbit, in Unix seconds. */
+	fetched_at?: number | null,
 };
 
 /**  What the module's sidebar lists for a repository. */
@@ -2547,6 +2553,8 @@ export type RefsView_Serialize = {
 	forge_repos: string[],
 	tags: TagView[],
 	stashes: StashView[],
+	/**  The last successful fetch or pull from Orbit, in Unix seconds. */
+	fetched_at: number | null,
 };
 
 export type RemoteAction = "fetch" | "pull" | "push";
