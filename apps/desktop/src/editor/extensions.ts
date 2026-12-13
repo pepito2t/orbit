@@ -1,6 +1,6 @@
 import type { AnyExtension } from "@tiptap/core";
 import { CodeBlockLowlight } from "@tiptap/extension-code-block-lowlight";
-import { TaskItem, TaskList } from "@tiptap/extension-list";
+import { TaskItem } from "@tiptap/extension-list";
 import { TableKit } from "@tiptap/extension-table";
 import { Placeholder } from "@tiptap/extensions";
 import { Markdown } from "@tiptap/markdown";
@@ -8,12 +8,14 @@ import StarterKit from "@tiptap/starter-kit";
 import type { SuggestionOptions } from "@tiptap/suggestion";
 import type { LoroDoc } from "loro-crdt";
 import { common, createLowlight } from "lowlight";
+import { Marked, type marked } from "marked";
 import { t } from "../i18n";
 import { Callout, CalloutTitle } from "./callout";
 import { Embed } from "./embeds";
 import { FootnoteDefinition, FootnoteReference } from "./footnote";
 import { OrbitImage } from "./image";
 import { LoroCollab } from "./loro";
+import { TableFast, TaskListFast } from "./markdown-scan";
 import { Highlight, TextColor } from "./marks";
 import { MathEditing, OrbitBlockMath, OrbitInlineMath } from "./math";
 import { type MentionAttrs, OrbitMention } from "./mention";
@@ -35,6 +37,15 @@ export interface EditorSetup {
   extra?: AnyExtension[];
 }
 
+/**
+ * Markdown with a parser of its own: by default every editor adds its syntax rules to marked's
+ * shared instance, so parsing slows down with each editor ever opened.
+ */
+export function markdownOfItsOwn(): AnyExtension {
+  // Typed as marked's shared function, the option only uses what every `Marked` instance has.
+  return Markdown.configure({ marked: new Marked() as unknown as typeof marked });
+}
+
 export function editorExtensions(setup: EditorSetup): AnyExtension[] {
   return [
     StarterKit.configure({
@@ -53,11 +64,12 @@ export function editorExtensions(setup: EditorSetup): AnyExtension[] {
     OrbitBlockMath.configure({ katexOptions: { throwOnError: false, displayMode: true } }),
     MathEditing,
     Embed.configure({ docId: setup.docId ?? null }),
-    TaskList,
+    TaskListFast,
     TaskItem.configure({ nested: true }),
-    TableKit.configure({ table: { resizable: false } }),
+    TableKit.configure({ table: false }),
+    TableFast.configure({ resizable: false }),
     Placeholder.configure({ placeholder: setup.placeholder ?? t("Write, or type / to insert…") }),
-    Markdown,
+    markdownOfItsOwn(),
     OrbitImage.configure({ resolveFile: setup.resolveFile ?? null }),
     OrbitMention.configure({
       wikiTargets: setup.wikiTargets,

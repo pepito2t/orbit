@@ -1,5 +1,6 @@
 import { type JSONContent, type MarkdownToken, Node } from "@tiptap/core";
 import { t } from "../i18n";
+import { firstBlock } from "./markdown-scan";
 
 declare module "@tiptap/core" {
   interface Commands<ReturnType> {
@@ -155,11 +156,11 @@ export const Callout = Node.create({
   markdownTokenizer: {
     name: "callout",
     level: "block",
-    start: (src: string) => src.search(/^> ?\[!/m),
+    start: (src: string) => firstBlock(src).search(/^> ?\[!/m),
     tokenize(src: string, _tokens: MarkdownToken[], lexer) {
-      const lines = src.split("\n");
-      const head = HEAD.exec(lines[0] ?? "");
+      const head = HEAD.exec(src.split("\n", 1)[0] ?? "");
       if (!head) return undefined;
+      const lines = src.split("\n");
       let count = 1;
       while (count < lines.length && /^>/.test(lines[count] ?? "")) count += 1;
       const body = lines

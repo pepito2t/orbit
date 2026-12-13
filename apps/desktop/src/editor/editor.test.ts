@@ -36,6 +36,14 @@ const mentions = (editor: Editor) => {
 };
 
 describe("editor markdown", () => {
+  it("gives every editor its own parser, so opening docs never piles up syntax rules", () => {
+    const blockRules = (editor: Editor) =>
+      editor.markdown?.instance.defaults.extensions?.block?.length;
+    const rules = blockRules(makeEditor());
+    for (let opened = 0; opened < 3; opened++) makeEditor();
+    expect(blockRules(makeEditor())).toBe(rules);
+  });
+
   it("round-trips the supported blocks", () => {
     const markdown = [
       "# Titre",

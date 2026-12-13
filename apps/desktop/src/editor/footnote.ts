@@ -1,4 +1,5 @@
 import { type MarkdownToken, Node } from "@tiptap/core";
+import { firstBlock } from "./markdown-scan";
 
 declare module "@tiptap/core" {
   interface Commands<ReturnType> {
@@ -91,7 +92,7 @@ export const FootnoteDefinition = Node.create({
   markdownTokenizer: {
     name: "footnoteDefinition",
     level: "block",
-    start: (src: string) => src.search(/^\[\^[^\]\s]+\]:/m),
+    start: (src: string) => firstBlock(src).search(/^\[\^[^\]\s]+\]:/m),
     tokenize(src: string, _tokens: MarkdownToken[], lexer) {
       const match = DEFINITION.exec(src);
       if (!match) return undefined;
