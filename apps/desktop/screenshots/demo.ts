@@ -1772,6 +1772,64 @@ const VAULTS: Vault[] = [
   { id: "vault-notes", path: "/Users/alex/Notes", name: "Notes", notes: false },
 ];
 
+const READING_BASE = `filters:
+  and:
+    - file.inFolder("Reading")
+views:
+  - type: table
+    name: All books
+    order:
+      - file.name
+      - status
+      - author
+      - rating
+      - started
+      - tags
+      - owned
+    sort:
+      - property: rating
+        direction: DESC
+    columnSize:
+      file.name: 230
+  - type: cards
+    name: By status
+    order:
+      - file.name
+      - author
+      - rating
+      - tags
+    groupBy:
+      property: status
+      direction: ASC
+`;
+
+const READING_NOTES: [string, string][] = [
+  [
+    "The Design of Everyday Things",
+    "status: Done\nauthor: Don Norman\nrating: 5\nstarted: 2026-09-02\ntags:\n  - design\nowned: true\n",
+  ],
+  [
+    "Shape Up",
+    "status: Reading\nauthor: Ryan Singer\nrating: 4\nstarted: 2026-11-20\ntags:\n  - product\n  - work\nowned: false\n",
+  ],
+  [
+    "Thinking in Systems",
+    "status: To read\nauthor: Donella Meadows\ntags:\n  - systems\nowned: true\n",
+  ],
+  [
+    "The Mom Test",
+    "status: Done\nauthor: Rob Fitzpatrick\nrating: 4\nstarted: 2026-06-14\ntags:\n  - product\nowned: true\n",
+  ],
+  [
+    "Working in Public",
+    "status: Reading\nauthor: Nadia Eghbal\nrating: 3\nstarted: 2026-12-01\ntags:\n  - open source\nowned: false\n",
+  ],
+  [
+    "A Pattern Language",
+    "status: To read\nauthor: Christopher Alexander\ntags:\n  - design\n  - architecture\nowned: false\n",
+  ],
+];
+
 const USER: OrbitUser_Serialize = {
   github_id: 1,
   login: "alex-morgan",
@@ -2227,14 +2285,22 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
   move_note_entry: () => null,
   trash_note_entry: () => null,
   read_plain_file: (args) => ({
-    text: String(args.path).endsWith(".csv") ? BUDGET_CSV : "",
-    modified_ms: 0,
+    text: String(args.path).endsWith(".csv") ? BUDGET_CSV : READING_BASE,
+    modified_ms: 1,
   }),
   write_plain_file: () => 0,
   create_plain_file: () => "Untitled.base",
-  note_rows: () => [],
+  note_rows: () =>
+    READING_NOTES.map(([title, properties], index) => ({
+      id: `reading-${index}`,
+      path: `Reading/${title}.md`,
+      properties,
+      modified_ms: Date.parse("2026-12-01T09:00:00Z") + index * 3_600_000,
+      created_ms: null,
+      size: 1200 + index * 90,
+    })),
   set_note_properties: () => null,
-  create_note_with_properties: () => null,
+  create_note_with_properties: () => "reading-new",
   forge_pipelines: () => [],
   notes_folder: () => "/Users/alex/Documents/Orbit",
   move_notes_folder: () => null,

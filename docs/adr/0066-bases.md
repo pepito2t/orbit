@@ -35,3 +35,4 @@ The user wants Notion-like databases where each row is a note and the columns ar
 - A column's type cannot be forced. An empty column edits as text until a value gives it a type.
 - Tags come from the `tags` property only, not from `#tags` in the body. `file.links` lists the links in properties only.
 - Every refresh reads all the folder's notes. This is fine for hundreds of notes and slower for many thousands.
+- Saving a `.base` writes the whole file again, so YAML comments in it are dropped. Keys and values stay.
