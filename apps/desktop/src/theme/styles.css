@@ -864,17 +864,17 @@
     cursor: pointer;
   }
 
-  .orbit-editor .orbit-callout-controls select:hover,
-  .orbit-editor .orbit-callout-fold:hover {
-    background: var(--bg-hover);
-    color: var(--text);
-  }
-
   .orbit-editor .orbit-callout-fold {
     width: 1.4em;
     border-radius: var(--r-xs);
     color: var(--text-muted);
     transition: transform var(--dur) var(--ease);
+  }
+
+  .orbit-editor .orbit-callout-controls select:hover,
+  .orbit-editor .orbit-callout-fold:hover {
+    background: var(--bg-hover);
+    color: var(--text);
   }
 
   .orbit-editor .orbit-callout[data-folded] .orbit-callout-fold {

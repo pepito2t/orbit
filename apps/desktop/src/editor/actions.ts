@@ -1,5 +1,4 @@
 import type { Editor } from "@tiptap/core";
-import Bold from "lucide-solid/icons/bold";
 import Code from "lucide-solid/icons/code";
 import CodeXml from "lucide-solid/icons/code-xml";
 import Heading1 from "lucide-solid/icons/heading-1";
@@ -10,6 +9,7 @@ import Heading5 from "lucide-solid/icons/heading-5";
 import Heading6 from "lucide-solid/icons/heading-6";
 import Highlighter from "lucide-solid/icons/highlighter";
 import Italic from "lucide-solid/icons/italic";
+import Bold from "lucide-solid/icons/letter-b";
 import Link from "lucide-solid/icons/link";
 import List from "lucide-solid/icons/list";
 import ListChecks from "lucide-solid/icons/list-checks";
@@ -49,7 +49,12 @@ const selectionAnchor = (editor: Editor) => {
   const end = editor.view.coordsAtPos(to);
   return {
     getBoundingClientRect: () =>
-      new DOMRect(start.left, start.top, Math.max(end.right - start.left, 1), end.bottom - start.top),
+      new DOMRect(
+        start.left,
+        start.top,
+        Math.max(end.right - start.left, 1),
+        end.bottom - start.top,
+      ),
   };
 };
 
@@ -79,7 +84,9 @@ export function editLink(editor: Editor): void {
 function insertMath(editor: Editor, type: "inlineMath" | "blockMath") {
   const { from, to } = editor.state.selection;
   const latex = editor.state.doc.textBetween(from, to, " ");
-  focus(editor).insertContent({ type, attrs: { latex: latex || "x" } }).run();
+  focus(editor)
+    .insertContent({ type, attrs: { latex: latex || "x" } })
+    .run();
   // Inline math lands at `from`; block math may land after a split paragraph.
   let at = -1;
   editor.state.doc.nodesBetween(Math.max(0, from - 1), editor.state.selection.to, (node, pos) => {

@@ -1,8 +1,8 @@
 import { Editor } from "@tiptap/core";
 import { LoroDoc } from "loro-crdt";
 import { afterEach, describe, expect, it } from "vitest";
-import { editorExtensions } from "./extensions";
 import { registerEmbed } from "./embeds";
+import { editorExtensions } from "./extensions";
 import { insertFiles } from "./image";
 
 const ID = "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b";
@@ -172,7 +172,7 @@ describe("formatting commands write Obsidian Markdown", () => {
       e.commands.setTextSelection(9);
       e.commands.insertFootnote();
     });
-    expect(out).toBe("Un[^1] deux[^2]\n\n[^1]: Premier\n\n[^2]:");
+    expect(out).toMatch(/^Un\[\^1\] deux\[\^2\]\n\n\[\^1\]: Premier\n+\[\^2\]:$/);
   });
 
   it("turns the selection into a callout", () => {

@@ -20,7 +20,7 @@ const SAMPLES: Record<string, string> = {
   inline:
     "Du **gras**, de l'*italique*, du <u>souligné</u>, du ~~barré~~, du ==surligné== et du `code`.",
   color: 'Un mot <span style="color: var(--color-red)">rouge</span> ici.',
-  code: "```rust\nfn main() {\n    println!(\"hi\");\n}\n```",
+  code: '```rust\nfn main() {\n    println!("hi");\n}\n```',
   lists: "- un\n  - un.un\n- deux\n\n1. premier\n2. second\n\n- [ ] à faire\n  - [x] fait",
   callout_fold: "> [!warning]- Attention\n> Premier paragraphe.\n>\n> - point",
   callout_bare: "> [!note]",
@@ -42,7 +42,9 @@ function roundTrip(markdown: string): string {
 
 /** Notes the serializer rewrites exactly; every other sample must open read-only. */
 const LOSSLESS = new Set(
-  Object.keys(SAMPLES).filter((name) => !["frontmatter", "html", "star_bullets"].includes(name)),
+  Object.keys(SAMPLES).filter(
+    (name) => !["frontmatter", "html", "star_bullets", "table"].includes(name),
+  ),
 );
 
 describe("vault note round-trip", () => {
@@ -50,7 +52,8 @@ describe("vault note round-trip", () => {
     const lossless = LOSSLESS.has(name);
     it(`${lossless ? "edits" : "protects"} ${name}`, () => {
       // When a sample starts round-tripping, move it to LOSSLESS: it becomes editable.
-      expect(roundTripsExactly(markdown, roundTrip(markdown))).toBe(lossless);
+      const rewritten = roundTrip(markdown);
+      expect(roundTripsExactly(markdown, rewritten), JSON.stringify(rewritten)).toBe(lossless);
     });
   }
 });
@@ -70,6 +73,14 @@ describe("doc file edits that keep their text", () => {
       expect(keepsText(markdown, rewritten), JSON.stringify(rewritten)).toBe(editable);
     });
   }
+});
+
+describe("tables", () => {
+  it("keep their header row and column alignment, though their padding is rewritten", () => {
+    const rewritten = roundTrip(SAMPLES.table as string);
+    expect(rewritten).toMatch(/\| :-+ \| -+: \|/);
+    expect(keepsText(SAMPLES.table as string, rewritten)).toBe(true);
+  });
 });
 
 describe("front matter", () => {

@@ -408,7 +408,7 @@ export function DocEditor(props: DocEditorProps): JSX.Element {
           class="rounded-tile border border-border bg-elev-1 px-3 py-2 text-meta text-muted"
         >
           {t(
-            "Read-only: this note uses syntax (frontmatter, callouts, embeds, footnotes, math…) that Orbit can't rewrite faithfully yet. Edit it in Obsidian; Orbit follows the changes.",
+            "Read-only: this note uses syntax (raw HTML, `*` bullets, multi-line footnotes…) that Orbit can't rewrite faithfully yet. Edit it in Obsidian; Orbit follows the changes.",
           )}
         </p>
       </Show>

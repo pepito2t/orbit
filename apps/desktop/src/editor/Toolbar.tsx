@@ -2,9 +2,6 @@ import { computePosition, flip, offset, shift } from "@floating-ui/dom";
 import { DropdownMenu } from "@kobalte/core/dropdown-menu";
 import type { Editor } from "@tiptap/core";
 import { TextSelection } from "@tiptap/pm/state";
-import AlignCenter from "lucide-solid/icons/align-center";
-import AlignLeft from "lucide-solid/icons/align-left";
-import AlignRight from "lucide-solid/icons/align-right";
 import Baseline from "lucide-solid/icons/baseline";
 import BetweenHorizontalEnd from "lucide-solid/icons/between-horizontal-end";
 import BetweenHorizontalStart from "lucide-solid/icons/between-horizontal-start";
@@ -14,7 +11,10 @@ import ChevronDown from "lucide-solid/icons/chevron-down";
 import Image from "lucide-solid/icons/image";
 import PanelTop from "lucide-solid/icons/panel-top";
 import Table2 from "lucide-solid/icons/table-2";
-import Trash2 from "lucide-solid/icons/trash-2";
+import AlignCenter from "lucide-solid/icons/text-align-center";
+import AlignRight from "lucide-solid/icons/text-align-end";
+import AlignLeft from "lucide-solid/icons/text-align-start";
+import Trash2 from "lucide-solid/icons/trash";
 import { createEffect, createSignal, For, type JSX, onCleanup, Show } from "solid-js";
 import { Dynamic, Portal } from "solid-js/web";
 import { t } from "../i18n";
@@ -159,7 +159,11 @@ const TABLE_GROUPS: TableItem[][] = [
       icon: BetweenHorizontalStart,
       run: (e) => chain(e).addRowBefore().run(),
     },
-    { label: "Add row below", icon: BetweenHorizontalEnd, run: (e) => chain(e).addRowAfter().run() },
+    {
+      label: "Add row below",
+      icon: BetweenHorizontalEnd,
+      run: (e) => chain(e).addRowAfter().run(),
+    },
     { label: "Delete row", icon: Trash2, run: (e) => chain(e).deleteRow().run() },
   ],
   [

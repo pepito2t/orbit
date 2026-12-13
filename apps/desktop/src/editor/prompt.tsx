@@ -1,10 +1,10 @@
-import { computePosition, flip, offset, shift } from "@floating-ui/dom";
+import { computePosition, flip, offset, type ReferenceElement, shift } from "@floating-ui/dom";
 import { render } from "solid-js/web";
 import { t } from "../i18n";
 import { field, NO_TEXT_ASSIST, primaryButton } from "../ui/inputs";
 
 export interface PromptOptions {
-  anchor: Element;
+  anchor: ReferenceElement;
   label: string;
   value: string;
   placeholder?: string;
