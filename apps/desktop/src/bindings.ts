@@ -141,6 +141,12 @@ export const commands = {
 	 *  top). Returns its path inside the vault.
 	 */
 	createPlainFile: (vault: string, folder: string, title: string, kind: FileKind, text: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("create_plain_file", { vault, folder, title, kind, text }, options),
+	/**  Every note of a folder (the notes folder or a vault) with its properties, read from disk. */
+	noteRows: (vault: string, options?: InvokeOptions) => __TAURI_INVOKE<NoteRow_Serialize[]>("note_rows", { vault }, options),
+	/**  Replaces a note's properties with `properties` (YAML, without `---` lines). */
+	setNoteProperties: (id: string, properties: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_note_properties", { id, properties }, options),
+	/**  A new note named `title` in `folder` of `vault`, with `properties`: a base's new row. */
+	createNoteWithProperties: (vault: string, folder: string, title: string, properties: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("create_note_with_properties", { vault, folder, title, properties }, options),
 	/**  Where the notes folder is, `None` before it is set up. */
 	notesFolder: (options?: InvokeOptions) => __TAURI_INVOKE<string | null>("notes_folder", undefined, options),
 	/**
@@ -2213,6 +2219,34 @@ export type NewMailAccount = {
 	smtp_host: string,
 	smtp_port: number,
 	smtp_security: MailSecurity,
+};
+
+export type NoteRow = NoteRow_Serialize | NoteRow_Deserialize;
+
+export type NoteRow_Deserialize = {
+	id: string,
+	/**  Inside the folder, `/`-separated. */
+	path: string,
+	/**  The front matter's YAML, without its `---` lines nor Orbit's `orbit-*` keys. */
+	properties: string,
+	/**  Milliseconds fit exactly in an f64. */
+	modified_ms: number | null,
+	/**  `None` where the disk does not record it. */
+	created_ms?: number | null,
+	size: number | null,
+};
+
+export type NoteRow_Serialize = {
+	id: string,
+	/**  Inside the folder, `/`-separated. */
+	path: string,
+	/**  The front matter's YAML, without its `---` lines nor Orbit's `orbit-*` keys. */
+	properties: string,
+	/**  Milliseconds fit exactly in an f64. */
+	modified_ms: number | null,
+	/**  `None` where the disk does not record it. */
+	created_ms: number | null,
+	size: number | null,
 };
 
 /**  What the actions of a notification need beyond its block. */
