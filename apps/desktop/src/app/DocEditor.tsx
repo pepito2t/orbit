@@ -88,6 +88,8 @@ export function DocEditor(props: DocEditorProps): JSX.Element {
   let version: number | null = null;
   /** Line ending of the vault file, written back as read (Windows notes keep CRLF). */
   let lineEnding = "\n";
+  /** The blank text a vault note ends with, which the editor drops; `null` for Orbit docs. */
+  let fileEnd: string | null = null;
   const [saveState, setSaveState] = createSignal<SaveState>("saved");
   const [readOnly, setReadOnly] = createSignal(false);
   /** Text written elsewhere while this editor holds unsaved edits: the user picks one. */
@@ -118,6 +120,7 @@ export function DocEditor(props: DocEditorProps): JSX.Element {
     const rewritten = editor.getMarkdown();
     const lossless = roundTripsExactly(body, rewritten);
     lineEnding = markdown.includes("\r\n") ? "\r\n" : "\n";
+    fileEnd = body.slice(body.trimEnd().length);
     editor.setEditable(lossless, false);
     setReadOnly(!lossless);
     lastSaved = rewritten;
@@ -244,7 +247,10 @@ export function DocEditor(props: DocEditorProps): JSX.Element {
       const written = await commands.saveDoc(
         props.blockId,
         changes,
-        withLineEnding(frontMatter + markdown, lineEnding),
+        withLineEnding(
+          frontMatter + (fileEnd === null ? markdown : markdown.trimEnd() + fileEnd),
+          lineEnding,
+        ),
         mentions,
         version,
       );
