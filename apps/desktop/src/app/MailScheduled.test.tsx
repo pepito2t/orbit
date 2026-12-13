@@ -69,4 +69,19 @@ describe("MailScheduled", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Delete" }));
     await waitFor(() => expect(calls).toContain("unsend_mail"));
   });
+
+  it("opens the list from a trigger of the caller's own, such as a menu entry", async () => {
+    mockOutbox();
+    render(() => (
+      <MailScheduled>
+        {(count, open) => (
+          <button type="button" onClick={open}>
+            {`Waiting ${count()}`}
+          </button>
+        )}
+      </MailScheduled>
+    ));
+    fireEvent.click(await screen.findByRole("button", { name: "Waiting 1" }));
+    expect(await screen.findByText("Plan")).toBeTruthy();
+  });
 });

@@ -26,7 +26,7 @@ import {
 } from "../bindings";
 import { t } from "../i18n";
 import { isEditable } from "../keymap/keymap";
-import { Avatar } from "../ui/Avatar";
+import { Avatar, avatarColor } from "../ui/Avatar";
 import { Chip } from "../ui/Chip";
 import { DETAIL_WIDTH } from "../ui/DetailPane";
 import { EmptyState } from "../ui/Feedback";
@@ -612,30 +612,41 @@ export function MailView(props: MailViewProps): JSX.Element {
           >
             <Search size={13} />
           </button>
-          <MailScheduled />
-          <Show when={split()}>
-            <DropdownMenu>
-              <DropdownMenu.Trigger
-                aria-label={t("More")}
-                title={t("More")}
-                class={`${iconButton} size-6`}
-              >
-                <Ellipsis size={13} />
-              </DropdownMenu.Trigger>
-              <DropdownMenu.Portal>
-                <DropdownMenu.Content class={menuContent}>
-                  <DropdownMenu.Item class={menuItem} onSelect={() => setUnreadOnly(!unreadOnly())}>
-                    {unreadOnly() ? t("Show all mail") : t("Show unread only")}
-                  </DropdownMenu.Item>
-                  <DropdownMenu.Item class={menuItem} onSelect={compose}>
-                    {t("New mail")}
-                  </DropdownMenu.Item>
-                  <DropdownMenu.Item class={menuItem} onSelect={() => void syncNow()}>
-                    {t("Sync now")}
-                  </DropdownMenu.Item>
-                </DropdownMenu.Content>
-              </DropdownMenu.Portal>
-            </DropdownMenu>
+          <Show when={split()} fallback={<MailScheduled />}>
+            <MailScheduled>
+              {(scheduled, openScheduled) => (
+                <DropdownMenu>
+                  <DropdownMenu.Trigger
+                    aria-label={t("More")}
+                    title={t("More")}
+                    class={`${iconButton} size-6`}
+                  >
+                    <Ellipsis size={13} />
+                  </DropdownMenu.Trigger>
+                  <DropdownMenu.Portal>
+                    <DropdownMenu.Content class={menuContent}>
+                      <DropdownMenu.Item
+                        class={menuItem}
+                        onSelect={() => setUnreadOnly(!unreadOnly())}
+                      >
+                        {unreadOnly() ? t("Show all mail") : t("Show unread only")}
+                      </DropdownMenu.Item>
+                      <DropdownMenu.Item class={menuItem} onSelect={compose}>
+                        {t("New mail")}
+                      </DropdownMenu.Item>
+                      <DropdownMenu.Item class={menuItem} onSelect={() => void syncNow()}>
+                        {t("Sync now")}
+                      </DropdownMenu.Item>
+                      <Show when={scheduled() > 0}>
+                        <DropdownMenu.Item class={menuItem} onSelect={openScheduled}>
+                          {t("Scheduled ({count})", { count: scheduled() })}
+                        </DropdownMenu.Item>
+                      </Show>
+                    </DropdownMenu.Content>
+                  </DropdownMenu.Portal>
+                </DropdownMenu>
+              )}
+            </MailScheduled>
             <button
               type="button"
               aria-label={t("Close split")}
@@ -709,7 +720,8 @@ export function MailView(props: MailViewProps): JSX.Element {
               items={items()}
               {...loadState(threads, refetchThreads)}
               label={title()}
-              rowHeight={split() ? 76 : 84}
+              rowHeight={split() ? 70 : 72}
+              measureRows
               selectedIndex={selected()}
               onSelect={(index) => setSelectedId(items()[index]?.id ?? null)}
               onOpen={(index, inNewPane) => {
@@ -902,7 +914,7 @@ function ThreadRow(props: {
 }): JSX.Element {
   const unread = () => props.thread.unread > 0;
   return (
-    <div class="flex w-full min-w-0 flex-col gap-0.5 py-2">
+    <div class="flex w-full min-w-0 flex-col gap-0.5 py-2.5">
       <div class="flex min-w-0 items-center gap-1.5">
         <Show
           when={props.withAvatar}
@@ -963,9 +975,9 @@ function ThreadRow(props: {
         >
           {props.thread.snippet}
         </span>
-        <For each={props.thread.labels.slice(0, 2)}>
-          {(label) => <Chip dot="accent">{label}</Chip>}
-        </For>
+        <Show when={!props.withAvatar}>
+          <Labels labels={props.thread.labels} />
+        </Show>
         <Show when={props.thread.has_attachments}>
           <Paperclip
             size={13}
@@ -975,6 +987,23 @@ function ThreadRow(props: {
           />
         </Show>
       </div>
+      <Show when={props.withAvatar && props.thread.labels.length > 0}>
+        <div class="flex min-w-0 gap-1 pt-0.5">
+          <Labels labels={props.thread.labels} />
+        </div>
+      </Show>
     </div>
+  );
+}
+
+function Labels(props: { labels: string[] }): JSX.Element {
+  return (
+    <For each={props.labels.slice(0, 2)}>
+      {(label) => (
+        <Chip small color={avatarColor(label)}>
+          {label}
+        </Chip>
+      )}
+    </For>
   );
 }
