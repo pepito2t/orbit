@@ -14,4 +14,5 @@ export const FR_MAIL_FOLDERS: Readonly<Record<string, string>> = {
   "Couldn't change the read state.": "Impossible de changer l'état lu.",
   "Couldn't open this draft.": "Impossible d'ouvrir ce brouillon.",
   spam: "indésirable",
+  "Archive (mailbox)": "Archives",
 };
