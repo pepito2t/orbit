@@ -82,6 +82,23 @@ export function GitChanges(props: {
         .map((file) => ({ file, staged: false, section: t("Unstaged") })),
     ];
   });
+  // Reloaded with the status, so they follow every stage, commit and refresh.
+  const [lineCounts] = createResource(
+    () => ready(props.status) && { path: props.path, status: ready(props.status) },
+    async ({ path }) => {
+      const [staged, unstaged] = await Promise.all([
+        commands.gitLineCounts(path, true),
+        commands.gitLineCounts(path, false),
+      ]);
+      const key = (staged: boolean, file: string) => `${staged ? "s" : "u"}:${file}`;
+      return new Map([
+        ...staged.map((count) => [key(true, count.path), count] as const),
+        ...unstaged.map((count) => [key(false, count.path), count] as const),
+      ]);
+    },
+  );
+  const countOf = (row: Row) =>
+    ready(lineCounts)?.get(`${row.staged ? "s" : "u"}:${row.file.path}`);
   const [selected, setSelected] = createSignal(0);
   const current = () => rows()[Math.min(selected(), Math.max(0, rows().length - 1))];
   const [blame, setBlame] = createSignal<string | null>(null);
@@ -244,7 +261,7 @@ export function GitChanges(props: {
                 <input
                   type="checkbox"
                   tabIndex={-1}
-                  class={checkbox}
+                  class={`${checkbox} orbit-check-success`}
                   checked={row.staged}
                   aria-label={
                     row.staged
@@ -261,13 +278,26 @@ export function GitChanges(props: {
                     {splitPath(row.file.path).folder}
                   </span>
                 </span>
-                <span class="w-4 shrink-0 text-center font-mono text-mono text-muted">
-                  {row.file.conflicted
-                    ? "!"
-                    : row.file.untracked
-                      ? "?"
-                      : (LETTER[(row.staged ? row.file.staged : row.file.unstaged) ?? ""] ?? "")}
-                </span>
+                <Show
+                  when={!row.file.conflicted && countOf(row)}
+                  fallback={
+                    <span class="w-4 shrink-0 text-center font-mono text-mono text-muted">
+                      {row.file.conflicted
+                        ? "!"
+                        : row.file.untracked
+                          ? "?"
+                          : (LETTER[(row.staged ? row.file.staged : row.file.unstaged) ?? ""] ??
+                            "")}
+                    </span>
+                  }
+                >
+                  {(count) => (
+                    <span class="flex shrink-0 gap-1.5 font-mono text-mono">
+                      <span class="text-diff-added">+{count().added}</span>
+                      <span class="text-danger">−{count().removed}</span>
+                    </span>
+                  )}
+                </Show>
               </div>
             )}
           />

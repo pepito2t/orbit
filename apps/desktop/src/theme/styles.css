@@ -258,6 +258,12 @@
     background: var(--accent);
   }
 
+  /* Staged files in Git: a tick in the success colour. */
+  .orbit-check.orbit-check-success:checked {
+    border-color: var(--success);
+    background: var(--success);
+  }
+
   .orbit-check:checked::before {
     opacity: 1;
   }

@@ -69,6 +69,14 @@ pub struct FileStatus {
     pub conflicted: bool,
 }
 
+/// Lines a change adds and removes in one file.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LineCount {
+    pub path: String,
+    pub added: u32,
+    pub removed: u32,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Status {
     /// `None`: detached HEAD.
@@ -115,6 +123,25 @@ fn change(code: char) -> Option<Change> {
 }
 
 /// `git status --porcelain=v2 --branch -z`.
+/// `git diff --numstat -z --no-renames`: `added\tremoved\tpath` per file; binary files (`-`) are
+/// left out.
+pub fn parse_numstat(output: &str) -> Vec<LineCount> {
+    output
+        .split('\0')
+        .filter_map(|entry| {
+            let mut parts = entry.splitn(3, '\t');
+            let added = parts.next()?.parse().ok()?;
+            let removed = parts.next()?.parse().ok()?;
+            let path = parts.next().filter(|path| !path.is_empty())?;
+            Some(LineCount {
+                path: path.to_owned(),
+                added,
+                removed,
+            })
+        })
+        .collect()
+}
+
 pub fn parse_status(output: &str) -> Result<Status, GitError> {
     let mut status = Status::default();
     let mut fields = output.split('\0').peekable();
@@ -323,6 +350,16 @@ impl Repo {
         ])?)?;
         status.operation = self.operation()?;
         Ok(status)
+    }
+
+    /// Lines added and removed per changed file: staged (index vs HEAD) or not (work tree vs
+    /// index). Untracked and binary files are left out.
+    pub fn line_counts(&self, staged: bool) -> Result<Vec<LineCount>, GitError> {
+        let mut args = vec!["diff", "--numstat", "-z", "--no-renames", "--no-ext-diff"];
+        if staged {
+            args.push("--cached");
+        }
+        Ok(parse_numstat(&self.git(&args)?))
     }
 
     /// Newest first, branches drawn in topological order. `all`: every branch, not only HEAD.
@@ -745,6 +782,26 @@ u UU N... 100644 100644 100644 100644 a b c conflict.txt\0\
         assert_eq!(status.files[2].original.as_deref(), Some("old.md"));
         assert!(status.files[3].conflicted);
         assert!(status.files[4].untracked);
+    }
+
+    #[test]
+    fn reads_numstat_and_skips_binary_files() {
+        let counts = parse_numstat("42\t18\tsrc/a b.ts\0-\t-\tlogo.png\x003\t0\tREADME.md\0");
+        assert_eq!(
+            counts,
+            [
+                LineCount {
+                    path: "src/a b.ts".into(),
+                    added: 42,
+                    removed: 18
+                },
+                LineCount {
+                    path: "README.md".into(),
+                    added: 3,
+                    removed: 0
+                },
+            ]
+        );
     }
 
     #[test]

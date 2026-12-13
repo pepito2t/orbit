@@ -103,6 +103,8 @@ function mockGit(
       };
     }
     if (command === "git_refs") return gitRefs;
+    if (command === "git_line_counts")
+      return (args as { staged: boolean }).staged ? [] : [{ path: "b.ts", added: 4, removed: 1 }];
     if (command === "git_log") return [commit("aaaa111", "Premier"), commit("bbbb222", "Feature")];
     if (command === "git_operation") return "done";
     if (["forge_item", "forge_review", "forge_item_detail"].includes(command)) return null;
@@ -326,6 +328,22 @@ describe("Forges module", () => {
     expect(banner.textContent).toContain("Conflicted files: 1.");
     expect(screen.getByRole("button", { name: "Continue" }).hasAttribute("disabled")).toBe(true);
     expect(screen.getByRole("button", { name: "Abort" })).toBeTruthy();
+  });
+
+  it("shows the lines each changed file adds and removes, else its status letter", async () => {
+    const file = (path: string) => ({
+      path,
+      original: null,
+      staged: null,
+      unstaged: "modified",
+      untracked: false,
+      conflicted: false,
+    });
+    mockGit({ files: [file("b.ts"), file("logo.png")] });
+    renderModule();
+    const files = await screen.findByRole("listbox", { name: "Changed files" });
+    await waitFor(() => expect(files.textContent).toContain("b.ts+4−1"));
+    expect(files.textContent).toContain("logo.pngM");
   });
 
   it("asks before discarding a file's changes", async () => {
