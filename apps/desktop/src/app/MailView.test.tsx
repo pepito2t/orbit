@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from "@solidjs/testing-library";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { Show } from "solid-js";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { MailAccountView, ThreadView } from "../bindings";
 import { MailSidebar } from "./MailSidebar";
 import { MailView } from "./MailView";
@@ -10,6 +10,8 @@ import { layout, setSidebarOpen, sidebarOpen, toast, undoLast } from "./state";
 
 // jsdom has no layout: pretend the pane is wide enough for the reading pane.
 Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, value: 1200 });
+
+beforeEach(() => setMailPlace({ account: null, mailbox: "signal" }));
 
 afterEach(() => {
   clearMocks();
@@ -168,10 +170,11 @@ describe("MailView", () => {
       return null;
     });
     render(() => <MailView paneIndex={0} focused={false} />);
-    const list = await screen.findByRole("listbox", { name: "Important" });
+    setMailPlace({ account: null, mailbox: "inbox" });
+    const list = await screen.findByRole("listbox", { name: "Inbox" });
     fireEvent.keyDown(list, { key: "]" });
-    await screen.findByRole("listbox", { name: "Other" });
-    expect(asked).toContainEqual({ mailbox: "noise", account: null, folder: null });
+    await screen.findByRole("listbox", { name: "Snoozed" });
+    expect(asked).toContainEqual({ mailbox: "snoozed", account: null, folder: null });
 
     setMailPlace({ account: null, mailbox: "trash" });
     const trash = await screen.findByRole("listbox", { name: "Trash" });
@@ -190,7 +193,7 @@ describe("MailView", () => {
     expect(calls).not.toContain("trash_mail_thread");
   });
 
-  it("across inboxes each mail names its account; in one account it doesn't", async () => {
+  it("every mail shows its sender's avatar and none shows its account", async () => {
     const work: MailAccountView = { ...account, id: "a2", name: "Work", email: "me@work.test" };
     mockIPC((command) => {
       if (command === "mail_accounts") return [account, work];
@@ -203,13 +206,13 @@ describe("MailView", () => {
     });
     setMailPlace({ account: null, mailbox: "inbox" });
     render(() => <MailView paneIndex={0} focused={false} />);
-    const list = await screen.findByRole("listbox", { name: "All inboxes" });
+    const list = await screen.findByRole("listbox", { name: "Inbox" });
     await waitFor(() => expect(list.textContent).toContain("Roadmap"));
-    expect(screen.getByTitle("me@work.test")).toBeTruthy();
-    expect(screen.getByTitle("me@orbit.test")).toBeTruthy();
-
-    setMailPlace({ account: work.id, mailbox: "inbox" });
-    await waitFor(() => expect(screen.queryByTitle("me@work.test")).toBeNull());
+    expect(screen.queryByTitle("me@work.test")).toBeNull();
+    expect(screen.queryByTitle("me@orbit.test")).toBeNull();
+    for (const row of within(list).getAllByRole("option")) {
+      expect(row.querySelector("span.rounded-full[aria-hidden='true']")?.textContent).toBeTruthy();
+    }
   });
 
   it("an account's inbox in the sidebar shows only that account's mail", async () => {
@@ -234,14 +237,14 @@ describe("MailView", () => {
         <MailView paneIndex={0} focused={false} />
       </>
     ));
-    const list = await screen.findByRole("listbox", { name: "All inboxes" });
+    const list = await screen.findByRole("listbox", { name: "Inbox" });
     await waitFor(() => expect(list.textContent).toContain("Budget Q1"));
 
     const sidebar = screen.getByRole("listbox", { name: "Mailboxes" });
-    const workGroup = within(sidebar).getAllByRole("option");
-    const workAt = workGroup.findIndex((row) => row.textContent?.includes("me@work.test"));
-    const workInbox = workGroup.slice(workAt + 1).find((row) => row.textContent === "Inbox");
-    fireEvent.click(workInbox as HTMLElement);
+    const workRow = within(sidebar)
+      .getAllByRole("option")
+      .find((row) => row.textContent?.includes("me@work.test"));
+    fireEvent.click(workRow as HTMLElement);
     const inbox = await screen.findByRole("listbox", { name: "Inbox" });
     await waitFor(() => expect(inbox.textContent).not.toContain("Budget Q1"));
     expect(inbox.textContent).toContain("Roadmap");
@@ -257,9 +260,9 @@ describe("MailView", () => {
       }
       return null;
     });
-    setMailPlace({ account: null, mailbox: "noise" });
+    setMailPlace({ account: null, mailbox: "inbox" });
     render(() => <MailView paneIndex={0} focused={false} />);
-    fireEvent.keyDown(await screen.findByRole("listbox", { name: "Other" }), { key: "]" });
+    fireEvent.keyDown(await screen.findByRole("listbox", { name: "Inbox" }), { key: "]" });
     await waitFor(() =>
       expect(screen.getByRole("listbox", { name: "Snoozed" }).textContent).toContain(
         "Nothing here.",

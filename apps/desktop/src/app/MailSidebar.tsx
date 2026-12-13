@@ -57,7 +57,7 @@ const ICONS: Record<Mailbox, typeof Inbox> = {
   snoozed: Clock,
 };
 
-/** ← / h collapse the row under the cursor, → / l expand it. */
+/** ← / h collapse the folder under the cursor, → / l expand it. */
 const FOLD_KEYS: Record<string, boolean> = {
   ArrowLeft: true,
   h: true,
@@ -67,27 +67,39 @@ const FOLD_KEYS: Record<string, boolean> = {
 
 /** What a row folds, if anything. */
 function foldOf(entry: MailEntry): Fold | undefined {
-  if (entry.kind === "account") return { key: entry.account.id, collapsed: entry.collapsed };
-  return entry.fold;
+  return entry.kind === "account" ? undefined : entry.fold;
 }
 
-function sectionOf(entry: MailEntry): string {
-  return entry.kind === "mailbox" && entry.all ? t("All accounts") : t("Accounts");
+function sectionOf(entry: MailEntry): string | undefined {
+  if (entry.kind === "account") return t("Accounts");
+  return entry.kind === "mailbox" && entry.all ? undefined : t("Labels");
+}
+
+function SectionHeading(props: { label: string }): JSX.Element {
+  return (
+    <div class="flex items-end px-4 pt-2 pb-1 text-label text-muted uppercase">{props.label}</div>
+  );
 }
 
 /**
- * The Mail sidebar, for the focused split: every account's boxes together, then one collapsible
- * group per account with its own boxes and folder tree; an account's box shows only its mail.
+ * The Mail sidebar, for the focused split: every account's boxes together, then one row per
+ * account (its inbox), then the user's own folders under Labels.
  */
 export function MailSidebar(): JSX.Element {
   const [accounts] = createResource(dataVersion, () => commands.mailAccounts());
   const [counts] = createResource(dataVersion, () => commands.mailUnreadCounts());
   const [folders] = createResource(dataVersion, () => commands.mailFolders());
+  const [snoozed] = createResource(dataVersion, () => commands.mailThreads("snoozed", null, null));
+  const [drafts] = createResource(dataVersion, () => commands.mailThreads("drafts", null, null));
   const place = () => placeOfPane(layout.focused);
   const setPlace = (next: MailPlace) => setPlaceOfPane(layout.focused, next);
   const entries = createMemo(() =>
-    mailEntries(ready(accounts) ?? [], ready(counts) ?? [], collapsedRows(), ready(folders) ?? []),
+    mailEntries(ready(accounts) ?? [], ready(counts) ?? [], collapsedRows(), ready(folders) ?? [], {
+      snoozed: ready(snoozed)?.length ?? 0,
+      drafts: ready(drafts)?.length ?? 0,
+    }),
   );
+  const hasLabels = () => entries().some((entry) => sectionOf(entry) === t("Labels"));
   // An account or folder-group row holds the cursor without changing what the list shows.
   const [cursorRow, setCursorRow] = createSignal<string | null>(null);
   const selected = () => {
@@ -100,7 +112,7 @@ export function MailSidebar(): JSX.Element {
   const select = (index: number) => {
     const entry = entries()[index];
     if (!entry) return;
-    if (entry.kind !== "mailbox") {
+    if (entry.kind === "group") {
       setCursorRow(entry.key);
       return;
     }
@@ -153,11 +165,16 @@ export function MailSidebar(): JSX.Element {
           onSelect={select}
           onOpen={open}
           sectionOf={sectionOf}
+          footer={
+            <Show when={!hasLabels()}>
+              <SectionHeading label={t("Labels")} />
+            </Show>
+          }
           renderRow={(entry) => (
             // biome-ignore lint/a11y: the listbox owns keys; a clicked mailbox hands them to its threads
             <div
               class="w-full min-w-0"
-              onClick={() => entry.kind === "mailbox" && focusPaneElement()}
+              onClick={() => entry.kind !== "group" && focusPaneElement()}
             >
               <SidebarRow entry={entry} />
             </div>
@@ -175,20 +192,6 @@ function SidebarRow(props: { entry: MailEntry }): JSX.Element {
         <Match when={props.entry.kind === "account" && props.entry}>
           {(entry) => (
             <>
-              <button
-                type="button"
-                tabIndex={-1}
-                aria-label={entry().collapsed ? t("Expand") : t("Collapse")}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  toggleCollapsed(entry().account.id);
-                }}
-                class="-ml-1 flex size-4 shrink-0 items-center justify-center text-muted hover:text-text"
-              >
-                <Show when={entry().collapsed} fallback={<ChevronDown size={12} />}>
-                  <ChevronRight size={12} />
-                </Show>
-              </button>
               <Avatar name={entry().account.name} src={entry().account.avatar} size={20} />
               <span class="flex min-w-0 flex-col leading-tight" title={entry().account.email}>
                 <span class="truncate">{entry().account.name || entry().account.email}</span>

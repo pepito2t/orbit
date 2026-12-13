@@ -7,7 +7,7 @@ import { collapsedRows, mailPlace, setCollapsed, setMailPlace } from "./mail";
 
 afterEach(() => {
   clearMocks();
-  setMailPlace({ account: null, mailbox: "signal" });
+  setMailPlace({ account: null, mailbox: "inbox" });
   for (const key of collapsedRows()) setCollapsed(key, false);
 });
 
@@ -35,6 +35,7 @@ const folder = (account_id: string, display: string, role: MailFolderRole | null
 function mockMail(folders: unknown[] = []) {
   mockIPC((command) => {
     if (command === "mail_folders") return folders;
+    if (command === "mail_threads") return [{ id: "t1" }, { id: "t2" }];
     if (command === "mail_accounts") {
       return [account("a1", "work@orbit.test"), account("a2", "home@orbit.test")];
     }
@@ -53,42 +54,33 @@ const selectedText = () =>
     ?.textContent;
 
 describe("MailSidebar", () => {
-  it("moves through mailboxes with j, folds an account with Enter, and counts unread", async () => {
+  it("lists the boxes, then the accounts, with counts and an always-shown Labels heading", async () => {
     mockMail();
     render(() => <MailSidebar />);
     const list = await screen.findByRole("listbox", { name: "Mailboxes" });
     await waitFor(() => expect(list.textContent).toContain("home@orbit.test"));
-    expect(selectedText()).toBe("Important2");
-    expect(list.textContent).toContain("All inboxes3");
+    expect(selectedText()).toBe("Inbox3");
+    expect(list.textContent).toContain("Snoozed2");
+    expect(list.textContent).toContain("Drafts2");
+    expect(list.textContent).not.toContain("Important");
+    expect(list.textContent).not.toContain("Spam");
+    expect(screen.getByRole("listbox", { name: "Mailboxes" }).parentElement?.textContent).toContain(
+      "Labels",
+    );
 
-    fireEvent.keyDown(list, { key: "j" });
-    expect(mailPlace()).toEqual({ account: null, mailbox: "noise" });
-    fireEvent.keyDown(list, { key: "j" });
-    expect(mailPlace()).toEqual({ account: null, mailbox: "snoozed" });
-    fireEvent.keyDown(list, { key: "j" });
-    fireEvent.keyDown(list, { key: "j" });
-    // On an account row: the list keeps showing the archive.
+    for (let step = 0; step < 6; step++) fireEvent.keyDown(list, { key: "j" });
+    expect(mailPlace()).toEqual({ account: "a1", mailbox: "inbox" });
     expect(selectedText()).toContain("work@orbit.test2");
-    expect(mailPlace()).toEqual({ account: null, mailbox: "archive" });
-
-    const sentRows = () => list.querySelectorAll("[role='option']").length;
-    const before = sentRows();
-    fireEvent.keyDown(list, { key: "Enter" });
-    await waitFor(() => expect(sentRows()).toBe(before - 4));
-    expect(localStorage.getItem("orbit.mail.collapsed")).toBe('["a1"]');
-
-    fireEvent.keyDown(list, { key: "j" });
     fireEvent.keyDown(list, { key: "j" });
     expect(mailPlace()).toEqual({ account: "a2", mailbox: "inbox" });
-    expect(selectedText()).toBe("Inbox1");
   });
 
   it("follows a place chosen from the thread list", async () => {
     mockMail();
     render(() => <MailSidebar />);
     await screen.findByRole("listbox", { name: "Mailboxes" });
-    setMailPlace({ account: "a2", mailbox: "trash" });
-    await waitFor(() => expect(selectedText()).toBe("Trash"));
+    setMailPlace({ account: "a2", mailbox: "inbox" });
+    await waitFor(() => expect(selectedText()).toContain("home@orbit.test1"));
   });
 
   it("folds folders with ← and →, and opens a folder by selecting it", async () => {
@@ -111,10 +103,5 @@ describe("MailSidebar", () => {
 
     fireEvent.keyDown(list, { key: "j" });
     expect(mailPlace()).toEqual({ account: "a1", mailbox: "folder", folder: "Projects/Orbit" });
-
-    fireEvent.keyDown(list, { key: "j" });
-    expect(selectedText()).toContain("home@orbit.test");
-    fireEvent.keyDown(list, { key: "h" });
-    await waitFor(() => expect(list.textContent).not.toContain("Trash"));
   });
 });
