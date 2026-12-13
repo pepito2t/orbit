@@ -1,5 +1,6 @@
-import { fireEvent, render, screen, waitFor, within } from "@solidjs/testing-library";
+import { fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import userEvent from "@testing-library/user-event";
 import { Show } from "solid-js";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Block_Serialize } from "../bindings";
@@ -135,7 +136,7 @@ describe("Sidebar", () => {
     expect(listed).toEqual([]);
   });
 
-  it("lists repos in Forges and asks for a local or SSH folder", async () => {
+  it("lists repos over SSH in Forges and asks for a local or SSH folder", async () => {
     mockIPC((command) => {
       if (command === "git_repos")
         return [
@@ -148,8 +149,10 @@ describe("Sidebar", () => {
     render(() => <Sidebar module="forges" />);
     const list = await screen.findByRole("listbox", { name: "Forges and repos" });
     await waitFor(() => expect(list.textContent).toContain("appgitdevbox"));
-    expect(list.textContent).toContain("Repositories");
-    fireEvent.click(within(list).getByRole("button", { name: "Add a remote folder (SSH)…" }));
+    expect(list.textContent).not.toContain("Repositories");
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Forges" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Add a remote folder (SSH)…" }));
     expect(repoAddRequest()).toBe("ssh");
     requestRepoAdd(null);
   });
