@@ -4,8 +4,8 @@ use orbit_core::ports::BlockRepository;
 use orbit_core::{BlockKind, OffsetDateTime, Uuid};
 use orbit_store::mail::{
     Endpoint, FolderCursor, Gone, IncomingMail, MailAccount, MailAddress, MailFolder, Mailbox,
-    MissingBody, Outcome, Place, ServerState, UnreadCount, ACTION_MOVE, ACTION_SEEN, ACTION_STAR,
-    ACTION_UNSTAR, ROLE_ARCHIVE, ROLE_INBOX, ROLE_JUNK, ROLE_TRASH,
+    MissingBody, Outcome, Place, ServerState, UnreadCount, ACTION_ANSWERED, ACTION_MOVE,
+    ACTION_SEEN, ACTION_STAR, ACTION_UNSTAR, ROLE_ARCHIVE, ROLE_INBOX, ROLE_JUNK, ROLE_TRASH,
 };
 use orbit_store::workspace::{home_feed, take_index_batch, ReadFilter};
 use orbit_store::Store;
@@ -1860,4 +1860,81 @@ async fn scheduled_mail_is_listed_soonest_first_and_send_now_makes_it_due() {
             .map(|mail| mail.send_at),
         Some(now + time::Duration::days(1))
     );
+}
+
+#[tokio::test]
+async fn a_second_reply_before_the_sync_keeps_answered_queued() {
+    let (store, account) = setup().await;
+    let message = store
+        .mail()
+        .ingest(account, &mail(1, "a@x", "a@x", "camille@x.com", 0))
+        .await
+        .unwrap()
+        .unwrap()
+        .message_id;
+    store.mail().mark_answered(message).await.unwrap();
+    store.mail().mark_answered(message).await.unwrap();
+    let pending = store.mail().pending(account).await.unwrap();
+    assert_eq!(pending.len(), 1);
+    assert_eq!(pending[0].action, ACTION_ANSWERED);
+}
+
+#[tokio::test]
+async fn a_reply_with_only_in_reply_to_joins_its_parents_thread() {
+    let (store, account) = setup().await;
+    let first = store
+        .mail()
+        .ingest(account, &mail(1, "a@x", "a@x", "camille@x.com", 0))
+        .await
+        .unwrap()
+        .unwrap();
+    let mut reply = mail(2, "b@x", "a@x", "ana@x.com", 5);
+    reply.references = vec!["a@x".into()];
+    store.mail().ingest(account, &reply).await.unwrap();
+    // Keyed on its parent b@x, as a reply carrying In-Reply-To but no References is.
+    let mut late = mail(3, "c@x", "b@x", "camille@x.com", 10);
+    late.references = vec!["b@x".into()];
+    let late = store.mail().ingest(account, &late).await.unwrap().unwrap();
+    assert!(!late.new_thread);
+    assert_eq!(late.thread_id, first.thread_id);
+}
+
+#[tokio::test]
+async fn searching_mail_ignores_case_and_accents_beyond_ascii() {
+    let (store, account) = setup().await;
+    let mut message = mail(1, "a@x", "a@x", "elodie@x.com", 0);
+    message.from.name = Some("Élodie".into());
+    message.body = "Le budget de l'École".into();
+    store.mail().ingest(account, &message).await.unwrap();
+    let found = |from: Option<&'static str>, text: Option<&'static str>| {
+        let store = store.clone();
+        async move {
+            store
+                .mail()
+                .search_messages(from, None, None, text, 10)
+                .await
+                .unwrap()
+                .len()
+        }
+    };
+    assert_eq!(found(Some("élodie"), None).await, 1);
+    assert_eq!(found(None, Some("ÉCOLE")).await, 1);
+    assert_eq!(found(None, Some("ecole")).await, 1);
+    assert_eq!(found(None, Some("lycée")).await, 0);
+}
+
+#[tokio::test]
+async fn a_thread_without_subject_keeps_an_empty_title() {
+    let (store, account) = setup().await;
+    let mut message = mail(1, "a@x", "a@x", "camille@x.com", 0);
+    message.thread_title = "  ".into();
+    let thread = store
+        .mail()
+        .ingest(account, &message)
+        .await
+        .unwrap()
+        .unwrap()
+        .thread_id;
+    let block = store.blocks().get(thread).await.unwrap().unwrap();
+    assert_eq!(block.title, "");
 }

@@ -117,7 +117,8 @@ export const notifyDataChanged = (): void => {
   setDataVersion((version) => version + 1);
 };
 
-export const displayTitle = (block: Pick<Block, "title">): string => block.title || t("Untitled");
+export const displayTitle = (block: { title: string; kind?: BlockKind }): string =>
+  block.title || t(block.kind === "mail_thread" ? "(no subject)" : "Untitled");
 
 /**
  * Reading a failed Solid resource throws, which would take the whole view down with it.

@@ -9,7 +9,9 @@ import {
   type MailTarget,
   type MailUnread,
   type MailView,
+  type ThreadView_Serialize,
 } from "../bindings";
+import { t } from "../i18n";
 import { settingAt } from "../settings/settings-file";
 import { persistedSet } from "./persisted-set";
 
@@ -400,4 +402,16 @@ export async function threadMessages(id: string): Promise<MailView[]> {
     console.error("load_mail_bodies failed", failure);
     return messages;
   }
+}
+
+/** The conversations of a mailbox, a missing subject shown as such. */
+export async function loadThreads(
+  mailbox: Mailbox,
+  account: string | null,
+  folder: string | null,
+): Promise<ThreadView_Serialize[]> {
+  const threads = await commands.mailThreads(mailbox, account, folder);
+  return threads.map((thread) =>
+    thread.subject ? thread : { ...thread, subject: t("(no subject)") },
+  );
 }
