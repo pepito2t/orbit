@@ -9,6 +9,7 @@ import { editorExtensions } from "../editor/extensions";
 import { collectMentions } from "../editor/mention";
 import { DocEditor } from "./DocEditor";
 import { handleDrop } from "./drop";
+import { flushPendingSaves } from "./pending-saves";
 
 const A = "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b";
 const B = "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5c";
@@ -381,6 +382,78 @@ describe("DocEditor save conflicts", () => {
       version: 2000,
     });
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("writes a pending edit at once when the app quits", async () => {
+    const saves: string[] = [];
+    mockIPC((command, args) => {
+      if (command === "save_doc") {
+        saves.push((args as { markdown: string }).markdown);
+        return 2000;
+      }
+      return null;
+    });
+    render(() => <DocEditor blockId={A} payload={note("# Note\n\nTexte simple.", 1000)} />);
+    const editor = await mountedEditor();
+    typeAtEnd(editor, " Tapé ici.");
+    await flushPendingSaves();
+    expect(saves).toEqual(["# Note\n\nTexte simple. Tapé ici."]);
+  });
+
+  it("keeps the edits in a new note when closed during a conflict", async () => {
+    const created: { title: string; markdown?: string }[] = [];
+    mockIPC((command, args) => {
+      if (command === "save_doc") {
+        const { id, markdown } = args as { id: string; markdown: string };
+        if (id === B) {
+          created.push({ title: "", markdown });
+          return 1;
+        }
+        return conflict();
+      }
+      if (command === "get_doc") return note("# Note\n\nChangé dans Obsidian.", 2000);
+      if (command === "create_block") {
+        created.push({ title: (args as { title: string }).title });
+        return { id: B };
+      }
+      return null;
+    });
+    const view = render(() => (
+      <DocEditor blockId={A} payload={note("# Note\n\nTexte simple.", 1000)} />
+    ));
+    const editor = await mountedEditor();
+    typeAtEnd(editor, " Tapé ici.");
+    await screen.findByRole("alert", {}, { timeout: 2000 });
+    view.unmount();
+    await waitFor(() =>
+      expect(created).toEqual([
+        { title: "Note (my edits)" },
+        { title: "", markdown: "# Note\n\nTexte simple. Tapé ici." },
+      ]),
+    );
+  });
+
+  it("keeps the edits in a new note when the last save on close hits a conflict", async () => {
+    let copied = "";
+    mockIPC((command, args) => {
+      if (command === "save_doc") {
+        const { id, markdown } = args as { id: string; markdown: string };
+        if (id === B) {
+          copied = markdown;
+          return 1;
+        }
+        return conflict();
+      }
+      if (command === "create_block") return { id: B };
+      return null;
+    });
+    const view = render(() => (
+      <DocEditor blockId={A} payload={note("# Note\n\nTexte simple.", 1000)} />
+    ));
+    const editor = await mountedEditor();
+    typeAtEnd(editor, " Tapé ici.");
+    view.unmount();
+    await waitFor(() => expect(copied).toBe("# Note\n\nTexte simple. Tapé ici."));
   });
 
   it("takes the other version only when asked", async () => {

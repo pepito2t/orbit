@@ -1,9 +1,12 @@
 import { fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { AccountSettings } from "./AccountSettings";
 
-afterEach(() => clearMocks());
+afterEach(() => {
+  clearMocks();
+  vi.useRealTimers();
+});
 
 describe("AccountSettings", () => {
   it("shows who is signed in and turns sync on with a server address", async () => {
@@ -28,6 +31,30 @@ describe("AccountSettings", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(url).toBe("https://sync.example.ch"));
     expect(await screen.findByText(/3 pending/)).toBeTruthy();
+  });
+
+  it("keeps a server address being typed when the status refreshes", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let polls = 0;
+    mockIPC((command) => {
+      if (command === "current_user") {
+        return { github_id: 42, login: "thomas", name: null, email: null, avatar: null };
+      }
+      if (command === "sync_status") {
+        polls += 1;
+        return { url: null, last_sync_at: null, last_error: null, pending: 0 };
+      }
+      return null;
+    });
+    render(() => <AccountSettings />);
+    expect(await screen.findByText(/everything stays on this device/)).toBeTruthy();
+    const input = screen.getByLabelText("Server address") as HTMLInputElement;
+    fireEvent.input(input, { target: { value: "https://sync.exa" } });
+    const before = polls;
+    await vi.advanceTimersByTimeAsync(5000);
+    await waitFor(() => expect(polls).toBeGreaterThan(before));
+    await vi.advanceTimersByTimeAsync(50);
+    expect(input.value).toBe("https://sync.exa");
   });
 
   it("waits for a choice before sending this workspace to another account", async () => {

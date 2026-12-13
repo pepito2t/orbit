@@ -154,6 +154,19 @@ describe("formula engine", () => {
   it("sums a range that runs past the data", () => {
     expect(sheet([["2", "=SUM(A1:A100000)"], ["3"]]).at("B1")).toBe("5");
   });
+
+  it("sums a range that runs to the last column without walking it", () => {
+    const rows = Array.from({ length: 5000 }, (_, index) => [String(index + 1)]);
+    rows.push(["=SUM(A1:XFD5000)"]);
+    const started = performance.now();
+    expect(sheet(rows).at("A5001")).toBe("12502500");
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
+
+  it("reads an empty column of a lookup table past the data", () => {
+    expect(evaluate("=VLOOKUP(2, A1:D4, 4, FALSE)")).toBe("");
+    expect(evaluate("=VLOOKUP(2, A1:D4, 5, FALSE)")).toBe("#REF!");
+  });
 });
 
 describe("reference rewriting", () => {

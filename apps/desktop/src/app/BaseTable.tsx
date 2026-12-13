@@ -136,10 +136,12 @@ export function BaseTable(props: {
   const resize = (column: string, width: number) => {
     setDragWidths((current) => ({ ...current, [column]: width }));
     clearTimeout(widthTimer);
+    // The user may switch views before the timer fires: the widths belong to this one.
+    const index = props.index;
     widthTimer = setTimeout(() => {
       let next = props.base;
       for (const [id, size] of Object.entries(dragWidths()))
-        next = setColumnWidth(next, props.index, id, size);
+        next = setColumnWidth(next, index, id, size);
       setDragWidths({});
       props.onChange(next);
     }, 500);
