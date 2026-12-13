@@ -6,7 +6,7 @@ use serde_json::json;
 use crate::actions::{draft_title, gitlab_methods, gitlab_readiness};
 use crate::detail::{gitlab_detail, GitLabApprovals, GitLabItem, GitLabNote};
 use crate::pipelines::{
-    gitlab_jobs, gitlab_pipelines, log_tail, GitLabJob, GitLabPipeline, PIPELINES,
+    gitlab_jobs, gitlab_pipelines, read_log_tail, GitLabJob, GitLabPipeline, PIPELINES,
 };
 use crate::review::{count_changes, gitlab_position};
 use crate::{
@@ -66,11 +66,13 @@ struct WireMergeRequest {
     head_pipeline: Option<WirePipeline>,
 }
 
-fn ci_state(pipeline_status: &str) -> CiState {
+/// `None` for a pipeline that will not run on its own (skipped, or waiting for a manual job).
+fn ci_state(pipeline_status: &str) -> Option<CiState> {
     match pipeline_status {
-        "success" => CiState::Success,
-        "failed" | "canceled" => CiState::Failure,
-        _ => CiState::Pending,
+        "success" => Some(CiState::Success),
+        "failed" | "canceled" => Some(CiState::Failure),
+        "skipped" | "manual" => None,
+        _ => Some(CiState::Pending),
     }
 }
 
@@ -432,7 +434,7 @@ impl GitLab {
             .await?;
         Ok(detail
             .head_pipeline
-            .map(|pipeline| ci_state(&pipeline.status)))
+            .and_then(|pipeline| ci_state(&pipeline.status)))
     }
 
     /// Lines added and removed by a merge request: only the GraphQL API totals them.
@@ -645,7 +647,7 @@ impl GitLab {
             .get("head_pipeline")
             .and_then(|pipeline| pipeline.get("status"))
             .and_then(serde_json::Value::as_str)
-            .map(ci_state);
+            .and_then(ci_state);
         Ok(ForgeItem {
             kind,
             repo: repo.to_owned(),
@@ -857,19 +859,17 @@ impl GitLab {
     }
 
     pub async fn jobs(&self, repo: &str, pipeline: i64) -> Result<Vec<Job>, ForgeError> {
-        let answer: Vec<GitLabJob> = self
-            .json(&format!(
-                "/projects/{}/pipelines/{pipeline}/jobs?per_page=100",
-                project_segment(repo)
-            ))
-            .await?;
-        gitlab_jobs(answer)
+        let path = format!(
+            "/projects/{}/pipelines/{pipeline}/jobs",
+            project_segment(repo)
+        );
+        let jobs: Vec<GitLabJob> = all_pages(|_| self.get(&path)).await?;
+        gitlab_jobs(jobs)
     }
 
     pub async fn job_log(&self, repo: &str, job: i64) -> Result<String, ForgeError> {
         let path = format!("/projects/{}/jobs/{job}/trace", project_segment(repo));
-        let trace = check(self.get(&path).send().await?).await?.text().await?;
-        Ok(log_tail(&trace))
+        read_log_tail(check(self.get(&path).send().await?).await?).await
     }
 }
 
@@ -969,6 +969,14 @@ impl GitLab {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pipelines_that_wait_for_no_one_show_no_ci() {
+        assert_eq!(ci_state("skipped"), None);
+        assert_eq!(ci_state("manual"), None);
+        assert_eq!(ci_state("running"), Some(CiState::Pending));
+        assert_eq!(ci_state("canceled"), Some(CiState::Failure));
+    }
 
     #[test]
     fn repo_comes_from_the_web_address() {

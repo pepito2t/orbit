@@ -356,8 +356,12 @@ async fn fake_uploads() -> (String, Puts) {
                     async move {
                         let range = headers[header::CONTENT_RANGE].to_str().unwrap().to_owned();
                         puts.lock().unwrap().push((range.clone(), body.len()));
-                        if range.starts_with("bytes 4-") {
+                        if range.starts_with("bytes 3-") {
                             Json(json!({ "id": "new1", "name": "a.bin", "mimeType": "application/octet-stream" }))
+                                .into_response()
+                        } else if range.starts_with("bytes 0-") && body.len() == 4 {
+                            // Kept only 3 of the 4 bytes sent.
+                            (StatusCode::PERMANENT_REDIRECT, [(header::RANGE, "bytes=0-2")])
                                 .into_response()
                         } else {
                             StatusCode::PERMANENT_REDIRECT.into_response()
@@ -389,18 +393,24 @@ async fn uploads_a_file_in_ranges_and_gets_the_created_file_back() {
         .await
         .unwrap();
     assert_eq!(
-        drive.upload_chunk(&session, 0, vec![0; 4]).await.unwrap(),
-        Chunk::More
+        drive.upload_chunk(&session, 0, vec![0; 2]).await.unwrap(),
+        Chunk::More { next: 0 },
+        "no Range: nothing kept"
     );
     assert_eq!(
-        drive.upload_chunk(&session, 4, vec![0; 6]).await.unwrap(),
+        drive.upload_chunk(&session, 0, vec![0; 4]).await.unwrap(),
+        Chunk::More { next: 3 }
+    );
+    assert_eq!(
+        drive.upload_chunk(&session, 3, vec![0; 7]).await.unwrap(),
         Chunk::Done
     );
     assert_eq!(
         *puts.lock().unwrap(),
         [
+            ("bytes 0-1/10".to_owned(), 2),
             ("bytes 0-3/10".to_owned(), 4),
-            ("bytes 4-9/10".to_owned(), 6)
+            ("bytes 3-9/10".to_owned(), 7)
         ]
     );
     assert!(matches!(

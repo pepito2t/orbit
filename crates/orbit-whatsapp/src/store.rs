@@ -228,7 +228,10 @@ impl MessageStore {
                 .fetch_optional(&pool)
                 .await?;
         if has_text_index.is_none() {
-            sqlx::raw_sql(TEXT_INDEX).execute(&pool).await?;
+            // One transaction: a failure halfway would leave the table and skip the rest forever.
+            let mut transaction = pool.begin().await?;
+            sqlx::raw_sql(TEXT_INDEX).execute(&mut *transaction).await?;
+            transaction.commit().await?;
         }
         Ok(MessageStore { pool })
     }
@@ -285,10 +288,13 @@ impl MessageStore {
     /// Each chat's latest message, in one query: the chat list's previews.
     pub async fn last_of_each(&self) -> Result<Vec<Message>, StoreError> {
         let rows: Vec<Row> = sqlx::query_as(select!(
-            "FROM (
-                     SELECT *, ROW_NUMBER() OVER (PARTITION BY chat ORDER BY at DESC, id DESC)
-                     AS newest FROM messages
-                 ) WHERE newest = 1"
+            "FROM messages WHERE (chat, id) IN (
+                 SELECT chat, id FROM (
+                     SELECT chat, id,
+                     ROW_NUMBER() OVER (PARTITION BY chat ORDER BY at DESC, id DESC) AS newest
+                     FROM messages
+                 ) WHERE newest = 1
+             )"
         ))
         .fetch_all(&self.pool)
         .await?;
@@ -317,7 +323,7 @@ impl MessageStore {
     }
 
     /// The newest `limit` messages, oldest first, of one chat or all, sent from `since` and
-    /// before `until` (Unix seconds), whose text holds `words` (any case).
+    /// before `until` (Unix seconds), whose words start with `words` (any case or accent).
     pub async fn find(
         &self,
         chat: Option<&str>,
@@ -326,10 +332,16 @@ impl MessageStore {
         until: Option<i64>,
         limit: u32,
     ) -> Result<Vec<Message>, StoreError> {
+        let words = match words.map(prefix_query) {
+            Some(None) => return Ok(Vec::new()),
+            Some(Some(query)) => Some(query),
+            None => None,
+        };
         let rows: Vec<Row> = sqlx::query_as(select!(
             "FROM messages
              WHERE (?1 IS NULL OR chat = ?1)
-               AND (?2 IS NULL OR instr(lower(text), lower(?2)) > 0)
+               AND (?2 IS NULL OR (chat, id) IN
+                    (SELECT chat, id FROM messages_text WHERE messages_text MATCH ?2))
                AND (?3 IS NULL OR at >= ?3)
                AND (?4 IS NULL OR at < ?4)
              ORDER BY at DESC, id DESC LIMIT ?5"
@@ -634,6 +646,11 @@ pub(crate) mod tests {
             ["m1", "m2", "c1", "m3"]
         );
         assert_eq!(found(None, Some("noon"), None, None, 10).await, ["c1"]);
+        let mut cafe = message(ANA, "m4", 40);
+        cafe.text = "Un Café à l'École".into();
+        store.insert(&[cafe]).await.unwrap();
+        assert_eq!(found(None, Some("cafe ecol"), None, None, 10).await, ["m4"]);
+        assert_eq!(found(None, Some("ÉCOLE"), None, None, 10).await, ["m4"]);
         assert!(found(Some(ANA), Some("noon"), None, None, 10)
             .await
             .is_empty());
@@ -743,13 +760,15 @@ pub(crate) mod tests {
                 message(ANA, "a2", 20),
                 message(ANA, "a1", 10),
                 message(other, "o1", 5),
+                message(other, "o2", 5),
             ])
             .await
             .unwrap();
 
         let mut last = store.last_of_each().await.unwrap();
         last.sort_by(|a, b| a.chat.cmp(&b.chat));
-        assert_eq!(ids(&last), ["a2", "o1"]);
+        assert_eq!(ids(&last), ["a2", "o2"]);
+        assert_eq!(last[0], message(ANA, "a2", 20));
         store.close().await;
         std::fs::remove_dir_all(&dir).unwrap();
     }
