@@ -358,10 +358,38 @@ export function GitSidebar(): JSX.Element {
     else focusPaneElement();
   };
 
-  /** A heading; the accounts' has a `+` that links one more (repos are added from menus). */
+  /** A heading; the accounts' has a `+` that links one more, the repos' one that adds a repo. */
   const SectionTitle = (props: { section: string }) => (
     <span class="flex w-full items-center gap-1.5">
       {props.section}
+      <Show
+        when={
+          props.section === t("Repositories") || props.section === t("Repos over SSH")
+            ? props.section
+            : false
+        }
+      >
+        {(section) => (
+          <button
+            type="button"
+            tabindex="-1"
+            aria-label={
+              section() === t("Repos over SSH")
+                ? t("Add a remote folder (SSH)…")
+                : t("Add a local folder…")
+            }
+            title={
+              section() === t("Repos over SSH")
+                ? t("Add a remote folder (SSH)…")
+                : t("Add a local folder…")
+            }
+            onClick={() => requestRepoAdd(section() === t("Repos over SSH") ? "ssh" : "local")}
+            class="pointer-events-auto ml-auto flex size-5 items-center justify-center rounded-key text-accent hover:bg-hover"
+          >
+            <Plus size={13} />
+          </button>
+        )}
+      </Show>
       <Show when={props.section === t("Accounts")}>
         <Show when={(ready(accounts) ?? []).length > 1}>
           <span class="font-mono text-mono normal-case">{(ready(accounts) ?? []).length}</span>
