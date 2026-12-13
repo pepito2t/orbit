@@ -6,6 +6,10 @@ use crate::{run_bytes, shell_quote, ssh, valid_host, GitError};
 /// Paths a shell line takes in one go: well under any argument limit.
 const READ_BATCH: usize = 100;
 
+/// Printed before the file contents: lines a shell startup file prints come before it. Not hex,
+/// so no file's line can look like it.
+const READ_MARKER: &[u8] = b"orbit-files";
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RemoteFile {
     /// Inside the folder, `/`-separated.
@@ -99,28 +103,34 @@ pub fn read_files(
     let mut texts = Vec::with_capacity(rel_paths.len());
     for batch in rel_paths.chunks(READ_BATCH) {
         let output = on_host(host, &read_script(root, batch), None)?;
-        let lines: Vec<&[u8]> = output
-            .split(|byte| *byte == b'\n')
-            .take(batch.len())
-            .collect();
-        if lines.len() != batch.len() {
-            return Err(GitError::Parse(format!(
-                "{} files read, {} asked",
-                lines.len(),
-                batch.len()
-            )));
-        }
-        texts.extend(lines.into_iter().map(from_hex));
+        texts.extend(parse_read(&output, batch.len())?);
     }
     Ok(texts)
+}
+
+/// One line per file after the marker line, and nothing else.
+fn parse_read(output: &[u8], asked: usize) -> Result<Vec<Option<String>>, GitError> {
+    let mut lines = output.split(|byte| *byte == b'\n');
+    if !lines.by_ref().any(|line| line == READ_MARKER) {
+        return Err(GitError::Parse("no file contents in the output".into()));
+    }
+    let lines: Vec<&[u8]> = lines.collect();
+    if lines.len() != asked + 1 || lines.last() != Some(&&b""[..]) {
+        return Err(GitError::Parse(format!(
+            "{} lines read, {asked} files asked",
+            lines.len().saturating_sub(1)
+        )));
+    }
+    Ok(lines[..asked].iter().map(|line| from_hex(line)).collect())
 }
 
 fn read_script(root: &str, rel_paths: &[String]) -> String {
     let paths: Vec<String> = rel_paths.iter().map(|path| inside(path)).collect();
     format!(
-        "cd -- {} && for f in {}; do if [ -f \"$f\" ] && [ -r \"$f\" ]; then \
+        "cd -- {} && echo {} && for f in {}; do if [ -f \"$f\" ] && [ -r \"$f\" ]; then \
          od -An -v -tx1 < \"$f\" | tr -d ' \\n'; echo; else echo -; fi; done",
         shell_quote(root),
+        String::from_utf8_lossy(READ_MARKER),
         paths.join(" ")
     )
 }
@@ -169,14 +179,17 @@ fn parse_time(output: &[u8]) -> Result<Option<i64>, GitError> {
 /// Replaces the file with `text` through a temporary file and a rename, as local saves do, and
 /// returns its new modification time.
 pub fn write_file(host: &str, root: &str, rel_path: &str, text: &str) -> Result<i64, GitError> {
-    let output = on_host(host, &write_script(root, rel_path), Some(text))?;
+    let output = on_host(host, &write_script(root, rel_path, text.len()), Some(text))?;
     parse_time(&output)?.ok_or_else(|| GitError::Parse("no time after the write".into()))
 }
 
-fn write_script(root: &str, rel_path: &str) -> String {
+/// The temporary copy keeps the file's mode (`cat >` truncates it in place), and is renamed
+/// only once it holds every byte sent: a dropped connection must not leave half a note.
+fn write_script(root: &str, rel_path: &str, len: usize) -> String {
     format!(
         "cd -- {} && t=\"$(dirname -- {path})/.orbit-$$.tmp\" && \
-         {{ cat > \"$t\" || {{ rm -f -- \"$t\"; exit 1; }}; }} && mv -f -- \"$t\" {path} && \
+         {{ cp -p -- {path} \"$t\" 2>/dev/null; cat > \"$t\" && [ \"$(wc -c < \"$t\")\" -eq {len} ] \
+         || {{ rm -f -- \"$t\"; exit 1; }}; }} && mv -f -- \"$t\" {path} && \
          find {path} -maxdepth 0 -printf '%T@'",
         shell_quote(root),
         path = inside(rel_path)
@@ -257,12 +270,7 @@ mod tests {
         let asked: Vec<String> = ["Projects/it's -x.md", "gone.md", "empty.md", "latin1.md"]
             .map(String::from)
             .to_vec();
-        let output = sh(&read_script(&root, &asked), None);
-        let texts: Vec<Option<String>> = output
-            .split(|byte| *byte == b'\n')
-            .take(asked.len())
-            .map(from_hex)
-            .collect();
+        let texts = parse_read(&sh(&read_script(&root, &asked), None), asked.len()).unwrap();
         assert_eq!(
             texts,
             [Some("é ✓\n\n".to_owned()), None, Some(String::new()), None]
@@ -275,7 +283,8 @@ mod tests {
         let base = folder();
         let root = base.to_string_lossy();
         let path = "Projects/it's -x.md";
-        let written = parse_time(&sh(&write_script(&root, path), Some("new $(id) `x`\n")))
+        let text = "new $(id) `x`\n";
+        let written = parse_time(&sh(&write_script(&root, path, text.len()), Some(text)))
             .unwrap()
             .unwrap();
         assert_eq!(
@@ -302,6 +311,84 @@ mod tests {
             })
             .count();
         assert_eq!(leftovers, 0);
+        std::fs::remove_dir_all(base).unwrap();
+    }
+
+    #[test]
+    fn lines_from_shell_startup_files_do_not_shift_the_contents() {
+        let base = folder();
+        let root = base.to_string_lossy();
+        let asked: Vec<String> = (0..150).map(|i| format!("n{i}.md")).collect();
+        for (i, path) in asked.iter().enumerate().filter(|(i, _)| i % 2 == 0) {
+            std::fs::write(base.join(path), format!("note {i}")).unwrap();
+        }
+        let expected: Vec<Option<String>> = (0..150)
+            .map(|i| (i % 2 == 0).then(|| format!("note {i}")))
+            .collect();
+        let mut texts = Vec::new();
+        for batch in asked.chunks(READ_BATCH) {
+            let script = format!("echo 'Welcome!'; echo 6869; {}", read_script(&root, batch));
+            texts.extend(parse_read(&sh(&script, None), batch.len()).unwrap());
+        }
+        assert_eq!(texts, expected);
+        std::fs::remove_dir_all(base).unwrap();
+    }
+
+    #[test]
+    fn a_read_with_missing_or_extra_lines_is_refused() {
+        assert!(parse_read(b"orbit-files\n41\n", 2).is_err());
+        assert!(parse_read(b"orbit-files\n41\n42\n43\n", 2).is_err());
+        assert!(parse_read(b"41\n42\n", 2).is_err());
+        assert_eq!(
+            parse_read(b"motd\norbit-files\n41\n-\n", 2).unwrap(),
+            [Some("A".to_owned()), None]
+        );
+    }
+
+    #[test]
+    fn a_short_write_leaves_the_file_as_it_was() {
+        let base = folder();
+        let root = base.to_string_lossy();
+        let script = write_script(&root, "Home.md", 10);
+        let mut command = Command::new("sh");
+        command
+            .args(["-c", &script])
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        assert!(run_bytes(command, Some("cut")).is_err());
+        assert_eq!(
+            std::fs::read_to_string(base.join("Home.md")).unwrap(),
+            "# Home\n"
+        );
+        let names: Vec<String> = std::fs::read_dir(&base)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        assert!(
+            !names.iter().any(|name| name.ends_with(".tmp")),
+            "{names:?}"
+        );
+        std::fs::remove_dir_all(base).unwrap();
+    }
+
+    #[test]
+    fn a_write_keeps_the_mode_and_creates_new_files() {
+        use std::os::unix::fs::PermissionsExt;
+        let base = folder();
+        let root = base.to_string_lossy();
+        let script_path = base.join("Home.md");
+        std::fs::set_permissions(&script_path, std::fs::Permissions::from_mode(0o750)).unwrap();
+        sh(&write_script(&root, "Home.md", 3), Some("new"));
+        let mode = std::fs::metadata(&script_path)
+            .unwrap()
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o777, 0o750);
+        sh(&write_script(&root, "Projects/New.md", 5), Some("fresh"));
+        assert_eq!(
+            std::fs::read_to_string(base.join("Projects/New.md")).unwrap(),
+            "fresh"
+        );
         std::fs::remove_dir_all(base).unwrap();
     }
 

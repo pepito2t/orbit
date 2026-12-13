@@ -918,6 +918,40 @@ async fn messages_are_found_by_sender_period_and_words() {
 }
 
 #[tokio::test]
+async fn searching_mail_pages_through_ties_without_duplicates_or_misses() {
+    let (store, account) = setup().await;
+    // Ten messages share each minute, so page boundaries fall inside a tie.
+    for i in 0..1001u32 {
+        let id = format!("m{i}@x");
+        let mut message = mail(i + 1, &id, &id, "camille@x.com", i64::from(i / 10));
+        if i == 0 {
+            message.body = "the oldest needle".into();
+        }
+        store.mail().ingest(account, &message).await.unwrap();
+    }
+
+    let all = store
+        .mail()
+        .search_messages(None, None, None, None, 5000)
+        .await
+        .unwrap();
+    let ids: std::collections::HashSet<_> = all.iter().map(|m| m.id).collect();
+    assert_eq!(all.len(), 1001);
+    assert_eq!(ids.len(), 1001, "no message twice");
+    assert!(all
+        .windows(2)
+        .all(|pair| pair[0].sent_at >= pair[1].sent_at));
+
+    let needle = store
+        .mail()
+        .search_messages(None, None, None, Some("needle"), 10)
+        .await
+        .unwrap();
+    assert_eq!(needle.len(), 1, "a match past the first pages is found");
+    assert_eq!(needle[0].message_id.as_deref(), Some("m0@x"));
+}
+
+#[tokio::test]
 async fn undoing_the_trash_of_an_archived_thread_keeps_it_archived() {
     let (store, account) = setup().await;
     let thread = store
