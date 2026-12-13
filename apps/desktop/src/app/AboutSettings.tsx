@@ -1,8 +1,19 @@
 import ArrowUpRight from "lucide-solid/icons/arrow-up-right";
+import ChevronRight from "lucide-solid/icons/chevron-right";
 import FileText from "lucide-solid/icons/file-text";
 import FolderGit2 from "lucide-solid/icons/folder-git-2";
 import Sparkles from "lucide-solid/icons/sparkles";
-import { createResource, createSignal, For, type JSX, Match, Show, Switch } from "solid-js";
+import Users from "lucide-solid/icons/users";
+import {
+  createResource,
+  createSignal,
+  For,
+  type JSX,
+  Match,
+  onMount,
+  Show,
+  Switch,
+} from "solid-js";
 import { Dynamic } from "solid-js/web";
 import { type AppInfo, commands as ipc } from "../bindings";
 import { t } from "../i18n";
@@ -114,6 +125,7 @@ export function AboutSettings(): JSX.Element {
                 </li>
               )}
             </For>
+            <Contributors />
           </ul>
         </Card>
       </div>
@@ -136,7 +148,6 @@ export function AboutSettings(): JSX.Element {
             {t("Report a bug")}
           </button>
         </Card>
-        <Contributors />
       </div>
     </section>
   );
@@ -204,6 +215,9 @@ function inPhase<P extends UpdateState["phase"]>(
 }
 
 function UpdateControls(): JSX.Element {
+  onMount(() => {
+    if (updateState().phase === "idle") void checkForUpdates({ quiet: true });
+  });
   return (
     <div class="flex flex-col items-end gap-1">
       <Switch>
@@ -247,44 +261,64 @@ function UpdateControls(): JSX.Element {
   );
 }
 
+/** A Resources row that unfolds the people who built Orbit, fetched on first open. */
 function Contributors(): JSX.Element {
-  const [people, { refetch }] = createResource(() => ipc.contributors());
+  const [open, setOpen] = createSignal(false);
+  const [people, { refetch }] = createResource(open, () => ipc.contributors());
   return (
-    <Card class="flex flex-col gap-2 px-4 text-row">
-      <SectionHeader plain title={t("Contributors")} />
-      <Switch>
-        <Match when={people.loading}>
-          <SkeletonRows rows={3} rowHeight={28} label={t("Contributors")} />
-        </Match>
-        <Match when={people.error}>
-          <p class="flex items-center gap-2 text-meta text-muted">
-            {t("Couldn't load the contributors.")}
-            <button type="button" onClick={() => void refetch()} class={button}>
-              {t("Retry")}
-            </button>
-          </p>
-        </Match>
-        <Match when={ready(people)}>
-          {(list) => (
-            <ul class="flex flex-col gap-0.5">
-              <For each={list()}>
-                {(person) => (
-                  <li>
-                    <button
-                      type="button"
-                      onClick={() => openExternal(person.profile_url)}
-                      class={`${listRow} h-8 px-2 text-text`}
-                    >
-                      <Avatar name={person.login} src={person.avatar} size={22} />
-                      {person.login}
-                    </button>
-                  </li>
-                )}
-              </For>
-            </ul>
-          )}
-        </Match>
-      </Switch>
-    </Card>
+    <li>
+      <button
+        type="button"
+        aria-expanded={open()}
+        onClick={() => setOpen(!open())}
+        class={`${listRow} h-9.5 px-2 text-text`}
+      >
+        <Users size={14} class="text-muted" aria-hidden="true" />
+        <span class="flex-1 truncate">{t("Contributors")}</span>
+        <ChevronRight
+          size={13}
+          aria-hidden="true"
+          class="shrink-0 text-muted transition-transform duration-[var(--dur)]"
+          classList={{ "rotate-90": open() }}
+        />
+      </button>
+      <Show when={open()}>
+        <div class="pb-1 pl-8">
+          <Switch>
+            <Match when={people.loading}>
+              <SkeletonRows rows={3} rowHeight={28} label={t("Contributors")} />
+            </Match>
+            <Match when={people.error}>
+              <p class="flex items-center gap-2 text-meta text-muted">
+                {t("Couldn't load the contributors.")}
+                <button type="button" onClick={() => void refetch()} class={button}>
+                  {t("Retry")}
+                </button>
+              </p>
+            </Match>
+            <Match when={ready(people)}>
+              {(list) => (
+                <ul aria-label={t("Contributors")} class="flex flex-col gap-0.5">
+                  <For each={list()}>
+                    {(person) => (
+                      <li>
+                        <button
+                          type="button"
+                          onClick={() => openExternal(person.profile_url)}
+                          class={`${listRow} h-8 px-2 text-text`}
+                        >
+                          <Avatar name={person.login} src={person.avatar} size={22} />
+                          {person.login}
+                        </button>
+                      </li>
+                    )}
+                  </For>
+                </ul>
+              )}
+            </Match>
+          </Switch>
+        </div>
+      </Show>
+    </li>
   );
 }

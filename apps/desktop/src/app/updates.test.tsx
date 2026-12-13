@@ -119,20 +119,18 @@ describe("updates", () => {
 });
 
 describe("Settings › About", () => {
-  it("checks with a spinner, then offers the update and shows its progress", async () => {
+  it("checks on opening, with a spinner, then offers the update and shows its progress", async () => {
     let finish: () => void = () => {};
     let answer: (update: unknown) => void = () => {};
     plugin.check.mockReturnValue(new Promise((resolve) => (answer = resolve)));
     const { AboutSettings } = await import("./AboutSettings");
     render(() => <AboutSettings />);
     expect(await screen.findByText("Orbit 0.1.0")).toBeTruthy();
-    expect(await screen.findByRole("button", { name: "pepito2t" })).toBeTruthy();
-
-    const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: "Check for updates" }));
     expect(
-      (screen.getByRole("button", { name: "Checking for updates…" }) as HTMLButtonElement).disabled,
+      ((await screen.findByRole("button", { name: "Checking for updates…" })) as HTMLButtonElement)
+        .disabled,
     ).toBe(true);
+    const user = userEvent.setup();
     answer(
       fakeUpdate(async (onEvent) => {
         onEvent({ event: "Started", data: { contentLength: 100 } });
@@ -159,7 +157,9 @@ describe("Settings › About", () => {
     const { AboutSettings } = await import("./AboutSettings");
     render(() => <AboutSettings />);
     expect(await screen.findByText("This build doesn't look for updates.")).toBeTruthy();
-    await userEvent.setup().click(await screen.findByRole("button", { name: "Retry" }));
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Contributors" }));
+    await user.click(await screen.findByRole("button", { name: "Retry" }));
     expect(await screen.findByRole("button", { name: "pepito2t" })).toBeTruthy();
   });
 });
