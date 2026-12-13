@@ -177,6 +177,17 @@ const SHOTS: Shot[] = [
     crops: [{ name: "editor", target: (page) => page.locator("main"), margin: 0 }],
   },
   {
+    name: "doc-live-preview",
+    route: { type: "block", id: "5e1d0c2a-7b3f-4c1e-9a6d-000000000005" },
+    onDemand: true,
+    prepare: async (page) => {
+      // The cursor inside the highlight shows its `==` again.
+      await page.locator(".ProseMirror mark").click();
+      await visible(page.locator(".orbit-md-syntax").first());
+    },
+    crops: [{ name: "editor", target: (page) => page.locator("main"), margin: 0 }],
+  },
+  {
     name: "tasks",
     route: { type: "module", module: "tasks" },
     storage: { "orbit.tasks.view": "board" },

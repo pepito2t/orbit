@@ -939,6 +939,17 @@
     color: var(--color-red);
   }
 
+  .orbit-editor .orbit-md-syntax {
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+    font-size: 0.85em;
+    font-weight: 400;
+    font-style: normal;
+    text-decoration: none;
+    pointer-events: none;
+    user-select: none;
+  }
+
   .orbit-editor p.is-editor-empty:first-child::before {
     content: attr(data-placeholder);
     color: var(--text-muted);

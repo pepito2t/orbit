@@ -19,6 +19,7 @@ import {
   withLineEnding,
 } from "../editor/extensions";
 import { ATTACHMENT_PREFIX, insertFiles } from "../editor/image";
+import { LivePreview } from "../editor/live-preview";
 import { collectMentions } from "../editor/mention";
 import { isLossy } from "../editor/render";
 import { SlashCommands } from "../editor/slash";
@@ -334,7 +335,7 @@ export function DocEditor(props: DocEditorProps): JSX.Element {
         placeholder: props.placeholder,
         resolveFile,
         docId: props.blockId,
-        extra: [SlashCommands, DocShortcuts],
+        extra: [SlashCommands, DocShortcuts, LivePreview],
       }),
       editorProps: {
         attributes: { class: "orbit-editor", "aria-label": t("Content") },
