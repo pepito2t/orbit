@@ -94,7 +94,7 @@ const MEDIA_ICONS: Partial<Record<TelegramMedia, typeof File>> = {
   poll: ChartBarBig,
 };
 
-export function ShowSidebarButton(): JSX.Element {
+function ShowSidebarButton(): JSX.Element {
   return (
     <Show when={!sidebarOpen()}>
       <button

@@ -11,7 +11,7 @@ import { errorMessage } from "./errors";
 import { openBlock, showToast } from "./state";
 
 /** One line about an item, for a card. */
-export function itemSummary(item: Item | undefined): string {
+function itemSummary(item: Item | undefined): string {
   switch (item?.type) {
     case "user":
     case "text":

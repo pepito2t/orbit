@@ -46,7 +46,7 @@ function withValue(tree: Settings, path: readonly string[], value: unknown): Set
 }
 
 /** What this device chose before settings.json existed. */
-export function legacySettings(): Settings {
+function legacySettings(): Settings {
   let settings: Settings = {};
   for (const [key, path] of Object.entries(LEGACY_KEYS)) {
     try {

@@ -32,7 +32,7 @@ export function isoWeek(day: Date): number {
 
 /** Mirrors `WINDOW_BACK` / `WINDOW_AHEAD` in `src-tauri/src/calendar.rs`: nothing is synced outside. */
 const SYNCED_DAYS_BACK = 7;
-export const SYNCED_DAYS_AHEAD = 60;
+const SYNCED_DAYS_AHEAD = 60;
 
 /** Whether the week starting at `start` overlaps the synced window around `now`. */
 export function weekIsSynced(start: Date, now: Date): boolean {

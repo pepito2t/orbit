@@ -13,13 +13,13 @@ import { showError } from "./state";
 import type { BlockSummary } from "./summaries";
 
 /** Every name given to a task, alphabetical. */
-export function knownAssignees(tasks: readonly BlockSummary[]): string[] {
+function knownAssignees(tasks: readonly BlockSummary[]): string[] {
   const names = new Set(tasks.flatMap((task) => task.assignees));
   return [...names].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
 }
 
 /** Overlapping avatars of the people a task is assigned to. */
-export function AssigneeStack(props: { names: readonly string[]; size?: number }): JSX.Element {
+function AssigneeStack(props: { names: readonly string[]; size?: number }): JSX.Element {
   return (
     <Show when={props.names.length > 0}>
       <span class="flex shrink-0 -space-x-1.5" title={props.names.join(", ")}>

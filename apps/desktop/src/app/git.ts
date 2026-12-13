@@ -72,8 +72,7 @@ const [places, setPlaces] = createSignal<{ last: GitPlace; byPane: Record<string
 });
 // Keyed by the pane's id, not its index: closing a split shifts the indexes after it.
 const paneId = (index: number) => layout.panes[index]?.id ?? "";
-export const gitPlaceIn = (pane: number): GitPlace =>
-  places().byPane[paneId(pane)] ?? places().last;
+const gitPlaceIn = (pane: number): GitPlace => places().byPane[paneId(pane)] ?? places().last;
 export const gitPlace = (): GitPlace => gitPlaceIn(layout.focused);
 export function setGitPlace(place: GitPlace, pane: number = layout.focused): void {
   setPlaces((current) => ({ last: place, byPane: { ...current.byPane, [paneId(pane)]: place } }));
@@ -146,7 +145,7 @@ export function openGitAt(path: string | null): void {
   updateLayout((current) => navigate(current, { type: "module", module: "forges" }));
 }
 
-export const refreshGit = (): void => {
+const refreshGit = (): void => {
   setGitVersion((version) => version + 1);
 };
 

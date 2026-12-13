@@ -11,7 +11,7 @@ export const ATTACHMENT_PREFIX = "attachments/";
 
 const escapeAlt = (text: string) => text.replace(/([\\[\]])/g, "\\$1");
 
-export function imageToMarkdown(attrs: { src: string; alt: string | null; title: string | null }) {
+function imageToMarkdown(attrs: { src: string; alt: string | null; title: string | null }) {
   const title = attrs.title ? ` "${attrs.title.replace(/"/g, '\\"')}"` : "";
   return `![${escapeAlt(attrs.alt ?? "")}](${attrs.src}${title})`;
 }

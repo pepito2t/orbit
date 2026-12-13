@@ -1,4 +1,4 @@
-export const MODULE_IDS = [
+const MODULE_IDS = [
   "home",
   "search",
   "mail",
@@ -81,7 +81,7 @@ export function focusedPane(layout: Layout): Pane | undefined {
   return layout.panes[layout.focused];
 }
 
-export function sameRoute(a: Route, b: Route): boolean {
+function sameRoute(a: Route, b: Route): boolean {
   if (a.type === "module") return b.type === "module" && a.module === b.module;
   if (a.type === "file") return b.type === "file" && a.vault === b.vault && a.path === b.path;
   return b.type === "block" && b.id === a.id;
@@ -258,10 +258,7 @@ interface Rect {
 }
 
 /** Where each pane sits in a unit square, splits sharing space equally. */
-export function paneRects(
-  node: SplitNode,
-  rect: Rect = { x: 0, y: 0, w: 1, h: 1 },
-): Map<string, Rect> {
+function paneRects(node: SplitNode, rect: Rect = { x: 0, y: 0, w: 1, h: 1 }): Map<string, Rect> {
   if (node.type === "pane") return new Map([[node.id, rect]]);
   const rects = new Map<string, Rect>();
   const share = 1 / node.children.length;

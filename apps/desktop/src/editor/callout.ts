@@ -9,7 +9,7 @@ declare module "@tiptap/core" {
 }
 
 /** Obsidian's callout types (aliases such as `info` or `error` are kept as written). */
-export const CALLOUT_TYPES = [
+const CALLOUT_TYPES = [
   "note",
   "abstract",
   "info",
