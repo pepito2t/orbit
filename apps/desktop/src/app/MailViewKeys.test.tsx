@@ -188,6 +188,41 @@ describe("Mail keys", () => {
     },
   );
 
+  it("archiving the opened thread leaves the selection on another thread alone", async () => {
+    const archived: unknown[] = [];
+    mockIPC((command, args) => {
+      if (command === "archive_mail_thread") archived.push((args as { id: string }).id);
+      if (command === "mail_accounts") return [account];
+      if (command === "mail_threads")
+        return [thread("t1", "Budget Q1"), thread("t2", "Promo"), thread("t3", "Facture")].filter(
+          (entry) => !archived.includes(entry.id),
+        );
+      if (command === "mail_thread") return [message((args as { id: string }).id)];
+      return command === "mail_folders" || command === "mail_unread_counts" ? [] : null;
+    });
+    const user = userEvent.setup();
+    render(() => (
+      <section data-pane-index="0" tabIndex={-1}>
+        <MailView paneIndex={0} focused />
+      </section>
+    ));
+    const list = await screen.findByRole("listbox", { name: "Important" });
+    await waitFor(() => expect(list.textContent).toContain("Facture"));
+    await user.click(within(list).getByText("Budget Q1"));
+    await screen.findByRole("article", { name: "Budget Q1" });
+    list.focus();
+    await user.keyboard("j");
+    expect(within(list).getByRole("option", { selected: true }).textContent).toContain("Promo");
+    await user.click(screen.getByRole("button", { name: "More actions" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Archive" }));
+    await waitFor(() => expect(archived).toEqual(["t1"]));
+    const current = () => screen.getByRole("listbox", { name: "Important" });
+    await waitFor(() => expect(current().textContent).not.toContain("Budget Q1"));
+    expect(within(current()).getByRole("option", { selected: true }).textContent).toContain(
+      "Promo",
+    );
+  });
+
   it("acts right after the view opens, on the first thread", async () => {
     const { calls, user } = await setup();
     await user.keyboard("e");

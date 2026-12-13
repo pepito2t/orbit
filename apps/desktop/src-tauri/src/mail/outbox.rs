@@ -3,7 +3,6 @@
 
 use std::collections::HashSet;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::LazyLock;
 use std::time::Duration;
 
@@ -36,7 +35,6 @@ const QUIT_HORIZON: time::Duration = time::Duration::minutes(1);
 const QUIT_BUDGET: Duration = Duration::from_secs(15);
 
 static WAKE: LazyLock<Notify> = LazyLock::new(Notify::new);
-static QUITTING: AtomicBool = AtomicBool::new(false);
 
 #[derive(Debug, Clone, Serialize)]
 struct OutboxEvent {
@@ -298,21 +296,13 @@ pub async fn unsend_mail(store: State<'_, Store>, id: Uuid) -> Result<bool, Comm
 
 /// Quitting sends what undo send still holds, rather than leaving it for the next launch.
 /// What does not go within the budget is sent at the next launch.
-pub fn on_exit_requested(app: &AppHandle, code: Option<i32>, api: &tauri::ExitRequestApi) {
-    if QUITTING.swap(true, Ordering::SeqCst) {
-        return;
+pub async fn send_before_quit(app: &AppHandle) {
+    let store = app.state::<Store>().inner().clone();
+    let horizon = OffsetDateTime::now_utc() + QUIT_HORIZON;
+    if tokio::time::timeout(QUIT_BUDGET, send_due(app, &store, horizon))
+        .await
+        .is_err()
+    {
+        tracing::warn!("held mail not sent before quitting, it goes at the next launch");
     }
-    api.prevent_exit();
-    let app = app.clone();
-    tauri::async_runtime::spawn(async move {
-        let store = app.state::<Store>().inner().clone();
-        let horizon = OffsetDateTime::now_utc() + QUIT_HORIZON;
-        if tokio::time::timeout(QUIT_BUDGET, send_due(&app, &store, horizon))
-            .await
-            .is_err()
-        {
-            tracing::warn!("held mail not sent before quitting, it goes at the next launch");
-        }
-        app.exit(code.unwrap_or(0));
-    });
 }
