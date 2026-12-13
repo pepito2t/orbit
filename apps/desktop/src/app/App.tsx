@@ -129,6 +129,7 @@ export function App(): JSX.Element {
   const routeKey = () => {
     const route = activeRoute();
     if (route?.type === "block") return `block:${route.id}`;
+    if (route?.type === "file") return `file:${route.vault}/${route.path}`;
     return `module:${route?.module ?? ""}`;
   };
 
@@ -178,6 +179,7 @@ export function App(): JSX.Element {
   const activeModule = () => {
     const route = activeRoute();
     if (route?.type === "module") return route.module;
+    if (route?.type === "file") return "docs";
     const block = ready(activeBlock);
     return block ? moduleForKind(block.kind) : "home";
   };

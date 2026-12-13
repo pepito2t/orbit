@@ -22,6 +22,7 @@ import {
   setSignedInMessengers,
 } from "./messages";
 import { isNotes, moduleMeta, RAIL_MODULES } from "./modules";
+import { fileTitle } from "./plain-files";
 import { layout, setCreateKind, setSettingsOpen, updateLayout } from "./state";
 import { summaryOf } from "./summaries";
 import { RowIcon } from "./tasks";
@@ -168,7 +169,14 @@ function RouteLabel(props: { route: Route }): JSX.Element {
     <Show
       when={props.route.type === "block" ? props.route.id : null}
       fallback={
-        <Show when={props.route.type === "module" ? props.route.module : null}>
+        <Show
+          when={props.route.type === "module" ? props.route.module : null}
+          fallback={
+            <span class="truncate">
+              {props.route.type === "file" ? fileTitle(props.route.path) : ""}
+            </span>
+          }
+        >
           {(module) => (
             <>
               <Dynamic

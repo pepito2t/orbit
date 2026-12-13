@@ -276,8 +276,8 @@ function NotesSections(props: { module: ModuleId }): JSX.Element {
       .filter(isOpen)
       .sort((a, b) => b.block.updated_at.localeCompare(a.block.updated_at));
   const statusOf = (id: string) => openTasks().find((task) => task.block.id === id)?.status;
-  // A doc open in the content shows no selected part: only the part's own view is "current".
-  const onPart = (part: ModuleId) => props.module === part && activeRoute()?.type !== "block";
+  // A doc or a file open in the content shows no selected part: only the part's own view is "current".
+  const onPart = (part: ModuleId) => props.module === part && activeRoute()?.type === "module";
 
   return (
     <>

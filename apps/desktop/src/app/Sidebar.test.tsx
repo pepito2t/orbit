@@ -102,6 +102,15 @@ describe("Sidebar", () => {
     expect(screen.getByRole("button", { name: /^Tasks/ }).getAttribute("aria-current")).toBeNull();
   });
 
+  it("marks no part as current while a base or a sheet is open", () => {
+    mockData([]);
+    updateLayout(() =>
+      navigate(initialLayout(), { type: "file", vault: "v1", path: "Budget.csv" }),
+    );
+    render(() => <Sidebar module="docs" />);
+    expect(screen.getByRole("button", { name: "Docs" }).getAttribute("aria-current")).toBeNull();
+  });
+
   it("switches the content between Tasks and Docs from its entries", () => {
     mockData([]);
     updateLayout(() => navigate(initialLayout(), { type: "module", module: "tasks" }));
@@ -188,6 +197,7 @@ describe("Sidebar", () => {
               { id: "d2", path: "Projets/Plan.md" },
             ],
             folders: ["Projets", "Vide"],
+            plain_files: [],
           },
         ];
       if (command === "list_task_summaries" || command === "list_blocks") return [];
@@ -222,6 +232,7 @@ describe("Sidebar", () => {
             vault: { id: "v1", path: "/Users/me/Obsidian", name: "Obsidian", notes: false },
             files: [],
             folders: ["Projets"],
+            plain_files: [],
           },
         ];
       if (command === "create_note_folder") calls.push(args);

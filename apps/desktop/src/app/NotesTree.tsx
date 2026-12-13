@@ -5,8 +5,11 @@ import Folder from "lucide-solid/icons/folder";
 import FolderOpen from "lucide-solid/icons/folder-open";
 import FolderPlus from "lucide-solid/icons/folder-plus";
 import Settings from "lucide-solid/icons/settings";
+import Sheet from "lucide-solid/icons/sheet";
+import TableProperties from "lucide-solid/icons/table-properties";
 import X from "lucide-solid/icons/x";
 import { createMemo, createResource, createSignal, For, type JSX, Show } from "solid-js";
+import { Dynamic } from "solid-js/web";
 import { commands, type Vault, type VaultTree } from "../bindings";
 import { t } from "../i18n";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
@@ -18,7 +21,8 @@ import { dropHover, dropZone } from "./drop";
 import { errorMessage } from "./errors";
 import { buildTree, type TreeFolder } from "./notes-tree";
 import { persistedSet } from "./persisted-set";
-import { activeRoute, openBlock, setSettingsOpen, setSettingsSection } from "./state";
+import type { PlainKind } from "./plain-files";
+import { activeRoute, openBlock, openFile, setSettingsOpen, setSettingsSection } from "./state";
 
 /** Folders start folded; vaults start open. */
 const [openFolders, toggleFolder] = persistedSet("orbit.notes.open-folders");
@@ -68,6 +72,8 @@ const dropKey = (vault: string, path: string) => JSON.stringify([vault, path]);
 const parentOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf("/")));
 const folderKey = (vault: string, path: string) => `${vault}/${path}`;
 
+const PLAIN_ICONS: Record<PlainKind, typeof Sheet> = { base: TableProperties, csv: Sheet };
+
 /**
  * The notes folder and every vault, as the folders they are on disk, with right-click and hover
  * actions to create, rename, move (drag a row onto a folder) and delete notes and folders.
@@ -75,12 +81,16 @@ const folderKey = (vault: string, path: string) => `${vault}/${path}`;
  */
 export function NotesTree(props: { fallback: JSX.Element }): JSX.Element {
   const [trees] = createResource(dataVersion, () => commands.vaultTrees());
-  const hasFiles = () => (ready(trees) ?? []).some((tree) => tree.files.length > 0);
+  const hasFiles = () =>
+    (ready(trees) ?? []).some((tree) => tree.files.length > 0 || tree.plain_files.length > 0);
   const notesFolderEmpty = () => {
     const loaded = ready(trees);
     if (loaded === undefined) return false;
     const notes = loaded.find((tree) => tree.vault.notes);
-    return !notes || (notes.files.length === 0 && notes.folders.length === 0);
+    return (
+      !notes ||
+      (notes.files.length === 0 && notes.folders.length === 0 && notes.plain_files.length === 0)
+    );
   };
   const [toRemove, setToRemove] = createSignal<Vault | null>(null);
   const [toTrash, setToTrash] = createSignal<Entry | null>(null);
@@ -432,7 +442,9 @@ function VaultNode(props: {
   actions: Tree;
   onRemove: (vault: Vault) => void;
 }): JSX.Element {
-  const root = createMemo(() => buildTree(props.tree.files, props.tree.folders));
+  const root = createMemo(() =>
+    buildTree(props.tree.files, props.tree.folders, props.tree.plain_files),
+  );
   const open = () => !foldedVaults().has(props.tree.vault.id);
   const vault = () => props.tree.vault.id;
   const drop = () => dropKey(vault(), "");
@@ -500,6 +512,10 @@ function FolderContents(props: {
     props.actions.isEditing(props.vault, mode, props.folder.path);
   const folderIcon = () => <Folder size={14} class="ml-[18px] shrink-0" />;
   const fileIcon = () => <FileText size={14} class="shrink-0 text-muted" />;
+  const activeFile = () => {
+    const route = activeRoute();
+    return route?.type === "file" && route.vault === props.vault ? route.path : null;
+  };
   return (
     <ul class="flex flex-col gap-px">
       <Show when={creating("folder")}>
@@ -627,6 +643,22 @@ function FolderContents(props: {
             </li>
           );
         }}
+      </For>
+      <For each={props.folder.plain}>
+        {(file) => (
+          <li>
+            <button
+              type="button"
+              aria-current={activeFile() === file.path ? "page" : undefined}
+              onClick={(event) => openFile(props.vault, file.path, event.metaKey || event.ctrlKey)}
+              class={`${row} aria-[current=page]:bg-selected`}
+              style={indent(props.depth)}
+            >
+              <Dynamic component={PLAIN_ICONS[file.kind]} size={14} class="shrink-0 text-muted" />
+              <span class="truncate">{file.name}</span>
+            </button>
+          </li>
+        )}
       </For>
     </ul>
   );

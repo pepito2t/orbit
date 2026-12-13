@@ -1,0 +1,7 @@
+/** French texts for vault files that are no docs (bases, spreadsheets). */
+export const FR_NOTES_FILES: Readonly<Record<string, string>> = {
+  "Orbit can't open this file yet": "Orbit ne sait pas encore ouvrir ce fichier",
+  "This file is not UTF-8 text.": "Ce fichier n'est pas du texte UTF-8.",
+  "No free name for this file.": "Aucun nom libre pour ce fichier.",
+  "Docs are created as docs.": "Les docs se créent comme des docs.",
+};
