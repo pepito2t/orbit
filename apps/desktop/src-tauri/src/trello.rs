@@ -1,12 +1,15 @@
 //! Trello boards in the kanban (ADR 0060): sign-in with Orbit's API key and a user token kept in
-//! the keychain, boards cached in memory, and the few writes the board makes.
+//! the keychain, boards cached in memory, and the edits made from the board and a card's dialog.
 
 use std::collections::HashMap;
 use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use orbit_core::ports::KanbanSource;
-use orbit_core::{pos_at, KanbanBoard, KanbanCard, KanbanContent};
+use orbit_core::{
+    pos_at, KanbanBoard, KanbanCard, KanbanCardChanges, KanbanCardDetail, KanbanCheckItem,
+    KanbanChecklist, KanbanColumn, KanbanComment, KanbanContent,
+};
 use orbit_trello::{Trello, TrelloError, API};
 use serde::Serialize;
 use tauri::{AppHandle, State};
@@ -73,6 +76,16 @@ fn checked_id(id: &str) -> Result<&str, CommandError> {
         Ok(id)
     } else {
         Err(CommandError::invalid("Unknown Trello item."))
+    }
+}
+
+/// `text` trimmed, refused when empty.
+fn required<'a>(text: &'a str, message: &str) -> Result<&'a str, CommandError> {
+    let text = text.trim();
+    if text.is_empty() {
+        Err(CommandError::invalid(message))
+    } else {
+        Ok(text)
     }
 }
 
@@ -431,6 +444,201 @@ pub async fn trello_set_due_complete(
         .map_err(failed)
 }
 
+#[tauri::command]
+#[specta::specta]
+pub async fn trello_create_board(
+    state: State<'_, TrelloState>,
+    secrets: State<'_, MailSecrets>,
+    name: String,
+    workspace: Option<String>,
+) -> Result<KanbanBoard, CommandError> {
+    let name = required(&name, "A board needs a name.")?;
+    let workspace = workspace.as_deref().map(checked_id).transpose()?;
+    let client = state.client(secrets.0.as_ref())?;
+    client.create_board(name, workspace).await.map_err(failed)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn trello_create_list(
+    state: State<'_, TrelloState>,
+    secrets: State<'_, MailSecrets>,
+    board: String,
+    name: String,
+) -> Result<KanbanColumn, CommandError> {
+    let name = required(&name, "A list needs a name.")?;
+    let board = checked_id(&board)?;
+    state.forget_board(Some(board));
+    let client = state.client(secrets.0.as_ref())?;
+    client.create_column(board, name).await.map_err(failed)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn trello_rename_list(
+    state: State<'_, TrelloState>,
+    secrets: State<'_, MailSecrets>,
+    board: String,
+    list: String,
+    name: String,
+) -> Result<(), CommandError> {
+    let name = required(&name, "A list needs a name.")?;
+    let list = checked_id(&list)?;
+    state.forget_board(Some(&board));
+    let client = state.client(secrets.0.as_ref())?;
+    client.rename_column(list, name).await.map_err(failed)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn trello_archive_list(
+    state: State<'_, TrelloState>,
+    secrets: State<'_, MailSecrets>,
+    board: String,
+    list: String,
+) -> Result<(), CommandError> {
+    let list = checked_id(&list)?;
+    state.forget_board(Some(&board));
+    let client = state.client(secrets.0.as_ref())?;
+    client.archive_column(list).await.map_err(failed)
+}
+
+/// A card with its description, checklists, comments and attachments.
+#[tauri::command]
+#[specta::specta]
+pub async fn trello_card(
+    state: State<'_, TrelloState>,
+    secrets: State<'_, MailSecrets>,
+    card: String,
+) -> Result<KanbanCardDetail, CommandError> {
+    let card = checked_id(&card)?;
+    let client = state.client(secrets.0.as_ref())?;
+    client.card(card).await.map_err(failed)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn trello_update_card(
+    state: State<'_, TrelloState>,
+    secrets: State<'_, MailSecrets>,
+    board: String,
+    card: String,
+    changes: KanbanCardChanges,
+) -> Result<(), CommandError> {
+    let card = checked_id(&card)?;
+    if let Some(title) = &changes.title {
+        required(title, "A card needs a title.")?;
+    }
+    state.forget_board(Some(&board));
+    let client = state.client(secrets.0.as_ref())?;
+    client.update_card(card, &changes).await.map_err(failed)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn trello_add_checklist(
+    state: State<'_, TrelloState>,
+    secrets: State<'_, MailSecrets>,
+    board: String,
+    card: String,
+    name: String,
+) -> Result<KanbanChecklist, CommandError> {
+    let name = required(&name, "A checklist needs a name.")?;
+    let card = checked_id(&card)?;
+    state.forget_board(Some(&board));
+    let client = state.client(secrets.0.as_ref())?;
+    client.add_checklist(card, name).await.map_err(failed)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn trello_delete_checklist(
+    state: State<'_, TrelloState>,
+    secrets: State<'_, MailSecrets>,
+    board: String,
+    checklist: String,
+) -> Result<(), CommandError> {
+    let checklist = checked_id(&checklist)?;
+    state.forget_board(Some(&board));
+    let client = state.client(secrets.0.as_ref())?;
+    client.delete_checklist(checklist).await.map_err(failed)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn trello_add_check_item(
+    state: State<'_, TrelloState>,
+    secrets: State<'_, MailSecrets>,
+    board: String,
+    checklist: String,
+    name: String,
+) -> Result<KanbanCheckItem, CommandError> {
+    let name = required(&name, "An item needs a name.")?;
+    let checklist = checked_id(&checklist)?;
+    state.forget_board(Some(&board));
+    let client = state.client(secrets.0.as_ref())?;
+    client.add_check_item(checklist, name).await.map_err(failed)
+}
+
+/// Renames and/or checks an item; `None` leaves that part as it is.
+#[tauri::command]
+#[specta::specta]
+pub async fn trello_update_check_item(
+    state: State<'_, TrelloState>,
+    secrets: State<'_, MailSecrets>,
+    board: String,
+    card: String,
+    item: String,
+    name: Option<String>,
+    checked: Option<bool>,
+) -> Result<(), CommandError> {
+    let card = checked_id(&card)?;
+    let item = checked_id(&item)?;
+    let name = name
+        .as_deref()
+        .map(|name| required(name, "An item needs a name."))
+        .transpose()?;
+    state.forget_board(Some(&board));
+    let client = state.client(secrets.0.as_ref())?;
+    client
+        .update_check_item(card, item, name, checked)
+        .await
+        .map_err(failed)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn trello_delete_check_item(
+    state: State<'_, TrelloState>,
+    secrets: State<'_, MailSecrets>,
+    board: String,
+    checklist: String,
+    item: String,
+) -> Result<(), CommandError> {
+    let checklist = checked_id(&checklist)?;
+    let item = checked_id(&item)?;
+    state.forget_board(Some(&board));
+    let client = state.client(secrets.0.as_ref())?;
+    client
+        .delete_check_item(checklist, item)
+        .await
+        .map_err(failed)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn trello_add_comment(
+    state: State<'_, TrelloState>,
+    secrets: State<'_, MailSecrets>,
+    card: String,
+    text: String,
+) -> Result<KanbanComment, CommandError> {
+    let text = required(&text, "A comment can't be empty.")?;
+    let card = checked_id(&card)?;
+    let client = state.client(secrets.0.as_ref())?;
+    client.add_comment(card, text).await.map_err(failed)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -441,5 +649,11 @@ mod tests {
         assert!(checked_id("").is_err());
         assert!(checked_id("../members/me").is_err());
         assert!(checked_id("a?b=c").is_err());
+    }
+
+    #[test]
+    fn names_are_trimmed_and_required() {
+        assert_eq!(required("  Doing ", "x").ok(), Some("Doing"));
+        assert!(required("   ", "x").is_err());
     }
 }

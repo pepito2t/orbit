@@ -10,6 +10,7 @@ pub struct KanbanBoard {
     pub name: String,
     /// The workspace (Trello organization) holding it; `None` for personal boards.
     pub workspace: Option<String>,
+    pub workspace_id: Option<String>,
     pub url: String,
 }
 
@@ -23,6 +24,7 @@ pub struct KanbanColumn {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct KanbanLabel {
+    pub id: String,
     pub name: String,
     /// The source's colour name ("green", "sky_dark"…); `None` for a colourless label.
     pub color: Option<String>,
@@ -54,12 +56,79 @@ pub struct KanbanCard {
     pub checklist: Option<(u32, u32)>,
 }
 
-/// A board's open columns in order, and their cards sorted by `pos`.
+/// A board's open columns in order, their cards sorted by `pos`, and the labels and members a
+/// card can take.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct KanbanContent {
     pub columns: Vec<KanbanColumn>,
     pub cards: Vec<KanbanCard>,
+    pub labels: Vec<KanbanLabel>,
+    pub members: Vec<KanbanMember>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct KanbanCheckItem {
+    pub id: String,
+    pub name: String,
+    pub checked: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct KanbanChecklist {
+    pub id: String,
+    pub name: String,
+    pub items: Vec<KanbanCheckItem>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct KanbanComment {
+    pub id: String,
+    pub author: Option<KanbanMember>,
+    pub text: String,
+    /// RFC 3339.
+    pub date: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct KanbanAttachment {
+    pub id: String,
+    pub name: String,
+    pub url: String,
+}
+
+/// Everything a card's dialog shows; comments newest first.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct KanbanCardDetail {
+    pub card: KanbanCard,
+    /// Markdown.
+    pub description: String,
+    pub checklists: Vec<KanbanChecklist>,
+    pub comments: Vec<KanbanComment>,
+    pub attachments: Vec<KanbanAttachment>,
+}
+
+/// The fields to change on a card; `None` leaves a field as it is.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct KanbanCardChanges {
+    pub title: Option<String>,
+    pub description: Option<String>,
+    /// RFC 3339; an empty string removes the due date.
+    pub due: Option<String>,
+    pub due_complete: Option<bool>,
+    /// Moves the card to the bottom of this column.
+    pub column_id: Option<String>,
+    /// The card's whole set of labels.
+    pub label_ids: Option<Vec<String>>,
+    /// The card's whole set of members.
+    pub member_ids: Option<Vec<String>>,
+    pub archived: Option<bool>,
 }
 
 /// Gap Trello leaves between neighbours; a card past the last one goes this far after it.

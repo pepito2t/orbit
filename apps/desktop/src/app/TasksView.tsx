@@ -22,13 +22,21 @@ import { commands, type KanbanBoard_Serialize } from "../bindings";
 import { t } from "../i18n";
 import { Avatar } from "../ui/Avatar";
 import { EmptyState, ErrorState, SkeletonRows } from "../ui/Feedback";
-import { iconButton, menuContent, menuItem, primaryButton } from "../ui/inputs";
+import { field, iconButton, menuContent, menuItem, primaryButton } from "../ui/inputs";
 import { List } from "../ui/List";
 import { reportSelection } from "./agents";
 import { AssigneeStack } from "./assignees";
 import { dataVersion, displayTitle, loadState, ready } from "./blocks";
 import { createTaskIn } from "./CreateDialog";
-import { focusPaneIfIdle, openBlock, setCreateKind, setTaskView, taskView } from "./state";
+import { NameDialog } from "./NameDialog";
+import {
+  focusPaneIfIdle,
+  openBlock,
+  setCreateKind,
+  setTaskView,
+  showError,
+  taskView,
+} from "./state";
 import type { BlockSummary } from "./summaries";
 import { TaskBoard } from "./TaskBoard";
 import { TrelloBoard } from "./TrelloBoard";
@@ -42,7 +50,14 @@ import {
   UNASSIGNED,
 } from "./task-order";
 import { formatDue, STATUSES, StatusIcon, statusMeta } from "./tasks";
-import { boardsByWorkspace, setTaskBoard, taskBoard, trelloVersion } from "./trello";
+import {
+  boardsByWorkspace,
+  bumpTrello,
+  setTaskBoard,
+  taskBoard,
+  trelloVersion,
+  workspacesOf,
+} from "./trello";
 
 interface TasksViewProps {
   paneIndex: number;
@@ -86,7 +101,7 @@ export function TasksView(props: TasksViewProps): JSX.Element {
 
   const [trelloBoards] = createResource(trelloVersion, async () => {
     const status = await commands.trelloStatus();
-    return status.account ? commands.trelloBoards() : [];
+    return status.account ? commands.trelloBoards() : null;
   });
   /** The Trello board on the kanban, if the remembered one is still there. */
   const trelloBoard = createMemo(() =>
@@ -126,7 +141,7 @@ export function TasksView(props: TasksViewProps): JSX.Element {
             <Columns3 size={14} /> {t("Kanban")}
           </button>
         </div>
-        <Show when={taskView() === "board" && (ready(trelloBoards) ?? []).length > 0}>
+        <Show when={taskView() === "board" && ready(trelloBoards)}>
           <BoardPicker boards={ready(trelloBoards) ?? []} current={trelloBoard()?.id ?? null} />
         </Show>
         <Show when={trelloBoard()}>
@@ -283,42 +298,87 @@ function BoardPicker(props: {
 }): JSX.Element {
   const name = () =>
     props.boards.find((board) => board.id === props.current)?.name ?? t("Orbit tasks");
+  const [creating, setCreating] = createSignal(false);
+  const [workspace, setWorkspace] = createSignal("");
+  const create = async (boardName: string) => {
+    try {
+      const board = await commands.trelloCreateBoard(boardName, workspace() || null);
+      setTaskBoard(board.id);
+      bumpTrello();
+    } catch (error) {
+      showError(error, t("Couldn't create the board."));
+    }
+  };
   return (
-    <DropdownMenu>
-      <DropdownMenu.Trigger class={headerButton} aria-label={t("Board")}>
-        <SquareKanban size={14} />
-        <span class="max-w-48 truncate">{name()}</span>
-      </DropdownMenu.Trigger>
-      <DropdownMenu.Portal>
-        <DropdownMenu.Content class={`${menuContent} max-h-96 overflow-y-auto`}>
-          <DropdownMenu.Item class={menuItem} onSelect={() => setTaskBoard(null)}>
-            <span class="flex-1">{t("Orbit tasks")}</span>
-            <Show when={props.current === null}>
-              <Check size={14} class="text-accent" />
-            </Show>
-          </DropdownMenu.Item>
-          <For each={boardsByWorkspace(props.boards)}>
-            {(group) => (
-              <DropdownMenu.Group>
-                <DropdownMenu.GroupLabel class="px-2 pt-2 pb-1 text-label text-muted uppercase">
-                  {group.workspace ?? t("Personal boards")}
-                </DropdownMenu.GroupLabel>
-                <For each={group.boards}>
-                  {(board) => (
-                    <DropdownMenu.Item class={menuItem} onSelect={() => setTaskBoard(board.id)}>
-                      <span class="flex-1 truncate">{board.name}</span>
-                      <Show when={props.current === board.id}>
-                        <Check size={14} class="text-accent" />
-                      </Show>
-                    </DropdownMenu.Item>
-                  )}
-                </For>
-              </DropdownMenu.Group>
-            )}
-          </For>
-        </DropdownMenu.Content>
-      </DropdownMenu.Portal>
-    </DropdownMenu>
+    <>
+      <DropdownMenu>
+        <DropdownMenu.Trigger class={headerButton} aria-label={t("Board")}>
+          <SquareKanban size={14} />
+          <span class="max-w-48 truncate">{name()}</span>
+        </DropdownMenu.Trigger>
+        <DropdownMenu.Portal>
+          <DropdownMenu.Content class={`${menuContent} max-h-96 overflow-y-auto`}>
+            <DropdownMenu.Item class={menuItem} onSelect={() => setTaskBoard(null)}>
+              <span class="flex-1">{t("Orbit tasks")}</span>
+              <Show when={props.current === null}>
+                <Check size={14} class="text-accent" />
+              </Show>
+            </DropdownMenu.Item>
+            <For each={boardsByWorkspace(props.boards)}>
+              {(group) => (
+                <DropdownMenu.Group>
+                  <DropdownMenu.GroupLabel class="px-2 pt-2 pb-1 text-label text-muted uppercase">
+                    {group.workspace ?? t("Personal boards")}
+                  </DropdownMenu.GroupLabel>
+                  <For each={group.boards}>
+                    {(board) => (
+                      <DropdownMenu.Item class={menuItem} onSelect={() => setTaskBoard(board.id)}>
+                        <span class="flex-1 truncate">{board.name}</span>
+                        <Show when={props.current === board.id}>
+                          <Check size={14} class="text-accent" />
+                        </Show>
+                      </DropdownMenu.Item>
+                    )}
+                  </For>
+                </DropdownMenu.Group>
+              )}
+            </For>
+            <DropdownMenu.Separator class="my-1 border-border" />
+            <DropdownMenu.Item
+              class={menuItem}
+              onSelect={() => {
+                setWorkspace(workspacesOf(props.boards)[0]?.id ?? "");
+                setCreating(true);
+              }}
+            >
+              <Plus size={14} />
+              {t("New board…")}
+            </DropdownMenu.Item>
+          </DropdownMenu.Content>
+        </DropdownMenu.Portal>
+      </DropdownMenu>
+      <NameDialog
+        open={creating()}
+        title={t("New board")}
+        initial=""
+        onClose={() => setCreating(false)}
+        onSubmit={(boardName) => void create(boardName)}
+      >
+        <Show when={workspacesOf(props.boards).length > 0}>
+          <select
+            aria-label={t("Workspace")}
+            value={workspace()}
+            onChange={(event) => setWorkspace(event.currentTarget.value)}
+            class={`${field} cursor-pointer`}
+          >
+            <option value="">{t("No workspace")}</option>
+            <For each={workspacesOf(props.boards)}>
+              {(entry) => <option value={entry.id}>{entry.name}</option>}
+            </For>
+          </select>
+        </Show>
+      </NameDialog>
+    </>
   );
 }
 

@@ -16,5 +16,10 @@
   "members": [
     {"id": "m1", "fullName": "Ada Lovelace", "avatarUrl": "https://trello-members.s3.amazonaws.com/m1/abc"},
     {"id": "m2", "fullName": "No Photo", "avatarUrl": null}
+  ],
+  "labels": [
+    {"id": "x", "idBoard": "b1", "name": "copy", "color": "green"},
+    {"id": "y", "idBoard": "b1", "name": "later", "color": null},
+    {"id": "z", "idBoard": "b1", "name": "", "color": "red"}
   ]
 }

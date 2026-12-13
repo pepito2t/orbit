@@ -1,6 +1,9 @@
+import { DropdownMenu } from "@kobalte/core/dropdown-menu";
 import Calendar from "lucide-solid/icons/calendar";
 import CircleCheck from "lucide-solid/icons/circle-check";
+import Ellipsis from "lucide-solid/icons/ellipsis";
 import ListChecks from "lucide-solid/icons/list-checks";
+import Plus from "lucide-solid/icons/plus";
 import {
   createMemo,
   createResource,
@@ -15,14 +18,17 @@ import { commands, type KanbanCard_Serialize, type KanbanContent_Serialize } fro
 import { t } from "../i18n";
 import { Avatar } from "../ui/Avatar";
 import { Chip } from "../ui/Chip";
+import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { EmptyState, ErrorState, SkeletonRows } from "../ui/Feedback";
-import { field, NO_TEXT_ASSIST } from "../ui/inputs";
+import { field, iconButton, menuContent, menuItem, NO_TEXT_ASSIST } from "../ui/inputs";
 import { KanbanBoard } from "../ui/KanbanBoard";
 import { RowMenu } from "../ui/RowMenu";
 import { loadState } from "./blocks";
 import { openExternal } from "./links";
+import { NameDialog } from "./NameDialog";
 import { showError } from "./state";
-import { formatCardDue, labelColor, moveCard } from "./trello";
+import { TrelloCardDialog } from "./TrelloCardDialog";
+import { formatCardDue, labelColor, moveCard, replaceCard } from "./trello";
 
 /** A Trello board's open lists as kanban columns. `refresh` changing reads it from Trello again. */
 export function TrelloBoard(props: { board: string; refresh: number }): JSX.Element {
@@ -31,6 +37,10 @@ export function TrelloBoard(props: { board: string; refresh: number }): JSX.Elem
     ({ board, refresh }) => commands.trelloBoard(board, refresh > 0),
   );
   const [adding, setAdding] = createSignal<string | null>(null);
+  const [addingList, setAddingList] = createSignal(false);
+  const [openCard, setOpenCard] = createSignal<string | null>(null);
+  const [renaming, setRenaming] = createSignal<{ id: string; name: string } | null>(null);
+  const [archiving, setArchiving] = createSignal<{ id: string; name: string } | null>(null);
 
   const columns = createMemo(() => {
     const current = content.error ? undefined : content.latest;
@@ -109,6 +119,64 @@ export function TrelloBoard(props: { board: string; refresh: number }): JSX.Elem
     }
   };
 
+  const archiveCard = (card: KanbanCard_Serialize) => {
+    const current = content.latest;
+    if (!current) return;
+    void optimistic(
+      { ...current, cards: current.cards.filter((entry) => entry.id !== card.id) },
+      async () => {
+        await commands.trelloUpdateCard(props.board, card.id, { archived: true });
+        return (now) => now;
+      },
+      t("Couldn't archive the card."),
+    );
+  };
+
+  const createList = async (name: string) => {
+    setAddingList(false);
+    try {
+      const column = await commands.trelloCreateList(props.board, name);
+      mutate((current) =>
+        current ? { ...current, columns: [...current.columns, column] } : current,
+      );
+    } catch (error) {
+      showError(error, t("Couldn't add the list."));
+    }
+  };
+
+  const renameList = (id: string, name: string) => {
+    const current = content.latest;
+    if (!current) return;
+    void optimistic(
+      {
+        ...current,
+        columns: current.columns.map((column) => (column.id === id ? { ...column, name } : column)),
+      },
+      async () => {
+        await commands.trelloRenameList(props.board, id, name);
+        return (now) => now;
+      },
+      t("Couldn't rename the list."),
+    );
+  };
+
+  const archiveList = (id: string) => {
+    const current = content.latest;
+    if (!current) return;
+    void optimistic(
+      {
+        ...current,
+        columns: current.columns.filter((column) => column.id !== id),
+        cards: current.cards.filter((card) => card.column_id !== id),
+      },
+      async () => {
+        await commands.trelloArchiveList(props.board, id);
+        return (now) => now;
+      },
+      t("Couldn't archive the list."),
+    );
+  };
+
   const cardById = (id: string) => content.latest?.cards.find((card) => card.id === id);
 
   return (
@@ -119,8 +187,12 @@ export function TrelloBoard(props: { board: string; refresh: number }): JSX.Elem
       <Match when={content.state === "pending" && !content.latest}>
         <SkeletonRows label={t("Trello board")} />
       </Match>
-      <Match when={content.latest?.columns.length === 0}>
-        <EmptyState title={t("This board has no lists.")} tint="task" />
+      <Match when={content.latest?.columns.length === 0 && !addingList()}>
+        <EmptyState
+          title={t("This board has no lists.")}
+          tint="task"
+          action={{ label: t("Add a list"), run: () => setAddingList(true) }}
+        />
       </Match>
       <Match when={content.latest}>
         <RowMenu
@@ -138,8 +210,10 @@ export function TrelloBoard(props: { board: string; refresh: number }): JSX.Elem
                       },
                     ]
                   : []),
+                { label: t("Open card"), run: () => setOpenCard(card.id) },
                 { label: t("Open in Trello"), run: () => openExternal(card.url) },
               ],
+              [{ label: t("Archive card"), danger: true, run: () => archiveCard(card) }],
             ];
           }}
         >
@@ -152,7 +226,37 @@ export function TrelloBoard(props: { board: string; refresh: number }): JSX.Elem
             onMove={move}
             onAdd={(column) => setAdding(column.id)}
             addLabel={(list) => t("New card in {list}", { list })}
-            onOpen={(card) => openExternal(card.url)}
+            onOpen={(card) => setOpenCard(card.id)}
+            columnMenu={(column) => (
+              <ColumnMenu
+                name={column.label}
+                onRename={() => setRenaming({ id: column.id, name: column.label })}
+                onArchive={() => setArchiving({ id: column.id, name: column.label })}
+              />
+            )}
+            after={
+              <Show
+                when={addingList()}
+                fallback={
+                  <button
+                    type="button"
+                    onClick={() => setAddingList(true)}
+                    class="flex h-11 min-w-56 shrink-0 items-center gap-2 rounded-card border border-dashed border-border-strong px-3 text-row text-muted hover:bg-hover hover:text-text"
+                  >
+                    <Plus size={14} aria-hidden="true" />
+                    {t("Add a list")}
+                  </button>
+                }
+              >
+                <div class="min-w-56 shrink-0 rounded-card bg-elev-1 p-2">
+                  <NewName
+                    label={t("List name")}
+                    onCreate={(name) => void createList(name)}
+                    onCancel={() => setAddingList(false)}
+                  />
+                </div>
+              </Show>
+            }
             renderCard={(card) => (
               <TrelloCard
                 card={card}
@@ -161,7 +265,8 @@ export function TrelloBoard(props: { board: string; refresh: number }): JSX.Elem
             )}
             columnFooter={(column) => (
               <Show when={adding() === column.id}>
-                <NewCard
+                <NewName
+                  label={t("Card title")}
                   onCreate={(title) => void create(column.id, title)}
                   onCancel={() => setAdding(null)}
                 />
@@ -169,8 +274,78 @@ export function TrelloBoard(props: { board: string; refresh: number }): JSX.Elem
             )}
           />
         </RowMenu>
+        <TrelloCardDialog
+          board={props.board}
+          cardId={openCard()}
+          content={content.latest as KanbanContent_Serialize}
+          onClose={() => setOpenCard(null)}
+          onCardChange={(card) =>
+            mutate((current) => (current ? replaceCard(current, card) : current))
+          }
+          onArchived={(id) =>
+            mutate((current) =>
+              current
+                ? { ...current, cards: current.cards.filter((card) => card.id !== id) }
+                : current,
+            )
+          }
+        />
+        <NameDialog
+          open={renaming() !== null}
+          title={t("Rename list")}
+          initial={renaming()?.name ?? ""}
+          onClose={() => setRenaming(null)}
+          onSubmit={(name) => {
+            const list = renaming();
+            if (list && name !== list.name) renameList(list.id, name);
+          }}
+        />
+        <ConfirmDialog
+          open={archiving() !== null}
+          title={t("Archive list")}
+          message={t("“{list}” and its cards leave the board. You can restore them in Trello.", {
+            list: archiving()?.name ?? "",
+          })}
+          confirmLabel={t("Archive")}
+          danger
+          onConfirm={() => {
+            const list = archiving();
+            setArchiving(null);
+            if (list) archiveList(list.id);
+          }}
+          onCancel={() => setArchiving(null)}
+        />
       </Match>
     </Switch>
+  );
+}
+
+function ColumnMenu(props: {
+  name: string;
+  onRename: () => void;
+  onArchive: () => void;
+}): JSX.Element {
+  return (
+    <DropdownMenu>
+      <DropdownMenu.Trigger
+        aria-label={t("Actions for {list}", { list: props.name })}
+        title={t("List actions")}
+        class={`${iconButton} size-6 shrink-0`}
+      >
+        <Ellipsis size={14} />
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        {/* Keys stay in the menu: the board under it would take Enter and the arrows. */}
+        <DropdownMenu.Content class={menuContent} onKeyDown={(event) => event.stopPropagation()}>
+          <DropdownMenu.Item class={menuItem} onSelect={props.onRename}>
+            {t("Rename list")}
+          </DropdownMenu.Item>
+          <DropdownMenu.Item class={`${menuItem} text-danger`} onSelect={props.onArchive}>
+            {t("Archive list")}
+          </DropdownMenu.Item>
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu>
   );
 }
 
@@ -241,14 +416,18 @@ function TrelloCard(props: { card: KanbanCard_Serialize; onToggleDue: () => void
   );
 }
 
-function NewCard(props: { onCreate: (title: string) => void; onCancel: () => void }): JSX.Element {
+function NewName(props: {
+  label: string;
+  onCreate: (title: string) => void;
+  onCancel: () => void;
+}): JSX.Element {
   const [title, setTitle] = createSignal("");
   return (
     <input
       {...NO_TEXT_ASSIST}
       ref={(input) => queueMicrotask(() => input.focus())}
-      aria-label={t("Card title")}
-      placeholder={t("Card title")}
+      aria-label={props.label}
+      placeholder={props.label}
       value={title()}
       onInput={(event) => setTitle(event.currentTarget.value)}
       onKeyDown={(event) => {

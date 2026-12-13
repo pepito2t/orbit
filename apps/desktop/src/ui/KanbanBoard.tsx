@@ -27,6 +27,10 @@ interface KanbanBoardProps<T> {
   onOpen?: (item: T, inNewPane: boolean) => void;
   /** Extra content under a column's cards (an inline "add a card" field…). */
   columnFooter?: (column: BoardColumn<T>) => JSX.Element;
+  /** Drawn at the end of a column's header (a menu of the column's actions…). */
+  columnMenu?: (column: BoardColumn<T>) => JSX.Element;
+  /** Drawn after the last column (an "add a column" affordance…). */
+  after?: JSX.Element;
 }
 
 /** Keys the board handles itself; listed in the help screen. */
@@ -249,6 +253,7 @@ export function KanbanBoard<T>(props: KanbanBoardProps<T>): JSX.Element {
                   </button>
                 )}
               </Show>
+              {props.columnMenu?.(entry)}
             </h3>
             <div class="flex min-h-0 flex-col gap-2 overflow-y-auto">
               <For each={entry.items}>
@@ -304,6 +309,7 @@ export function KanbanBoard<T>(props: KanbanBoardProps<T>): JSX.Element {
           </section>
         )}
       </For>
+      {props.after}
       <Show when={dragging()}>
         {(drag) => {
           const item = () =>

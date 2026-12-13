@@ -8,8 +8,9 @@
 use std::future::Future;
 
 use crate::{
-    Block, BlockKind, DocContent, KanbanBoard, KanbanCard, KanbanContent, Link, Property, Tag,
-    Uuid, Vault, VaultFile,
+    Block, BlockKind, DocContent, KanbanBoard, KanbanCard, KanbanCardChanges, KanbanCardDetail,
+    KanbanCheckItem, KanbanChecklist, KanbanColumn, KanbanComment, KanbanContent, Link, Property,
+    Tag, Uuid, Vault, VaultFile,
 };
 
 pub trait BlockRepository {
@@ -138,7 +139,7 @@ pub trait VaultRepository {
         -> impl Future<Output = Result<(), Self::Error>> + Send;
 }
 
-/// A board service (Trello…): its boards, their content, and the few writes Orbit makes.
+/// A board service (Trello…): its boards, their columns and cards, and the edits Orbit makes.
 pub trait KanbanSource {
     type Error: std::error::Error + Send + Sync + 'static;
 
@@ -164,4 +165,63 @@ pub trait KanbanSource {
         card: &str,
         complete: bool,
     ) -> impl Future<Output = Result<(), Self::Error>> + Send;
+    /// `workspace` is the source's id of the workspace to hold it, if any.
+    fn create_board(
+        &self,
+        name: &str,
+        workspace: Option<&str>,
+    ) -> impl Future<Output = Result<KanbanBoard, Self::Error>> + Send;
+    /// Adds a column after the board's last one.
+    fn create_column(
+        &self,
+        board: &str,
+        name: &str,
+    ) -> impl Future<Output = Result<KanbanColumn, Self::Error>> + Send;
+    fn rename_column(
+        &self,
+        column: &str,
+        name: &str,
+    ) -> impl Future<Output = Result<(), Self::Error>> + Send;
+    fn archive_column(&self, column: &str) -> impl Future<Output = Result<(), Self::Error>> + Send;
+    fn card(
+        &self,
+        card: &str,
+    ) -> impl Future<Output = Result<KanbanCardDetail, Self::Error>> + Send;
+    fn update_card(
+        &self,
+        card: &str,
+        changes: &KanbanCardChanges,
+    ) -> impl Future<Output = Result<(), Self::Error>> + Send;
+    fn add_checklist(
+        &self,
+        card: &str,
+        name: &str,
+    ) -> impl Future<Output = Result<KanbanChecklist, Self::Error>> + Send;
+    fn delete_checklist(
+        &self,
+        checklist: &str,
+    ) -> impl Future<Output = Result<(), Self::Error>> + Send;
+    fn add_check_item(
+        &self,
+        checklist: &str,
+        name: &str,
+    ) -> impl Future<Output = Result<KanbanCheckItem, Self::Error>> + Send;
+    /// `None` leaves the name or the state as it is.
+    fn update_check_item(
+        &self,
+        card: &str,
+        item: &str,
+        name: Option<&str>,
+        checked: Option<bool>,
+    ) -> impl Future<Output = Result<(), Self::Error>> + Send;
+    fn delete_check_item(
+        &self,
+        checklist: &str,
+        item: &str,
+    ) -> impl Future<Output = Result<(), Self::Error>> + Send;
+    fn add_comment(
+        &self,
+        card: &str,
+        text: &str,
+    ) -> impl Future<Output = Result<KanbanComment, Self::Error>> + Send;
 }

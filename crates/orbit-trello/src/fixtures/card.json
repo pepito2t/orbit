@@ -1,0 +1,35 @@
+{
+  "id": "c1",
+  "name": "Write copy",
+  "desc": "Draft the **launch** post.",
+  "idList": "l1",
+  "pos": 16384,
+  "shortUrl": "https://trello.com/c/c1",
+  "labels": [{"id": "x", "idBoard": "b1", "name": "copy", "color": "green"}],
+  "idMembers": ["m1"],
+  "due": "2026-12-14T09:00:00.000Z",
+  "dueComplete": false,
+  "badges": {"checkItems": 3, "checkItemsChecked": 1, "comments": 2},
+  "members": [
+    {"id": "m1", "fullName": "Ada Lovelace", "avatarUrl": "https://trello-members.s3.amazonaws.com/m1/abc"}
+  ],
+  "checklists": [
+    {"id": "k2", "name": "After", "pos": 32768, "checkItems": [
+      {"id": "i3", "name": "Share", "state": "incomplete", "pos": 16384, "idChecklist": "k2"}
+    ]},
+    {"id": "k1", "name": "Before", "pos": 16384, "checkItems": [
+      {"id": "i2", "name": "Draft", "state": "incomplete", "pos": 32768, "idChecklist": "k1"},
+      {"id": "i1", "name": "Outline", "state": "complete", "pos": 16384, "idChecklist": "k1"}
+    ]}
+  ],
+  "attachments": [
+    {"id": "a1", "name": "brief.pdf", "url": "https://example.com/brief.pdf"}
+  ],
+  "actions": [
+    {"id": "act2", "date": "2026-12-12T10:00:00.000Z", "type": "commentCard",
+     "data": {"text": "Looks good", "card": {"id": "c1"}},
+     "memberCreator": {"id": "m1", "fullName": "Ada Lovelace", "avatarUrl": null}},
+    {"id": "act1", "date": "2026-12-11T10:00:00.000Z", "type": "commentCard",
+     "data": {"text": "First pass"}}
+  ]
+}

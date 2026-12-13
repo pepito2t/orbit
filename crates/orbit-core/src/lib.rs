@@ -15,7 +15,9 @@ pub use block::{Block, BlockKind};
 pub use doc::{DocContent, FileKind, Vault, VaultFile};
 pub use error::CoreError;
 pub use kanban::{
-    pos_at, KanbanBoard, KanbanCard, KanbanColumn, KanbanContent, KanbanLabel, KanbanMember,
+    pos_at, KanbanAttachment, KanbanBoard, KanbanCard, KanbanCardChanges, KanbanCardDetail,
+    KanbanCheckItem, KanbanChecklist, KanbanColumn, KanbanComment, KanbanContent, KanbanLabel,
+    KanbanMember,
 };
 pub use link::Link;
 pub use property::{Property, PropertyValue};

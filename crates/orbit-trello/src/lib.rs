@@ -1,14 +1,20 @@
 //! Trello, the parts Orbit uses: who signed in, their open boards, a board's open lists and
-//! cards, and moving, adding and completing cards. Implements [`KanbanSource`].
+//! cards, and editing boards, lists, cards, checklists and comments. Implements [`KanbanSource`].
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use orbit_core::ports::KanbanSource;
-use orbit_core::{KanbanBoard, KanbanCard, KanbanColumn, KanbanContent, KanbanLabel, KanbanMember};
+use orbit_core::{
+    KanbanAttachment, KanbanBoard, KanbanCard, KanbanCardChanges, KanbanCardDetail,
+    KanbanCheckItem, KanbanChecklist, KanbanColumn, KanbanComment, KanbanContent, KanbanLabel,
+    KanbanMember,
+};
+use reqwest::Method;
 use serde::de::DeserializeOwned;
 use serde::Deserialize;
+use serde_json::{json, Map, Value};
 use tokio::sync::Mutex;
 
 pub const API: &str = "https://api.trello.com/1";
@@ -157,11 +163,27 @@ impl Trello {
     ) -> Result<T, TrelloError> {
         let url = format!("{}{path}", self.base);
         let response = self.send(|| self.http.get(&url).query(query)).await?;
-        response
-            .json()
-            .await
-            .map_err(|error| TrelloError::Protocol(error.to_string()))
+        parsed(response).await
     }
+
+    /// A write with its parameters as a JSON body, which keeps long text out of the URL.
+    async fn write(
+        &self,
+        method: Method,
+        path: &str,
+        body: &Value,
+    ) -> Result<reqwest::Response, TrelloError> {
+        let url = format!("{}{path}", self.base);
+        self.send(|| self.http.request(method.clone(), &url).json(body))
+            .await
+    }
+}
+
+async fn parsed<T: DeserializeOwned>(response: reqwest::Response) -> Result<T, TrelloError> {
+    response
+        .json()
+        .await
+        .map_err(|error| TrelloError::Protocol(error.to_string()))
 }
 
 /// How long to wait before one more request fits; drops the requests that left the window.
@@ -190,6 +212,8 @@ struct RawBoard {
     id: String,
     name: String,
     url: String,
+    #[serde(rename = "idOrganization")]
+    id_organization: Option<String>,
     organization: Option<RawOrganization>,
 }
 
@@ -202,6 +226,8 @@ struct RawList {
 
 #[derive(Deserialize)]
 struct RawLabel {
+    id: String,
+    #[serde(default)]
     name: String,
     color: Option<String>,
 }
@@ -251,17 +277,79 @@ struct RawContent {
     cards: Vec<RawCard>,
     #[serde(default)]
     members: Vec<RawMember>,
+    #[serde(default)]
+    labels: Vec<RawLabel>,
+}
+
+#[derive(Deserialize)]
+struct RawCheckItem {
+    id: String,
+    name: String,
+    state: String,
+    pos: f64,
+}
+
+#[derive(Deserialize)]
+struct RawChecklist {
+    id: String,
+    name: String,
+    #[serde(default)]
+    pos: f64,
+    #[serde(rename = "checkItems", default)]
+    check_items: Vec<RawCheckItem>,
+}
+
+#[derive(Deserialize, Default)]
+struct RawActionData {
+    #[serde(default)]
+    text: String,
+}
+
+#[derive(Deserialize)]
+struct RawAction {
+    id: String,
+    date: String,
+    #[serde(default)]
+    data: RawActionData,
+    #[serde(rename = "memberCreator")]
+    member_creator: Option<RawMember>,
+}
+
+#[derive(Deserialize)]
+struct RawAttachment {
+    id: String,
+    name: String,
+    url: String,
+}
+
+#[derive(Deserialize)]
+struct RawCardDetail {
+    #[serde(flatten)]
+    card: RawCard,
+    #[serde(default)]
+    desc: String,
+    #[serde(default)]
+    members: Vec<RawMember>,
+    #[serde(default)]
+    checklists: Vec<RawChecklist>,
+    #[serde(default)]
+    actions: Vec<RawAction>,
+    #[serde(default)]
+    attachments: Vec<RawAttachment>,
+}
+
+fn board_from(board: RawBoard) -> KanbanBoard {
+    KanbanBoard {
+        id: board.id,
+        name: board.name,
+        workspace: board.organization.map(|org| org.display_name),
+        workspace_id: board.id_organization,
+        url: board.url,
+    }
 }
 
 fn boards_from(raw: Vec<RawBoard>) -> Vec<KanbanBoard> {
-    raw.into_iter()
-        .map(|board| KanbanBoard {
-            id: board.id,
-            name: board.name,
-            workspace: board.organization.map(|org| org.display_name),
-            url: board.url,
-        })
-        .collect()
+    raw.into_iter().map(board_from).collect()
 }
 
 fn card_from(card: RawCard, members: &HashMap<String, KanbanMember>) -> KanbanCard {
@@ -272,14 +360,7 @@ fn card_from(card: RawCard, members: &HashMap<String, KanbanMember>) -> KanbanCa
         title: card.name,
         pos: card.pos,
         url: card.short_url,
-        labels: card
-            .labels
-            .into_iter()
-            .map(|label| KanbanLabel {
-                name: label.name,
-                color: label.color,
-            })
-            .collect(),
+        labels: card.labels.into_iter().map(label_from).collect(),
         members: card
             .id_members
             .iter()
@@ -291,19 +372,32 @@ fn card_from(card: RawCard, members: &HashMap<String, KanbanMember>) -> KanbanCa
     }
 }
 
+fn label_from(label: RawLabel) -> KanbanLabel {
+    KanbanLabel {
+        id: label.id,
+        name: label.name,
+        color: label.color,
+    }
+}
+
+fn member_from(member: RawMember) -> KanbanMember {
+    KanbanMember {
+        avatar_url: member.avatar_url.map(|url| format!("{url}/50.png")),
+        id: member.id,
+        name: member.full_name,
+    }
+}
+
+fn members_by_id(members: &[KanbanMember]) -> HashMap<String, KanbanMember> {
+    members
+        .iter()
+        .map(|member| (member.id.clone(), member.clone()))
+        .collect()
+}
+
 fn content_from(raw: RawContent) -> KanbanContent {
-    let members: HashMap<String, KanbanMember> = raw
-        .members
-        .into_iter()
-        .map(|member| {
-            let member = KanbanMember {
-                avatar_url: member.avatar_url.map(|url| format!("{url}/50.png")),
-                id: member.id,
-                name: member.full_name,
-            };
-            (member.id.clone(), member)
-        })
-        .collect();
+    let board_members: Vec<KanbanMember> = raw.members.into_iter().map(member_from).collect();
+    let members = members_by_id(&board_members);
     let mut lists = raw.lists;
     lists.sort_by(|a, b| a.pos.total_cmp(&b.pos));
     let mut cards: Vec<KanbanCard> = raw
@@ -321,8 +415,111 @@ fn content_from(raw: RawContent) -> KanbanContent {
             })
             .collect(),
         cards,
+        labels: raw.labels.into_iter().map(label_from).collect(),
+        members: board_members,
     }
 }
+
+fn check_item_from(item: RawCheckItem) -> KanbanCheckItem {
+    KanbanCheckItem {
+        id: item.id,
+        name: item.name,
+        checked: item.state == "complete",
+    }
+}
+
+fn checklist_from(checklist: RawChecklist) -> KanbanChecklist {
+    let mut items = checklist.check_items;
+    items.sort_by(|a, b| a.pos.total_cmp(&b.pos));
+    KanbanChecklist {
+        id: checklist.id,
+        name: checklist.name,
+        items: items.into_iter().map(check_item_from).collect(),
+    }
+}
+
+fn comment_from(action: RawAction) -> KanbanComment {
+    KanbanComment {
+        id: action.id,
+        author: action.member_creator.map(member_from),
+        text: action.data.text,
+        date: action.date,
+    }
+}
+
+fn detail_from(raw: RawCardDetail) -> KanbanCardDetail {
+    let members: Vec<KanbanMember> = raw.members.into_iter().map(member_from).collect();
+    let mut checklists = raw.checklists;
+    checklists.sort_by(|a, b| a.pos.total_cmp(&b.pos));
+    KanbanCardDetail {
+        card: card_from(raw.card, &members_by_id(&members)),
+        description: raw.desc,
+        checklists: checklists.into_iter().map(checklist_from).collect(),
+        comments: raw.actions.into_iter().map(comment_from).collect(),
+        attachments: raw
+            .attachments
+            .into_iter()
+            .map(|attachment| KanbanAttachment {
+                id: attachment.id,
+                name: attachment.name,
+                url: attachment.url,
+            })
+            .collect(),
+    }
+}
+
+/// The body of `PUT /cards/{id}` for `changes`; Trello takes id sets comma-separated and a
+/// `null` due to remove it.
+fn card_changes_body(changes: &KanbanCardChanges) -> Value {
+    let mut body = Map::new();
+    if let Some(title) = &changes.title {
+        body.insert("name".into(), json!(title));
+    }
+    if let Some(description) = &changes.description {
+        body.insert("desc".into(), json!(description));
+    }
+    if let Some(due) = &changes.due {
+        let due = if due.is_empty() {
+            Value::Null
+        } else {
+            json!(due)
+        };
+        body.insert("due".into(), due);
+    }
+    if let Some(complete) = changes.due_complete {
+        body.insert("dueComplete".into(), json!(complete));
+    }
+    if let Some(column) = &changes.column_id {
+        body.insert("idList".into(), json!(column));
+        body.insert("pos".into(), json!("bottom"));
+    }
+    if let Some(labels) = &changes.label_ids {
+        body.insert("idLabels".into(), json!(labels.join(",")));
+    }
+    if let Some(members) = &changes.member_ids {
+        body.insert("idMembers".into(), json!(members.join(",")));
+    }
+    if let Some(archived) = changes.archived {
+        body.insert("closed".into(), json!(archived));
+    }
+    Value::Object(body)
+}
+
+/// Query of `GET /cards/{id}`: the card, its members, checklists, attachments and comments in
+/// one request.
+const DETAIL_QUERY: &[(&str, &str)] = &[
+    ("fields", DETAIL_FIELDS),
+    ("members", "true"),
+    ("member_fields", "fullName,avatarUrl"),
+    ("checklists", "all"),
+    ("checklist_fields", "name,pos"),
+    ("attachments", "true"),
+    ("attachment_fields", "name,url"),
+    ("actions", "commentCard"),
+    ("action_fields", "data,date"),
+    ("action_memberCreator_fields", "fullName,avatarUrl"),
+];
+const DETAIL_FIELDS: &str = "name,idList,pos,shortUrl,labels,idMembers,due,dueComplete,badges,desc";
 
 const CARD_FIELDS: &str = "name,idList,pos,shortUrl,labels,idMembers,due,dueComplete,badges";
 
@@ -335,7 +532,7 @@ impl KanbanSource for Trello {
                 "/members/me/boards",
                 &[
                     ("filter", "open"),
-                    ("fields", "name,url"),
+                    ("fields", "name,url,idOrganization"),
                     ("organization", "true"),
                     ("organization_fields", "displayName"),
                 ],
@@ -357,6 +554,9 @@ impl KanbanSource for Trello {
                     ("card_fields", CARD_FIELDS),
                     ("members", "all"),
                     ("member_fields", "fullName,avatarUrl"),
+                    ("labels", "all"),
+                    ("label_fields", "name,color"),
+                    ("labels_limit", "1000"),
                 ],
             )
             .await?;
@@ -400,6 +600,147 @@ impl KanbanSource for Trello {
             .await?;
         Ok(())
     }
+
+    async fn create_board(
+        &self,
+        name: &str,
+        workspace: Option<&str>,
+    ) -> Result<KanbanBoard, TrelloError> {
+        let mut body = json!({ "name": name, "defaultLists": true });
+        if let Some(workspace) = workspace {
+            body["idOrganization"] = json!(workspace);
+        }
+        let response = self.write(Method::POST, "/boards", &body).await?;
+        let board: RawBoard = parsed(response).await?;
+        Ok(board_from(board))
+    }
+
+    async fn create_column(&self, board: &str, name: &str) -> Result<KanbanColumn, TrelloError> {
+        let body = json!({ "name": name, "idBoard": board, "pos": "bottom" });
+        let response = self.write(Method::POST, "/lists", &body).await?;
+        let list: RawList = parsed(response).await?;
+        Ok(KanbanColumn {
+            id: list.id,
+            name: list.name,
+        })
+    }
+
+    async fn rename_column(&self, column: &str, name: &str) -> Result<(), TrelloError> {
+        let body = json!({ "name": name });
+        self.write(Method::PUT, &format!("/lists/{column}"), &body)
+            .await?;
+        Ok(())
+    }
+
+    async fn archive_column(&self, column: &str) -> Result<(), TrelloError> {
+        let body = json!({ "value": true });
+        self.write(Method::PUT, &format!("/lists/{column}/closed"), &body)
+            .await?;
+        Ok(())
+    }
+
+    async fn card(&self, card: &str) -> Result<KanbanCardDetail, TrelloError> {
+        let raw: RawCardDetail = self.get(&format!("/cards/{card}"), DETAIL_QUERY).await?;
+        Ok(detail_from(raw))
+    }
+
+    async fn update_card(
+        &self,
+        card: &str,
+        changes: &KanbanCardChanges,
+    ) -> Result<(), TrelloError> {
+        self.write(
+            Method::PUT,
+            &format!("/cards/{card}"),
+            &card_changes_body(changes),
+        )
+        .await?;
+        Ok(())
+    }
+
+    async fn add_checklist(&self, card: &str, name: &str) -> Result<KanbanChecklist, TrelloError> {
+        let body = json!({ "name": name });
+        let response = self
+            .write(Method::POST, &format!("/cards/{card}/checklists"), &body)
+            .await?;
+        Ok(checklist_from(parsed(response).await?))
+    }
+
+    async fn delete_checklist(&self, checklist: &str) -> Result<(), TrelloError> {
+        self.write(
+            Method::DELETE,
+            &format!("/checklists/{checklist}"),
+            &json!({}),
+        )
+        .await?;
+        Ok(())
+    }
+
+    async fn add_check_item(
+        &self,
+        checklist: &str,
+        name: &str,
+    ) -> Result<KanbanCheckItem, TrelloError> {
+        let body = json!({ "name": name, "pos": "bottom" });
+        let response = self
+            .write(
+                Method::POST,
+                &format!("/checklists/{checklist}/checkItems"),
+                &body,
+            )
+            .await?;
+        Ok(check_item_from(parsed(response).await?))
+    }
+
+    async fn update_check_item(
+        &self,
+        card: &str,
+        item: &str,
+        name: Option<&str>,
+        checked: Option<bool>,
+    ) -> Result<(), TrelloError> {
+        self.write(
+            Method::PUT,
+            &format!("/cards/{card}/checkItem/{item}"),
+            &check_item_body(name, checked),
+        )
+        .await?;
+        Ok(())
+    }
+
+    async fn delete_check_item(&self, checklist: &str, item: &str) -> Result<(), TrelloError> {
+        self.write(
+            Method::DELETE,
+            &format!("/checklists/{checklist}/checkItems/{item}"),
+            &json!({}),
+        )
+        .await?;
+        Ok(())
+    }
+
+    async fn add_comment(&self, card: &str, text: &str) -> Result<KanbanComment, TrelloError> {
+        let body = json!({ "text": text });
+        let response = self
+            .write(
+                Method::POST,
+                &format!("/cards/{card}/actions/comments"),
+                &body,
+            )
+            .await?;
+        Ok(comment_from(parsed(response).await?))
+    }
+}
+
+fn check_item_body(name: Option<&str>, checked: Option<bool>) -> Value {
+    let mut body = Map::new();
+    if let Some(name) = name {
+        body.insert("name".into(), json!(name));
+    }
+    if let Some(checked) = checked {
+        let state = if checked { "complete" } else { "incomplete" };
+        body.insert("state".into(), json!(state));
+    }
+    Value::Object(body)
 }
 
 #[cfg(test)]
@@ -416,6 +757,7 @@ mod tests {
         assert_eq!(boards.len(), 2);
         assert_eq!(boards[0].name, "Launch");
         assert_eq!(boards[0].workspace.as_deref(), Some("Acme"));
+        assert_eq!(boards[0].workspace_id.as_deref(), Some("o1"));
         assert_eq!(boards[1].workspace, None);
     }
 
@@ -444,6 +786,108 @@ mod tests {
         let other = &content.cards[1];
         assert_eq!(other.checklist, None);
         assert!(other.members.is_empty());
+    }
+
+    #[test]
+    fn parses_the_board_labels_and_members() {
+        let raw: RawContent = serde_json::from_str(include_str!("fixtures/board.json")).unwrap();
+        let content = content_from(raw);
+        let labels: Vec<(&str, &str)> = content
+            .labels
+            .iter()
+            .map(|label| (label.id.as_str(), label.name.as_str()))
+            .collect();
+        assert_eq!(labels, [("x", "copy"), ("y", "later"), ("z", "")]);
+        assert_eq!(content.members.len(), 2);
+        assert_eq!(content.members[1].avatar_url, None);
+        assert_eq!(content.cards[0].labels[0].id, "x");
+    }
+
+    #[test]
+    fn parses_a_card_with_checklists_comments_and_attachments() {
+        let raw: RawCardDetail = serde_json::from_str(include_str!("fixtures/card.json")).unwrap();
+        let detail = detail_from(raw);
+        assert_eq!(detail.card.title, "Write copy");
+        assert_eq!(detail.card.members[0].name, "Ada Lovelace");
+        assert_eq!(detail.description, "Draft the **launch** post.");
+
+        let names: Vec<&str> = detail.checklists.iter().map(|c| c.name.as_str()).collect();
+        assert_eq!(names, ["Before", "After"]);
+        let items: Vec<(&str, bool)> = detail.checklists[0]
+            .items
+            .iter()
+            .map(|item| (item.name.as_str(), item.checked))
+            .collect();
+        assert_eq!(items, [("Outline", true), ("Draft", false)]);
+
+        assert_eq!(detail.comments.len(), 2);
+        assert_eq!(detail.comments[0].text, "Looks good");
+        assert_eq!(
+            detail.comments[0].author.as_ref().map(|a| a.name.as_str()),
+            Some("Ada Lovelace")
+        );
+        assert_eq!(detail.comments[1].author, None);
+        assert_eq!(detail.attachments[0].url, "https://example.com/brief.pdf");
+    }
+
+    #[test]
+    fn card_changes_send_only_what_changed() {
+        let none = card_changes_body(&KanbanCardChanges::default());
+        assert_eq!(none, json!({}));
+
+        let changes = KanbanCardChanges {
+            title: Some("New".into()),
+            due: Some(String::new()),
+            column_id: Some("l2".into()),
+            label_ids: Some(vec!["a".into(), "b".into()]),
+            member_ids: Some(vec![]),
+            archived: Some(true),
+            ..KanbanCardChanges::default()
+        };
+        assert_eq!(
+            card_changes_body(&changes),
+            json!({
+                "name": "New",
+                "due": null,
+                "idList": "l2",
+                "pos": "bottom",
+                "idLabels": "a,b",
+                "idMembers": "",
+                "closed": true,
+            })
+        );
+        let due = KanbanCardChanges {
+            due: Some("2026-12-14T09:00:00.000Z".into()),
+            due_complete: Some(false),
+            description: Some("x".into()),
+            ..KanbanCardChanges::default()
+        };
+        assert_eq!(
+            card_changes_body(&due),
+            json!({"due": "2026-12-14T09:00:00.000Z", "dueComplete": false, "desc": "x"})
+        );
+    }
+
+    #[test]
+    fn check_item_changes_map_to_trello_states() {
+        assert_eq!(
+            check_item_body(None, Some(true)),
+            json!({"state": "complete"})
+        );
+        assert_eq!(
+            check_item_body(Some("Renamed"), Some(false)),
+            json!({"name": "Renamed", "state": "incomplete"})
+        );
+    }
+
+    #[test]
+    fn the_detail_asks_for_everything_in_one_request() {
+        let asked: HashMap<&str, &str> = DETAIL_QUERY.iter().copied().collect();
+        assert_eq!(asked["checklists"], "all");
+        assert_eq!(asked["actions"], "commentCard");
+        assert!(asked["fields"].contains("desc"));
+        assert_eq!(asked["members"], "true");
+        assert_eq!(asked["attachments"], "true");
     }
 
     #[test]

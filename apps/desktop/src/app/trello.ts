@@ -2,6 +2,7 @@ import { createSignal } from "solid-js";
 import type {
   KanbanBoard_Serialize,
   KanbanCard_Serialize,
+  KanbanChecklist,
   KanbanContent_Serialize,
 } from "../bindings";
 import { formatDue } from "./tasks";
@@ -87,4 +88,54 @@ export function moveCard(
   const at = next ? rest.indexOf(next) : last ? rest.indexOf(last) + 1 : rest.length;
   const cards = [...rest.slice(0, at), { ...card, column_id: column }, ...rest.slice(at)];
   return { content: { ...content, cards }, positions: others.map((entry) => entry.pos) };
+}
+
+/** The board with `card` updated in place, or at the bottom of its new column if it moved. */
+export function replaceCard(
+  content: KanbanContent_Serialize,
+  card: KanbanCard_Serialize,
+): KanbanContent_Serialize {
+  const old = content.cards.find((entry) => entry.id === card.id);
+  if (!old) return content;
+  const cards =
+    old.column_id === card.column_id
+      ? content.cards.map((entry) => (entry.id === card.id ? card : entry))
+      : [...content.cards.filter((entry) => entry.id !== card.id), card];
+  return { ...content, cards };
+}
+
+/** Checked and total items over `checklists`, as a card's badge counts them. */
+export function checklistCount(checklists: readonly KanbanChecklist[]): [number, number] | null {
+  const items = checklists.flatMap((checklist) => checklist.items);
+  return items.length > 0 ? [items.filter((item) => item.checked).length, items.length] : null;
+}
+
+/** The local `YYYY-MM-DD` of a due time, for a date field. */
+export function dueDay(due: string | null): string {
+  if (!due) return "";
+  const at = new Date(due);
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}`;
+}
+
+/** A due time on `day`, keeping the time of day of `previous` (noon without one); "" removes it. */
+export function dueOn(day: string, previous: string | null): string {
+  if (!day) return "";
+  const [year, month, date] = day.split("-").map(Number);
+  const at = previous ? new Date(previous) : new Date(2000, 0, 1, 12);
+  at.setFullYear(year ?? 2000, (month ?? 1) - 1, date ?? 1);
+  return at.toISOString();
+}
+
+/** The workspaces the user's boards are in, alphabetical, for creating a board in one. */
+export function workspacesOf(
+  boards: readonly KanbanBoard_Serialize[],
+): { id: string; name: string }[] {
+  const found = new Map<string, string>();
+  for (const board of boards) {
+    if (board.workspace_id && board.workspace) found.set(board.workspace_id, board.workspace);
+  }
+  return [...found]
+    .map(([id, name]) => ({ id, name }))
+    .sort((a, b) => a.name.localeCompare(b.name));
 }

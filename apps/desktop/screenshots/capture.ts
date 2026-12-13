@@ -282,6 +282,21 @@ const SHOTS: Shot[] = [
     crops: [{ name: "board", target: (page) => page.locator("main"), margin: 0, maxHeight: 560 }],
   },
   {
+    name: "tasks-trello-card",
+    route: { type: "module", module: "tasks" },
+    onDemand: true,
+    storage: {
+      "orbit.tasks.view": "board",
+      "orbit.tasks.board": "tb1",
+      "orbit.demo.trello": "connected",
+    },
+    prepare: async (page) => {
+      await page.getByRole("option", { name: /Onboarding emails/ }).dblclick();
+      await visible(page.getByRole("dialog").getByText("Copy for day 3", { exact: false }));
+    },
+    crops: [{ name: "dialog", target: (page) => page.getByRole("dialog"), margin: 0 }],
+  },
+  {
     name: "tasks-list",
     route: { type: "module", module: "tasks" },
     onDemand: true,

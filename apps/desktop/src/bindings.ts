@@ -516,6 +516,20 @@ export const commands = {
 	trelloMoveCard: (board: string, card: string, column: string, positions: (number | null)[], index: number, options?: InvokeOptions) => __TAURI_INVOKE<number | null>("trello_move_card", { board, card, column, positions, index }, options),
 	trelloCreateCard: (board: string, column: string, title: string, options?: InvokeOptions) => __TAURI_INVOKE<KanbanCard_Serialize>("trello_create_card", { board, column, title }, options),
 	trelloSetDueComplete: (board: string, card: string, complete: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("trello_set_due_complete", { board, card, complete }, options),
+	trelloCreateBoard: (name: string, workspace: string | null, options?: InvokeOptions) => __TAURI_INVOKE<KanbanBoard_Serialize>("trello_create_board", { name, workspace }, options),
+	trelloCreateList: (board: string, name: string, options?: InvokeOptions) => __TAURI_INVOKE<KanbanColumn>("trello_create_list", { board, name }, options),
+	trelloRenameList: (board: string, list: string, name: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("trello_rename_list", { board, list, name }, options),
+	trelloArchiveList: (board: string, list: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("trello_archive_list", { board, list }, options),
+	/**  A card with its description, checklists, comments and attachments. */
+	trelloCard: (card: string, options?: InvokeOptions) => __TAURI_INVOKE<KanbanCardDetail_Serialize>("trello_card", { card }, options),
+	trelloUpdateCard: (board: string, card: string, changes: KanbanCardChanges_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("trello_update_card", { board, card, changes }, options),
+	trelloAddChecklist: (board: string, card: string, name: string, options?: InvokeOptions) => __TAURI_INVOKE<KanbanChecklist>("trello_add_checklist", { board, card, name }, options),
+	trelloDeleteChecklist: (board: string, checklist: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("trello_delete_checklist", { board, checklist }, options),
+	trelloAddCheckItem: (board: string, checklist: string, name: string, options?: InvokeOptions) => __TAURI_INVOKE<KanbanCheckItem>("trello_add_check_item", { board, checklist, name }, options),
+	/**  Renames and/or checks an item; `None` leaves that part as it is. */
+	trelloUpdateCheckItem: (board: string, card: string, item: string, name: string | null, checked: boolean | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("trello_update_check_item", { board, card, item, name, checked }, options),
+	trelloDeleteCheckItem: (board: string, checklist: string, item: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("trello_delete_check_item", { board, checklist, item }, options),
+	trelloAddComment: (card: string, text: string, options?: InvokeOptions) => __TAURI_INVOKE<KanbanComment_Serialize>("trello_add_comment", { card, text }, options),
 	telegramStatus: (options?: InvokeOptions) => __TAURI_INVOKE<TelegramStatus>("telegram_status", undefined, options),
 	/**  Starts a sign-in: Telegram sends a code to the account's apps. */
 	telegramSendCode: (phone: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("telegram_send_code", { phone }, options),
@@ -1791,6 +1805,12 @@ export type JobView_Serialize = {
 	url: string,
 };
 
+export type KanbanAttachment = {
+	id: string,
+	name: string,
+	url: string,
+};
+
 export type KanbanBoard = KanbanBoard_Serialize | KanbanBoard_Deserialize;
 
 export type KanbanBoard_Deserialize = {
@@ -1798,6 +1818,7 @@ export type KanbanBoard_Deserialize = {
 	name: string,
 	/**  The workspace (Trello organization) holding it; `None` for personal boards. */
 	workspace?: string | null,
+	workspace_id?: string | null,
 	url: string,
 };
 
@@ -1806,10 +1827,69 @@ export type KanbanBoard_Serialize = {
 	name: string,
 	/**  The workspace (Trello organization) holding it; `None` for personal boards. */
 	workspace: string | null,
+	workspace_id: string | null,
 	url: string,
 };
 
 export type KanbanCard = KanbanCard_Serialize | KanbanCard_Deserialize;
+
+/**  The fields to change on a card; `None` leaves a field as it is. */
+export type KanbanCardChanges = KanbanCardChanges_Serialize | KanbanCardChanges_Deserialize;
+
+/**  The fields to change on a card; `None` leaves a field as it is. */
+export type KanbanCardChanges_Deserialize = {
+	title?: string | null,
+	description?: string | null,
+	/**  RFC 3339; an empty string removes the due date. */
+	due?: string | null,
+	due_complete?: boolean | null,
+	/**  Moves the card to the bottom of this column. */
+	column_id?: string | null,
+	/**  The card's whole set of labels. */
+	label_ids?: string[] | null,
+	/**  The card's whole set of members. */
+	member_ids?: string[] | null,
+	archived?: boolean | null,
+};
+
+/**  The fields to change on a card; `None` leaves a field as it is. */
+export type KanbanCardChanges_Serialize = {
+	title: string | null,
+	description: string | null,
+	/**  RFC 3339; an empty string removes the due date. */
+	due: string | null,
+	due_complete: boolean | null,
+	/**  Moves the card to the bottom of this column. */
+	column_id: string | null,
+	/**  The card's whole set of labels. */
+	label_ids: string[] | null,
+	/**  The card's whole set of members. */
+	member_ids: string[] | null,
+	archived: boolean | null,
+};
+
+/**  Everything a card's dialog shows; comments newest first. */
+export type KanbanCardDetail = KanbanCardDetail_Serialize | KanbanCardDetail_Deserialize;
+
+/**  Everything a card's dialog shows; comments newest first. */
+export type KanbanCardDetail_Deserialize = {
+	card: KanbanCard_Deserialize,
+	/**  Markdown. */
+	description: string,
+	checklists: KanbanChecklist[],
+	comments: KanbanComment_Deserialize[],
+	attachments: KanbanAttachment[],
+};
+
+/**  Everything a card's dialog shows; comments newest first. */
+export type KanbanCardDetail_Serialize = {
+	card: KanbanCard_Serialize,
+	/**  Markdown. */
+	description: string,
+	checklists: KanbanChecklist[],
+	comments: KanbanComment_Serialize[],
+	attachments: KanbanAttachment[],
+};
 
 export type KanbanCard_Deserialize = {
 	id: string,
@@ -1843,35 +1923,80 @@ export type KanbanCard_Serialize = {
 	checklist: [number, number] | null,
 };
 
+export type KanbanCheckItem = {
+	id: string,
+	name: string,
+	checked: boolean,
+};
+
+export type KanbanChecklist = {
+	id: string,
+	name: string,
+	items: KanbanCheckItem[],
+};
+
 export type KanbanColumn = {
 	id: string,
 	name: string,
 };
 
-/**  A board's open columns in order, and their cards sorted by `pos`. */
+export type KanbanComment = KanbanComment_Serialize | KanbanComment_Deserialize;
+
+export type KanbanComment_Deserialize = {
+	id: string,
+	author?: KanbanMember_Deserialize | null,
+	text: string,
+	/**  RFC 3339. */
+	date: string,
+};
+
+export type KanbanComment_Serialize = {
+	id: string,
+	author: KanbanMember_Serialize | null,
+	text: string,
+	/**  RFC 3339. */
+	date: string,
+};
+
+/**
+ *  A board's open columns in order, their cards sorted by `pos`, and the labels and members a
+ *  card can take.
+ */
 export type KanbanContent = KanbanContent_Serialize | KanbanContent_Deserialize;
 
-/**  A board's open columns in order, and their cards sorted by `pos`. */
+/**
+ *  A board's open columns in order, their cards sorted by `pos`, and the labels and members a
+ *  card can take.
+ */
 export type KanbanContent_Deserialize = {
 	columns: KanbanColumn[],
 	cards: KanbanCard_Deserialize[],
+	labels: KanbanLabel_Deserialize[],
+	members: KanbanMember_Deserialize[],
 };
 
-/**  A board's open columns in order, and their cards sorted by `pos`. */
+/**
+ *  A board's open columns in order, their cards sorted by `pos`, and the labels and members a
+ *  card can take.
+ */
 export type KanbanContent_Serialize = {
 	columns: KanbanColumn[],
 	cards: KanbanCard_Serialize[],
+	labels: KanbanLabel_Serialize[],
+	members: KanbanMember_Serialize[],
 };
 
 export type KanbanLabel = KanbanLabel_Serialize | KanbanLabel_Deserialize;
 
 export type KanbanLabel_Deserialize = {
+	id: string,
 	name: string,
 	/**  The source's colour name ("green", "sky_dark"…); `None` for a colourless label. */
 	color?: string | null,
 };
 
 export type KanbanLabel_Serialize = {
+	id: string,
 	name: string,
 	/**  The source's colour name ("green", "sky_dark"…); `None` for a colourless label. */
 	color: string | null,

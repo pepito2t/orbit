@@ -26,6 +26,7 @@ import type {
   JobView_Serialize,
   KanbanBoard_Serialize,
   KanbanCard_Serialize,
+  KanbanCardDetail_Serialize,
   LineView,
   MailAccountView_Serialize,
   Mailbox,
@@ -2567,6 +2568,31 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
       { id: "done", name: "Done" },
     ],
     cards: TRELLO_CARDS,
+    labels: TRELLO_LABELS,
+    members: Object.values(TRELLO_PEOPLE),
+  }),
+  trello_card: (args) => trelloDetail(String(args.card)),
+  trello_update_card: () => null,
+  trello_create_board: (args) => ({
+    id: "tb9",
+    name: String(args.name),
+    workspace: null,
+    workspace_id: null,
+    url: "https://trello.com/b/tb9",
+  }),
+  trello_create_list: (args) => ({ id: "l9", name: String(args.name) }),
+  trello_rename_list: () => null,
+  trello_archive_list: () => null,
+  trello_add_checklist: (args) => ({ id: "k9", name: String(args.name), items: [] }),
+  trello_delete_checklist: () => null,
+  trello_add_check_item: (args) => ({ id: "i9", name: String(args.name), checked: false }),
+  trello_update_check_item: () => null,
+  trello_delete_check_item: () => null,
+  trello_add_comment: (args) => ({
+    id: "a9",
+    author: TRELLO_PEOPLE.maya,
+    text: String(args.text),
+    date: new Date().toISOString(),
   }),
   trello_move_card: () => 1,
   trello_create_card: (args) => trelloCard("c99", String(args.column), String(args.title)),
@@ -2586,15 +2612,78 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
 const trelloConnected = (): boolean => localStorage.getItem("orbit.demo.trello") === "connected";
 
 const TRELLO_BOARDS: KanbanBoard_Serialize[] = [
-  { id: "tb1", name: "Lumen launch", workspace: "Lumen", url: "https://trello.com/b/tb1" },
-  { id: "tb2", name: "Website", workspace: "Lumen", url: "https://trello.com/b/tb2" },
-  { id: "tb3", name: "Home projects", workspace: null, url: "https://trello.com/b/tb3" },
+  {
+    id: "tb1",
+    name: "Lumen launch",
+    workspace: "Lumen",
+    workspace_id: "w1",
+    url: "https://trello.com/b/tb1",
+  },
+  {
+    id: "tb2",
+    name: "Website",
+    workspace: "Lumen",
+    workspace_id: "w1",
+    url: "https://trello.com/b/tb2",
+  },
+  {
+    id: "tb3",
+    name: "Home projects",
+    workspace: null,
+    workspace_id: null,
+    url: "https://trello.com/b/tb3",
+  },
 ];
 
 const TRELLO_PEOPLE = {
   maya: { id: "m1", name: "Maya Chen", avatar_url: null },
   sam: { id: "m2", name: "Sam Ortiz", avatar_url: null },
   priya: { id: "m3", name: "Priya Raman", avatar_url: null },
+};
+
+const TRELLO_LABELS = [
+  { id: "lb-marketing", name: "marketing", color: "pink" },
+  { id: "lb-copy", name: "copy", color: "yellow" },
+  { id: "lb-design", name: "design", color: "purple" },
+  { id: "lb-bug", name: "bug", color: "red" },
+  { id: "lb-research", name: "research", color: "sky" },
+];
+
+const trelloDetail = (id: string): KanbanCardDetail_Serialize => {
+  const card = TRELLO_CARDS.find((entry) => entry.id === id) ?? trelloCard(id, "backlog", id);
+  return {
+    card,
+    description:
+      "Welcome series for new **Lumen** accounts.\n\n- Day 0: getting started\n- Day 3: invite your team\n- Day 7: tips from power users",
+    checklists: [
+      {
+        id: "k1",
+        name: "Emails",
+        items: [
+          { id: "i1", name: "Welcome", checked: true },
+          { id: "i2", name: "Invite your team", checked: true },
+          { id: "i3", name: "Power tips", checked: true },
+          { id: "i4", name: "Upgrade nudge", checked: false },
+          { id: "i5", name: "Feedback ask", checked: false },
+        ],
+      },
+    ],
+    comments: [
+      {
+        id: "a2",
+        author: TRELLO_PEOPLE.sam,
+        text: "Copy for day 3 is in the doc, ready for review.",
+        date: dayAt(-1, 15).toISOString(),
+      },
+      {
+        id: "a1",
+        author: TRELLO_PEOPLE.maya,
+        text: "Let's keep each email under 120 words.",
+        date: dayAt(-2, 10).toISOString(),
+      },
+    ],
+    attachments: [{ id: "f1", name: "onboarding-flow.pdf", url: "https://example.com/flow.pdf" }],
+  };
 };
 
 const trelloCard = (
@@ -2620,32 +2709,32 @@ const dueIn = (days: number): string => dayAt(days, 17).toISOString();
 
 const TRELLO_CARDS: KanbanCard_Serialize[] = [
   trelloCard("c1", "backlog", "Press kit for the launch", {
-    labels: [{ name: "marketing", color: "pink" }],
+    labels: [{ id: "lb-marketing", name: "marketing", color: "pink" }],
     members: [TRELLO_PEOPLE.priya],
   }),
   trelloCard("c2", "backlog", "Pricing page copy", {
-    labels: [{ name: "copy", color: "yellow" }],
+    labels: [{ id: "lb-copy", name: "copy", color: "yellow" }],
     due: dueIn(4),
   }),
   trelloCard("c3", "backlog", "Customer quotes for the site"),
   trelloCard("c4", "doing", "Onboarding emails", {
-    labels: [{ name: "design", color: "purple" }],
+    labels: [{ id: "lb-design", name: "design", color: "purple" }],
     members: [TRELLO_PEOPLE.maya, TRELLO_PEOPLE.sam],
     due: dueIn(1),
     checklist: [3, 5],
   }),
   trelloCard("c5", "doing", "Fix checkout on Safari", {
-    labels: [{ name: "bug", color: "red" }],
+    labels: [{ id: "lb-bug", name: "bug", color: "red" }],
     members: [TRELLO_PEOPLE.sam],
     due: dueIn(-1),
   }),
   trelloCard("c6", "review", "Launch video cut", {
-    labels: [{ name: "marketing", color: "pink" }],
+    labels: [{ id: "lb-marketing", name: "marketing", color: "pink" }],
     members: [TRELLO_PEOPLE.maya],
     checklist: [4, 4],
   }),
   trelloCard("c7", "done", "Beta feedback summary", {
-    labels: [{ name: "research", color: "sky" }],
+    labels: [{ id: "lb-research", name: "research", color: "sky" }],
     due: dueIn(-3),
     due_complete: true,
   }),
