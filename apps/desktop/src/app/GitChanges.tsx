@@ -51,13 +51,13 @@ function splitPath(path: string): { name: string; folder: string } {
 const FILES_WIDTH = { initial: 403, min: 220, max: 560 };
 
 /** The commit message as a summary line and a description under a blank line. */
-export function splitMessage(message: string): { summary: string; body: string } {
+function splitMessage(message: string): { summary: string; body: string } {
   const at = message.indexOf("\n");
   if (at < 0) return { summary: message, body: "" };
   return { summary: message.slice(0, at), body: message.slice(at + 1).replace(/^\n/, "") };
 }
 
-export function joinMessage(summary: string, body: string): string {
+function joinMessage(summary: string, body: string): string {
   return body ? `${summary}\n\n${body}` : summary;
 }
 

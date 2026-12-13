@@ -74,7 +74,7 @@ export function toggleViewed(pull: string, head: string, path: string): void {
 }
 
 /** Where a thread or a draft sits: the side of the diff and the line number there. */
-export const anchorKey = (side: string, line: number) => `${side}:${line}`;
+const anchorKey = (side: string, line: number) => `${side}:${line}`;
 
 /** The keys a diff line answers to: its number on each side it exists on. */
 export function lineKeys(line: LineView): string[] {

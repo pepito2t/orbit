@@ -83,7 +83,7 @@ const ACCENT_NAMES: Record<(typeof ACCENTS)[number], string> = {
   graphite: "Graphite",
 };
 
-export const APP_ICON_IMAGES: Record<AppIcon, string> = {
+const APP_ICON_IMAGES: Record<AppIcon, string> = {
   black: blackAppIcon,
   white: whiteAppIcon,
 };

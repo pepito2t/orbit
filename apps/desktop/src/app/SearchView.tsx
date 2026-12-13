@@ -103,7 +103,7 @@ const resultTitle = (result: SearchResult): string =>
     kind: result.target.type === "block" ? result.target.kind : undefined,
   });
 
-export function Highlighted(props: { result: SearchResult }): JSX.Element {
+function Highlighted(props: { result: SearchResult }): JSX.Element {
   const parts = () => {
     const pieces: { text: string; match: boolean }[] = [];
     let at = 0;

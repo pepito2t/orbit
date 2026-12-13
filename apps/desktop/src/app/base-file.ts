@@ -38,7 +38,7 @@ export interface BaseFile {
   [other: string]: unknown;
 }
 
-export class InvalidBase extends Error {}
+class InvalidBase extends Error {}
 
 const DEFAULT_VIEW: BaseView = { type: "table", name: "Table", order: ["file.name"] };
 
@@ -120,7 +120,7 @@ function tagsOf(properties: Record<string, PropertyValue>): string[] {
 }
 
 /** The `file.*` properties of a note. */
-export function fileScope(note: NoteRecord): Record<string, unknown> {
+function fileScope(note: NoteRecord): Record<string, unknown> {
   const name = note.path.slice(note.path.lastIndexOf("/") + 1);
   const slash = note.path.lastIndexOf("/");
   return {
@@ -173,7 +173,7 @@ function sortKey(value: unknown): number | string {
 }
 
 /** Compares two values for sorting; empty values always go last. */
-export function compareValues(a: unknown, b: unknown, direction: Direction = "ASC"): number {
+function compareValues(a: unknown, b: unknown, direction: Direction = "ASC"): number {
   if (isEmpty(a) || isEmpty(b)) return Number(isEmpty(a)) - Number(isEmpty(b));
   const x = sortKey(a);
   const y = sortKey(b);

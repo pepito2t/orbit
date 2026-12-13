@@ -8,7 +8,7 @@ import { ready } from "./blocks";
 
 const card = "rounded-card border border-border bg-elev-2 bg-bg p-4";
 
-export function CopyBlock(props: { label: string; text: string }): JSX.Element {
+function CopyBlock(props: { label: string; text: string }): JSX.Element {
   const [copied, setCopied] = createSignal<"idle" | "done" | "failed">("idle");
   const copy = async () => {
     setCopied((await copyText(props.text)) ? "done" : "failed");

@@ -6,8 +6,8 @@ import { onSettingsLoaded, settingAt, writeSetting } from "../settings/settings-
 import { applyTheme, type ThemePreference, theme, themePreference } from "./theme";
 
 export const TEXT_SIZES = ["12", "13", "14", "15", "16"] as const;
-export const DENSITIES = ["compact", "comfortable", "spacious"] as const;
-export const LAYOUTS = ["airy", "compact"] as const;
+const DENSITIES = ["compact", "comfortable", "spacious"] as const;
+const LAYOUTS = ["airy", "compact"] as const;
 export const ACCENTS = [
   "slate",
   "blue",
@@ -18,12 +18,12 @@ export const ACCENTS = [
   "pink",
   "graphite",
 ] as const;
-export const FONTS = ["geist", "system"] as const;
-export const MOTIONS = ["system", "reduce"] as const;
-export const TRAY_ICONS = ["mark", "hidden"] as const;
+const FONTS = ["geist", "system"] as const;
+const MOTIONS = ["system", "reduce"] as const;
+const TRAY_ICONS = ["mark", "hidden"] as const;
 export const APP_ICONS = ["black", "white"] as const;
 export const PRESETS = ["orbit", "harbor", "dune", "fern", "bloom", "ink"] as const;
-export const SWITCH = ["off", "on"] as const;
+const SWITCH = ["off", "on"] as const;
 
 export type TextSize = (typeof TEXT_SIZES)[number];
 export type AppIcon = (typeof APP_ICONS)[number];
@@ -178,7 +178,7 @@ const [glassKnown, setGlassKnown] = createSignal(false);
 
 export { glassAvailable };
 
-export async function detectGlass(): Promise<void> {
+async function detectGlass(): Promise<void> {
   const agent = (
     navigator as Navigator & {
       userAgentData?: {
@@ -255,7 +255,7 @@ export function applyAppearance(): void {
 onSettingsLoaded(applyAppearance);
 
 /** Every theme token `appearance.colors.dark` / `.light` may override. */
-export const COLOR_TOKENS = [
+const COLOR_TOKENS = [
   "bg",
   "bg-elev-1",
   "bg-elev-2",

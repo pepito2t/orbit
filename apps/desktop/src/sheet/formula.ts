@@ -31,7 +31,7 @@ export function cellName(row: number, col: number): string {
   return `${columnName(col)}${row + 1}`;
 }
 
-export function isFormula(text: string): boolean {
+function isFormula(text: string): boolean {
   return text.length > 1 && text.startsWith("=");
 }
 
@@ -299,7 +299,7 @@ export function formatValue(value: CellValue): string {
 const NUMERIC_TEXT = /^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i;
 
 /** The value a non-formula cell's text stands for. */
-export function literalValue(text: string): CellValue {
+function literalValue(text: string): CellValue {
   const trimmed = text.trim();
   if (trimmed === "") return null;
   if (NUMERIC_TEXT.test(trimmed)) return Number(trimmed);

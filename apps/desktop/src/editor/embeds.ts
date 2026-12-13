@@ -31,7 +31,7 @@ export function registerEmbed(renderer: EmbedRenderer): () => void {
   };
 }
 
-export const embedTarget = (raw: string) => (raw.split(/[|#^]/)[0] ?? "").trim();
+const embedTarget = (raw: string) => (raw.split(/[|#^]/)[0] ?? "").trim();
 
 const EMBED = /^!\[\[([^\]\n]+?)\]\]/;
 

@@ -6,8 +6,7 @@ import { t } from "../i18n";
 import { describeCall, panelOpen } from "./agents";
 
 /** The user can't see the agent: its panel is closed, or Orbit is behind. */
-export const agentOutOfSight = (): boolean =>
-  document.hidden || !document.hasFocus() || !panelOpen();
+const agentOutOfSight = (): boolean => document.hidden || !document.hasFocus() || !panelOpen();
 
 function post(kind: NotificationKind, key: string, title: string, body: string, data: NoticeData) {
   commands

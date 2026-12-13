@@ -15,7 +15,7 @@ import { showToast } from "./state";
 import { chatGroup, shortTime } from "./time-groups";
 
 /** Deletes a conversation for good; false when it failed (the toast says why). */
-export async function deleteChat(id: string): Promise<boolean> {
+async function deleteChat(id: string): Promise<boolean> {
   try {
     await commands.deleteAgentChat(id);
     forgetChat(id);

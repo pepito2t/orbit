@@ -362,10 +362,12 @@ pub fn start(app: &AppHandle) {
         };
         let watching = watching(&store).await;
         for vault in vaults {
-            resync(&app, &store, &vault).await;
             if vault.remote().is_some() {
                 crate::remote_folders::poll(&app, vault);
-            } else if watching {
+                continue;
+            }
+            resync(&app, &store, &vault).await;
+            if watching {
                 watch(&app, vault);
             }
         }
@@ -655,6 +657,10 @@ pub async fn remove_vault(
     watchers: State<'_, VaultWatchers>,
     id: Uuid,
 ) -> Result<(), CommandError> {
+    unmount(&store, &watchers, id).await
+}
+
+async fn unmount(store: &Store, watchers: &VaultWatchers, id: Uuid) -> Result<(), CommandError> {
     if store
         .vaults()
         .notes_folder()
@@ -663,9 +669,21 @@ pub async fn remove_vault(
     {
         return Err(CommandError::invalid("The notes folder can't be removed."));
     }
+    // A folder over SSH would otherwise be mounted again at the next launch.
+    if let Some(vault) = store
+        .vaults()
+        .list()
+        .await?
+        .into_iter()
+        .find(|vault| vault.id == id)
+    {
+        if vault.remote().is_some() {
+            crate::remote_folders::forget(store, &vault.path).await?;
+        }
+    }
     watchers.forget(id);
     store.vaults().remove(id).await?;
-    mark_seen(&store).await;
+    mark_seen(store).await;
     Ok(())
 }
 
@@ -709,6 +727,31 @@ mod tests {
     fn rewrite(path: &Path, text: &str) {
         std::thread::sleep(Duration::from_millis(20));
         std::fs::write(path, text).unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_removed_ssh_vault_is_not_mounted_again_at_launch() {
+        let store = Store::in_memory().await.unwrap();
+        let folder = crate::remote_folders::RemoteFolder {
+            id: "ssh://box/srv/notes".into(),
+            name: "notes".into(),
+            host: "box".into(),
+            path: "/srv/notes".into(),
+            repo: None,
+        };
+        store
+            .set_setting(crate::remote_folders::REMOTE_FOLDERS_SETTING, &[folder])
+            .await
+            .unwrap();
+        crate::remote_folders::mount_all(&store).await;
+        let vault = store.vaults().list().await.unwrap().remove(0);
+        assert_eq!(vault.path, "ssh://box/srv/notes");
+
+        unmount(&store, &VaultWatchers::default(), vault.id)
+            .await
+            .unwrap();
+        crate::remote_folders::mount_all(&store).await;
+        assert!(store.vaults().list().await.unwrap().is_empty());
     }
 
     #[tokio::test]

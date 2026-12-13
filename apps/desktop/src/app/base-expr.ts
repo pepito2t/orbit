@@ -95,7 +95,7 @@ const PRECEDENCE: Record<string, number> = {
 };
 
 /** Parses an expression; throws `UnsupportedExpression` on syntax Orbit does not read. */
-export function parseExpression(source: string): Node {
+function parseExpression(source: string): Node {
   const tokens = tokenize(source);
   let at = 0;
   const peek = () => tokens[at];

@@ -619,10 +619,15 @@ pub fn probe_remote_folder(host: &str, path: &str) -> Result<RemoteFolder, GitEr
     parse_probe(&output)
 }
 
+/// What the folder probe says on a host whose `find` lacks `-printf` (BSD, busybox): reading
+/// the folder needs GNU find.
+pub const NO_GNU_FIND: &str = "orbit: GNU find needed";
+
 /// No git on the host, or no work tree there, leaves the second line out.
 fn probe_script(start: &str) -> String {
     format!(
-        "cd -- {} && pwd -P && {{ git rev-parse --show-toplevel 2>/dev/null || true; }}",
+        "cd -- {} && {{ find . -maxdepth 0 -printf '' 2>/dev/null || {{ echo '{NO_GNU_FIND}' >&2; exit 3; }}; }} \
+         && pwd -P && {{ git rev-parse --show-toplevel 2>/dev/null || true; }}",
         shell_quote(start)
     )
 }
@@ -1064,7 +1069,17 @@ u UU N... 100644 100644 100644 100644 a b c conflict.txt\0\
         );
 
         let missing = run(shell(&probe_script("/nowhere/at/all")), None, &[]);
-        assert!(matches!(missing, Err(GitError::Failed { .. })));
+        assert!(
+            matches!(missing, Err(GitError::Failed { message }) if !message.contains(NO_GNU_FIND))
+        );
+        let script = format!(
+            "find() {{ return 1; }}; {}",
+            probe_script(&plain.to_string_lossy())
+        );
+        let no_gnu_find = run(shell(&script), None, &[]);
+        assert!(
+            matches!(no_gnu_find, Err(GitError::Failed { message }) if message.contains(NO_GNU_FIND))
+        );
         std::fs::remove_dir_all(base).unwrap();
     }
 

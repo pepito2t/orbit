@@ -4,6 +4,7 @@ import { Editor } from "@tiptap/core";
 import { afterEach, describe, expect, it } from "vitest";
 import type { VaultTree } from "../bindings";
 import { editorExtensions } from "../editor/extensions";
+import { notifyDataChanged } from "./blocks";
 import { registerFileEmbeds, resolveEmbed } from "./file-embeds";
 
 const NOTE = "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b";
@@ -75,6 +76,61 @@ describe("file embeds in a note", () => {
     expect(editor.getMarkdown()).toContain("![[Budget.csv]]");
     editor.destroy();
     expect(document.querySelector("[data-cell]")).toBeNull();
+    unregister();
+  });
+
+  it("keeps an embedded sheet across data changes and lists the vaults once for all embeds", async () => {
+    let listings = 0;
+    mockIPC((command) => {
+      if (command === "vault_trees") {
+        listings += 1;
+        return [tree("Plan.md", ["Budget.csv", "Costs.csv"])];
+      }
+      if (command === "read_plain_file") return { text: "a\n1\n", modified_ms: 1000 };
+      return null;
+    });
+    const unregister = registerFileEmbeds();
+    const element = document.createElement("div");
+    document.body.append(element);
+    const editor = new Editor({
+      element,
+      extensions: editorExtensions({ loroDoc: null, wikiTargets: new Map(), docId: NOTE }),
+    });
+    editor.commands.setContent("![[Budget.csv]]\n\n![[Costs.csv]]", { contentType: "markdown" });
+    await waitFor(() => expect(element.querySelectorAll('[role="grid"]')).toHaveLength(2));
+    expect(listings).toBe(1);
+    const grid = element.querySelector('[role="grid"]');
+    notifyDataChanged();
+    await waitFor(() => expect(listings).toBe(2));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(grid?.isConnected).toBe(true);
+    editor.destroy();
+    unregister();
+  });
+
+  it("opens an embedded base on the view named after #", async () => {
+    mockIPC((command) => {
+      if (command === "vault_trees") return [tree("Plan.md", ["Books.base"])];
+      if (command === "read_plain_file")
+        return {
+          text: "views:\n  - type: table\n    name: All\n  - type: table\n    name: Reading\n",
+          modified_ms: 1,
+        };
+      if (command === "note_rows") return [];
+      return null;
+    });
+    const unregister = registerFileEmbeds();
+    const element = document.createElement("div");
+    document.body.append(element);
+    const editor = new Editor({
+      element,
+      extensions: editorExtensions({ loroDoc: null, wikiTargets: new Map(), docId: NOTE }),
+    });
+    editor.commands.setContent("![[Books.base#Reading]]", { contentType: "markdown" });
+    await waitFor(() =>
+      expect(element.querySelector('[role="grid"]')?.getAttribute("aria-label")).toBe("Reading"),
+    );
+    editor.destroy();
     unregister();
   });
 

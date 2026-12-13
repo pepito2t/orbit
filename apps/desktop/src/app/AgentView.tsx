@@ -229,7 +229,7 @@ function modelLabel(view: ChatView): string {
 }
 
 /** The conversation's words as Markdown; tool calls are left out. */
-export function chatMarkdown(title: string, view: ChatView): string {
+function chatMarkdown(title: string, view: ChatView): string {
   const turns = view.entries
     .filter((entry) => entry.role !== "tool" && entry.text.trim())
     .map((entry) => `**${entry.role === "user" ? t("You") : t("Agent")}:** ${entry.text}`);

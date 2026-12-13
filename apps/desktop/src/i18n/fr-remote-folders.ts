@@ -53,6 +53,7 @@ export const FR_REMOTE_FOLDERS: Readonly<Record<string, string>> = {
   "Add folder": "Ajouter le dossier",
   "There's no folder at this path on that host.":
     "Il n'y a pas de dossier à ce chemin sur cette machine.",
+  "This server needs GNU find (Linux).": "Ce serveur a besoin de GNU find (Linux).",
   "This folder is already in Orbit.": "Ce dossier est déjà dans Orbit.",
   "This vault isn't in Orbit.": "Ce coffre n'est pas dans Orbit.",
   "This folder is on a server over SSH: Orbit opens and edits its notes, but can't do this there yet.":

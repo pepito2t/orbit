@@ -44,7 +44,7 @@ function wikiTarget(raw: string): string {
 
 /** `[[Name#Heading|Alias]]` → the file name part, used to resolve the target. A trailing `\`
  * (the alias escape inside a table) and `.md` are dropped, as the Rust side does. */
-export function wikiName(raw: string): string {
+function wikiName(raw: string): string {
   const name = wikiTarget(raw).replace(/\\+$/, "").trim();
   return name.endsWith(".md") ? name.slice(0, -3) : name;
 }
@@ -57,7 +57,7 @@ function wikiLabel(raw: string): string {
 const escapeLabel = (label: string) => label.replace(/([\\\]])/g, "\\$1");
 const unescapeLabel = (label: string) => label.replace(/\\(.)/g, "$1");
 
-export function mentionToMarkdown(attrs: MentionAttrs): string {
+function mentionToMarkdown(attrs: MentionAttrs): string {
   if (attrs.wiki) return `[[${attrs.wiki}]]`;
   if (!attrs.id) return attrs.label;
   return `[${escapeLabel(attrs.label)}](orbit://block/${attrs.id})`;

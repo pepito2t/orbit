@@ -1,4 +1,4 @@
-export function relativeLuminance(hex: string): number {
+function relativeLuminance(hex: string): number {
   const channels = [1, 3, 5].map(
     (offset) => Number.parseInt(hex.slice(offset, offset + 2), 16) / 255,
   );

@@ -183,6 +183,7 @@ export function DocEditor(props: DocEditorProps): JSX.Element {
       return;
     }
     setConflict(payload);
+    pendingSaves.add(flushSave);
   };
 
   const keepMine = () => {
@@ -203,7 +204,17 @@ export function DocEditor(props: DocEditorProps): JSX.Element {
     showPayload(other);
   };
 
-  const flushSave = () => save();
+  /** During a conflict nothing can be saved over the other version: the edits go to a new note. */
+  const copyConflictingEdits = (): Promise<void> | undefined => {
+    const markdown = editor?.getMarkdown();
+    if (!conflict() || markdown === undefined || markdown === lastSaved) return undefined;
+    lastSaved = markdown;
+    return keepAsCopy(frontMatter + markdown);
+  };
+  const flushSave = () => {
+    pendingSaves.delete(flushSave);
+    return copyConflictingEdits() ?? save();
+  };
   const scheduleSave = () => {
     clearTimeout(timer);
     timer = setTimeout(() => void save(), SAVE_DELAY_MS);
@@ -284,6 +295,7 @@ export function DocEditor(props: DocEditorProps): JSX.Element {
       console.error("save_doc failed", error);
       savedLoroVersion = null;
       setSaveState("error");
+      if (!disposed) pendingSaves.add(flushSave);
     }
   };
 
@@ -437,10 +449,8 @@ export function DocEditor(props: DocEditorProps): JSX.Element {
   onCleanup(() => {
     disposed = true;
     pendingSaves.delete(flushSave);
-    const markdown = editor?.getMarkdown();
-    if (conflict() && markdown !== undefined && markdown !== lastSaved) {
-      void keepAsCopy(frontMatter + markdown);
-    } else if (timer !== undefined) void save();
+    // A save still running is left alone: a second one would conflict with it.
+    if (!copyConflictingEdits() && (timer !== undefined || saveState() === "error")) void save();
     editor?.destroy();
   });
 

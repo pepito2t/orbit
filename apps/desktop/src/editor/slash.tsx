@@ -7,7 +7,7 @@ import { t } from "../i18n";
 import { BLOCK_ACTIONS, type EditorAction, INSERT_ACTIONS, TEXT_STYLES } from "./actions";
 import { suggestionRenderer } from "./SuggestionPopup";
 
-export const SLASH_ITEMS: EditorAction[] = [...TEXT_STYLES, ...BLOCK_ACTIONS, ...INSERT_ACTIONS];
+const SLASH_ITEMS: EditorAction[] = [...TEXT_STYLES, ...BLOCK_ACTIONS, ...INSERT_ACTIONS];
 
 /** `/` at any position opens the block menu. */
 export const SlashCommands = Extension.create({
