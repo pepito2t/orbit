@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from "@solidjs/testing-library";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
   ForgeItemView,
@@ -110,6 +111,23 @@ function mockForge(item: ForgeItemView, calls: string[] = []) {
 }
 
 describe("ForgeItemDetail", () => {
+  it("refreshes from the header's right-click menu", async () => {
+    const calls: string[] = [];
+    mockForge(pull, calls);
+    render(() => (
+      <ForgeItemDetail id="b12" tab="conversation" onTab={() => {}} onLeave={() => {}} />
+    ));
+    const title = await screen.findByRole("heading", { name: "Sync the vaults" });
+    await screen.findByRole("region", { name: "Description" });
+    const before = calls.filter((call) => call === "forge_item_detail").length;
+    const user = userEvent.setup();
+    await user.pointer({ keys: "[MouseRight]", target: title });
+    await user.click(await screen.findByRole("menuitem", { name: "Refresh" }));
+    await waitFor(() =>
+      expect(calls.filter((call) => call === "forge_item_detail").length).toBe(before + 1),
+    );
+  });
+
   it("shows a pull request's description, comments and checks", async () => {
     const calls: string[] = [];
     mockForge(pull, calls);

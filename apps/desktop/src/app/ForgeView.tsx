@@ -225,6 +225,7 @@ export function ForgeView(props: {
           filter={props.filter ?? {}}
           items={items()}
           accounts={switchable()}
+          logins={new Map((ready(accounts) ?? []).map((entry) => [entry.id, entry.login]))}
           activeAccount={activeAccount()}
           paneIndex={props.paneIndex}
           focused={props.focused || props.current !== undefined}
@@ -426,7 +427,13 @@ function ForgeRow(props: {
                 <Show when={props.showAccount}>
                   <Avatar name={props.item.account_login} size={14} />
                 </Show>
-                <span class="min-w-0 truncate font-mono text-mono text-text">
+                <span
+                  class="min-w-0 truncate"
+                  classList={{
+                    "font-mono text-mono text-text": props.showAccount,
+                    "text-muted": !props.showAccount,
+                  }}
+                >
                   {props.item.repo}
                 </span>
                 <Show when={props.showAccount}>
@@ -470,6 +477,7 @@ function InboxHeader(props: {
   filter: InboxFilter;
   items: readonly ForgeItemView[];
   accounts: readonly SwitchableAccount[];
+  logins: ReadonlyMap<string, string>;
   activeAccount: string | null;
   paneIndex: number;
   focused: boolean;
@@ -544,7 +552,11 @@ function InboxHeader(props: {
         when={split()}
         fallback={
           <Show when={props.accounts.length > 1}>
-            <AccountScope accounts={props.accounts} selected={props.activeAccount} />
+            <AccountScope
+              accounts={props.accounts}
+              logins={props.logins}
+              selected={props.activeAccount}
+            />
           </Show>
         }
       >
@@ -568,6 +580,7 @@ function InboxHeader(props: {
 /** Which accounts the list shows: every one, or one picked in the menu. */
 function AccountScope(props: {
   accounts: readonly SwitchableAccount[];
+  logins: ReadonlyMap<string, string>;
   selected: string | null;
 }): JSX.Element {
   const every = () => (props.accounts.length === 2 ? t("Both accounts") : t("All accounts"));
@@ -575,7 +588,14 @@ function AccountScope(props: {
     props.selected === null
       ? props.accounts
       : props.accounts.filter((account) => account.id === props.selected);
-  const label = () => (props.selected === null ? every() : (shown()[0]?.name ?? every()));
+  const handle = (account: SwitchableAccount) => {
+    const login = props.logins.get(account.id);
+    return login ? `@${login}` : account.name;
+  };
+  const label = () => {
+    const one = props.selected === null ? undefined : shown()[0];
+    return one ? handle(one) : every();
+  };
   return (
     <DropdownMenu>
       <DropdownMenu.Trigger

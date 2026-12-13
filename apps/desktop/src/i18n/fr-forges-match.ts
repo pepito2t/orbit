@@ -51,4 +51,5 @@ export const FR_FORGES_MATCH: Readonly<Record<string, string>> = {
   "Clean: nothing to commit.": "Propre : rien à commiter.",
   "{changed} changed files, {staged} staged": "{changed} fichiers modifiés, {staged} indexés",
   "Review in Git": "Relire dans Git",
+  "Git settings": "Réglages Git",
 };
