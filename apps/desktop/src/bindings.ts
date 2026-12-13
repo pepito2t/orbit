@@ -418,6 +418,8 @@ export const commands = {
 	removeGitRepo: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_git_repo", { path }, options),
 	gitStatus: (repo: string, options?: InvokeOptions) => __TAURI_INVOKE<StatusView_Serialize>("git_status", { repo }, options),
 	gitDiff: (repo: string, file: string, staged: boolean, untracked: boolean, options?: InvokeOptions) => __TAURI_INVOKE<DiffView_Serialize>("git_diff", { repo, file, staged, untracked }, options),
+	/**  Lines added and removed per changed file, staged or not; untracked and binary files left out. */
+	gitLineCounts: (repo: string, staged: boolean, options?: InvokeOptions) => __TAURI_INVOKE<LineCountView[]>("git_line_counts", { repo, staged }, options),
 	gitStage: (repo: string, files: string[], stage: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("git_stage", { repo, files, stage }, options),
 	/**  Stages (or unstages) some lines of one hunk, if the hunk is still what the UI showed. */
 	gitStageLines: (repo: string, selection: LineSelection, options?: InvokeOptions) => __TAURI_INVOKE<null>("git_stage_lines", { repo, selection }, options),
@@ -1838,6 +1840,12 @@ export type KindRule_Serialize = {
 };
 
 export type LineChange = "added" | "removed" | "context";
+
+export type LineCountView = {
+	path: string,
+	added: number,
+	removed: number,
+};
 
 /**  A diff line as the UI has it (a `LineView`). */
 export type LineInput = {

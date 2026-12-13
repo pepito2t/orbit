@@ -55,4 +55,5 @@ export const FR_FORGES_MATCH: Readonly<Record<string, string>> = {
   "{changed} changed files, {staged} staged": "{changed} fichiers modifiés, {staged} indexés",
   "Review in Git": "Relire dans Git",
   "Git settings": "Réglages Git",
+  "Search commits…": "Rechercher des commits…",
 };

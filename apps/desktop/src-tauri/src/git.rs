@@ -419,6 +419,33 @@ pub(crate) fn diff_view(file: FileDiff) -> DiffView {
     }
 }
 
+#[derive(Debug, Serialize, specta::Type)]
+pub struct LineCountView {
+    pub path: String,
+    pub added: u32,
+    pub removed: u32,
+}
+
+/// Lines added and removed per changed file, staged or not; untracked and binary files left out.
+#[tauri::command]
+#[specta::specta]
+pub async fn git_line_counts(
+    store: State<'_, Store>,
+    repo: String,
+    staged: bool,
+) -> Result<Vec<LineCountView>, CommandError> {
+    let path = registered(&store, &repo).await?;
+    let counts = with_repo(path, move |repo| repo.line_counts(staged)).await?;
+    Ok(counts
+        .into_iter()
+        .map(|count| LineCountView {
+            path: count.path,
+            added: count.added,
+            removed: count.removed,
+        })
+        .collect())
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn git_diff(
