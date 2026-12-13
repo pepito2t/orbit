@@ -25,12 +25,11 @@ import {
   type UploadSource,
 } from "../bindings";
 import { t } from "../i18n";
-import { AccountSwitcher, cycleAccount, type SwitchableAccount } from "../ui/AccountSwitcher";
+import { cycleAccount, type SwitchableAccount } from "../ui/AccountSwitcher";
 import { Avatar } from "../ui/Avatar";
 import { DETAIL_WIDTH } from "../ui/DetailPane";
 import { EmptyState, ErrorState, SkeletonText } from "../ui/Feedback";
 import {
-  iconButton,
   menuContent,
   menuItem,
   NO_TEXT_ASSIST,
@@ -81,6 +80,9 @@ import { clock, relativeTime, shortTime } from "./time-groups";
 const SEARCH_DELAY_MS = 300;
 const PREVIEW_DELAY_MS = 150;
 const SHEET_ROWS = 50;
+
+/** The menu key of the file area itself, around the files. */
+const BACKGROUND_KEY = "drive";
 
 export function DriveView(props: { paneIndex: number; focused: boolean }): JSX.Element {
   let searchField: HTMLInputElement | undefined;
@@ -192,6 +194,7 @@ export function DriveView(props: { paneIndex: number; focused: boolean }): JSX.E
   };
 
   const fileMenu = (key: string): RowMenuItem[][] => {
+    if (key === BACKGROUND_KEY) return [[{ label: t("Search Drive"), run: openSearch }]];
     const file = items().find((entry) => driveKey(entry) === key);
     if (!file) return [];
     setSelectedKey(key);
@@ -342,16 +345,6 @@ export function DriveView(props: { paneIndex: number; focused: boolean }): JSX.E
                 )}
               </For>
             </nav>
-            <button
-              type="button"
-              aria-label={t("Search Drive")}
-              title={`${t("Search Drive")} (/)`}
-              aria-pressed={searchShown()}
-              onClick={() => (searchShown() ? closeSearch() : openSearch())}
-              class={`${iconButton} size-7 aria-pressed:bg-selected aria-pressed:text-text`}
-            >
-              <Search size={14} />
-            </button>
             <DropdownMenu>
               <DropdownMenu.Trigger
                 title={t("Sort")}
@@ -389,17 +382,6 @@ export function DriveView(props: { paneIndex: number; focused: boolean }): JSX.E
               >
                 <LayoutList size={13} /> {t("List")}
               </button>
-            </Show>
-            <Show when={switchable().length > 1}>
-              <AccountSwitcher
-                accounts={switchable()}
-                selected={activeAccount()}
-                onSelect={(id) => {
-                  setFolders([]);
-                  setAccount(id);
-                }}
-                label={t("Google accounts")}
-              />
             </Show>
             <Show
               when={!uploadTarget() || uploadAllowed()}
@@ -489,63 +471,65 @@ export function DriveView(props: { paneIndex: number; focused: boolean }): JSX.E
           )}
         </For>
         <RowMenu class="min-h-0 flex-1" itemsFor={fileMenu}>
-          <Show
-            when={driveLayout() === "grid"}
-            fallback={
-              <List
+          <div data-row-key={BACKGROUND_KEY} class="contents">
+            <Show
+              when={driveLayout() === "grid"}
+              fallback={
+                <List
+                  items={items()}
+                  {...loadState(listing, refetch)}
+                  label={t("Drive files")}
+                  rowHeight={56}
+                  selectedIndex={selected()}
+                  onSelect={selectIndex}
+                  onOpen={(index) => open(items()[index])}
+                  empty={emptyState()}
+                  renderRow={(file) => (
+                    <DriveRow
+                      file={file}
+                      account={showAccount() ? accountOf(file.account_id) : undefined}
+                    />
+                  )}
+                />
+              }
+            >
+              <DriveGrid
                 items={items()}
                 {...loadState(listing, refetch)}
                 label={t("Drive files")}
-                rowHeight={56}
+                keyOf={driveKey}
                 selectedIndex={selected()}
                 onSelect={selectIndex}
                 onOpen={(index) => open(items()[index])}
                 empty={emptyState()}
-                renderRow={(file) => (
-                  <DriveRow
+                sectionOf={
+                  driveSort() === "modified"
+                    ? (file) => t(driveGroup(file.modified_at, clock()))
+                    : undefined
+                }
+                renderCard={(file) => (
+                  <DriveCard
                     file={file}
                     account={showAccount() ? accountOf(file.account_id) : undefined}
                   />
                 )}
+                footer={
+                  <Show when={uploadAllowed()}>
+                    <button
+                      type="button"
+                      onClick={() => void pickAndUpload("files")}
+                      class="flex h-18 w-full items-center justify-center gap-2 rounded-card border border-dashed border-border-strong text-row text-muted hover:bg-hover hover:text-text"
+                    >
+                      <UploadIcon size={14} />
+                      {t("Drop files here to upload to {folder}", {
+                        folder: uploadTarget()?.name ?? t("Drive"),
+                      })}
+                    </button>
+                  </Show>
+                }
               />
-            }
-          >
-            <DriveGrid
-              items={items()}
-              {...loadState(listing, refetch)}
-              label={t("Drive files")}
-              keyOf={driveKey}
-              selectedIndex={selected()}
-              onSelect={selectIndex}
-              onOpen={(index) => open(items()[index])}
-              empty={emptyState()}
-              sectionOf={
-                driveSort() === "modified"
-                  ? (file) => t(driveGroup(file.modified_at, clock()))
-                  : undefined
-              }
-              renderCard={(file) => (
-                <DriveCard
-                  file={file}
-                  account={showAccount() ? accountOf(file.account_id) : undefined}
-                />
-              )}
-              footer={
-                <Show when={uploadAllowed()}>
-                  <button
-                    type="button"
-                    onClick={() => void pickAndUpload("files")}
-                    class="flex h-18 w-full items-center justify-center gap-2 rounded-card border border-dashed border-border-strong text-row text-muted hover:bg-hover hover:text-text"
-                  >
-                    <UploadIcon size={14} />
-                    {t("Drop files here to upload to {folder}", {
-                      folder: uploadTarget()?.name ?? t("Drive"),
-                    })}
-                  </button>
-                </Show>
-              }
-            />
-          </Show>
+            </Show>
+          </div>
         </RowMenu>
         <UploadsPanel />
       </section>

@@ -105,4 +105,5 @@ export const FR_DRIVE: Readonly<Record<string, string>> = {
   "Earlier this week": "Plus tôt cette semaine",
   Earlier: "Plus tôt",
   "Nothing shared with you yet.": "Rien n'a encore été partagé avec toi.",
+  "Drive accounts": "Comptes Drive",
 };

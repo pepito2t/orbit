@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { DriveAccountView, DriveFileView } from "../bindings";
 import { DriveSidebar } from "./DriveSidebar";
 import {
+  driveAccount,
   driveFolders,
   driveSection,
   setDriveAccount,
@@ -92,6 +93,17 @@ describe("DriveSidebar", () => {
     expect(within(places).getByRole("option", { selected: true }).textContent).toBe(
       "Shared with me",
     );
+  });
+
+  it("lists the accounts when there are several; one picked shows only its files", async () => {
+    mockDrive({ "d1:root": [], "d2:root": [] });
+    render(() => <DriveSidebar />);
+    const accounts = await screen.findByRole("listbox", { name: "Drive accounts" });
+    await waitFor(() => expect(accounts.textContent).toContain("d2@gmail.com"));
+    fireEvent.click(within(accounts).getAllByText("d2@gmail.com")[0] as HTMLElement);
+    expect(driveAccount()).toBe("d2");
+    fireEvent.click(within(accounts).getAllByText("d2@gmail.com")[0] as HTMLElement);
+    expect(driveAccount()).toBeNull();
   });
 
   it("opens a top folder under My Drive, which stays marked", async () => {

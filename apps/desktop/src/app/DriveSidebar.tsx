@@ -31,6 +31,7 @@ import {
   driveFolders,
   driveSearch,
   driveSection,
+  setDriveAccount,
   setDriveFolders,
   setDriveSearch,
   setDriveSection,
@@ -55,6 +56,7 @@ type Entry =
   | { kind: "folder"; key: string; folder: DriveFolder; account?: DriveAccountView };
 
 const ROW_HEIGHT = 28;
+const ACCOUNT_ROW_HEIGHT = 32;
 
 const folderKey = (accountId: string, id: string) => `${accountId}:${id}`;
 
@@ -159,6 +161,12 @@ export function DriveSidebar(): JSX.Element {
     setFolderCursor(null);
   });
   const selectedFolder = () => entries().findIndex((entry) => entry.key === folderCursor());
+  const [accountCursor, setAccountCursor] = createSignal<number | null>(null);
+  /** The view shows this account only; picked again, every account. */
+  const pickAccount = (id: string) => {
+    setDriveFolders([]);
+    setDriveAccount(driveAccount() === id ? null : id);
+  };
   const placeIndex = () =>
     placeCursor() ?? PLACES.findIndex((entry) => entry.place === currentPlace());
 
@@ -193,10 +201,51 @@ export function DriveSidebar(): JSX.Element {
           )}
         />
       </div>
-      <Show when={entries().length > 0}>
-        <SectionHeader plain title={t("Folders")} class="mt-2 h-5 px-1" />
+      <Show when={enabled().length > 1}>
+        <SectionHeader plain title={t("Accounts")} class="h-5 px-1" />
         <div
-          class="-mx-2 min-h-0 shrink"
+          class="-mx-2 -mt-4 shrink-0"
+          style={{ height: `${scaledPixels(ACCOUNT_ROW_HEIGHT) * enabled().length}px` }}
+        >
+          <List
+            items={enabled()}
+            label={t("Drive accounts")}
+            rowHeight={ACCOUNT_ROW_HEIGHT}
+            selectedIndex={accountCursor() ?? -1}
+            onSelect={setAccountCursor}
+            onOpen={(index) => {
+              const account = enabled()[index];
+              if (account) pickAccount(account.account_id);
+            }}
+            renderRow={(account) => (
+              // biome-ignore lint/a11y/useKeyWithClickEvents: the list owns the keys (Enter)
+              // biome-ignore lint/a11y/noStaticElementInteractions: the row is a listbox option
+              <div
+                class="flex h-full w-full min-w-0 items-center gap-2 text-row"
+                title={account.email}
+                onClick={() => pickAccount(account.account_id)}
+              >
+                <Avatar name={account.name || account.email} src={account.avatar} size={20} />
+                <span class="flex min-w-0 flex-col leading-tight">
+                  <span
+                    class="truncate"
+                    classList={{
+                      "font-semibold text-accent": driveAccount() === account.account_id,
+                    }}
+                  >
+                    {account.name || account.email}
+                  </span>
+                  <span class="truncate text-[0.6875rem] text-muted">{account.email}</span>
+                </span>
+              </div>
+            )}
+          />
+        </div>
+      </Show>
+      <Show when={entries().length > 0}>
+        <SectionHeader plain title={t("Folders")} class="h-5 px-1" />
+        <div
+          class="-mx-2 -mt-4 min-h-0 shrink"
           style={{ height: `${scaledPixels(ROW_HEIGHT) * entries().length}px` }}
         >
           <List
@@ -240,7 +289,7 @@ function StorageMeter(props: { accountId: string | undefined }): JSX.Element {
   return (
     <Show when={ready(quota)}>
       {(current) => (
-        <div class="mt-2 flex flex-col gap-1.5 px-1">
+        <div class="flex flex-col gap-1.5 px-1">
           <SectionHeader plain title={t("Storage")} class="h-5" />
           <Show when={share() !== null}>
             <div
