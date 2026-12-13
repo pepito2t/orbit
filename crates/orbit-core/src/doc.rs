@@ -26,6 +26,15 @@ pub struct Vault {
     pub notes: bool,
 }
 
+impl Vault {
+    /// A folder on an SSH host (ADR 0070): `ssh://<host><absolute path>` → host and path.
+    pub fn remote(&self) -> Option<(&str, &str)> {
+        let rest = self.path.strip_prefix("ssh://")?;
+        let slash = rest.find('/')?;
+        Some(rest.split_at(slash))
+    }
+}
+
 /// The files a vault scan picks up (ADR 0065). Markdown files are docs; the other kinds are
 /// plain files the folder tree lists, a view opens and vault file sync carries whole.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -97,6 +106,22 @@ mod tests {
         assert_eq!(FileKind::of("Plan.MD"), None);
         assert_eq!(FileKind::of(".base"), None);
         assert_eq!(FileKind::of("Projets.md/Plan"), None);
+    }
+
+    #[test]
+    fn a_vault_over_ssh_splits_into_host_and_path() {
+        let vault = |path: &str| Vault {
+            id: Uuid::nil(),
+            path: path.into(),
+            name: "n".into(),
+            notes: false,
+        };
+        assert_eq!(
+            vault("ssh://dev@box:2222/srv/notes").remote(),
+            Some(("dev@box:2222", "/srv/notes"))
+        );
+        assert_eq!(vault("/Users/ana/Notes").remote(), None);
+        assert_eq!(vault("ssh://box").remote(), None);
     }
 
     #[test]

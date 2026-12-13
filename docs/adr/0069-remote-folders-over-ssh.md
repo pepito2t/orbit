@@ -1,6 +1,6 @@
 # 0069. Note folders on another machine, over SSH
 
-Date: 2026-12-13 · Status: accepted
+Date: 2026-12-13 · Status: accepted, amended by 0070 (remote folders became vaults)
 
 ## Context
 

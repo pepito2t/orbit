@@ -44,7 +44,7 @@ impl VaultWatchers {
 /// Off: folders are read at startup only, and edits made outside Orbit wait for the next one.
 const WATCH_PAUSED_SETTING: &str = "vault_watch_paused";
 
-async fn watching(store: &Store) -> bool {
+pub(crate) async fn watching(store: &Store) -> bool {
     match store.setting::<bool>(WATCH_PAUSED_SETTING).await {
         Ok(paused) => !paused,
         Err(error) => {
@@ -160,6 +160,23 @@ pub(crate) fn record_plain_files(vault: Uuid, files: Vec<ScannedFile>) -> bool {
     true
 }
 
+/// The subfolders of each vault over SSH, as its last scan listed them: no local folder to read.
+static REMOTE_FOLDERS: LazyLock<Mutex<HashMap<Uuid, Vec<String>>>> = LazyLock::new(Mutex::default);
+
+fn record_remote_folders(vault: Uuid, folders: Vec<String>) -> bool {
+    let Ok(mut known) = REMOTE_FOLDERS.lock() else {
+        return false;
+    };
+    known.insert(vault, folders.clone()) != Some(folders)
+}
+
+fn remote_folders(vault: Uuid) -> Vec<String> {
+    REMOTE_FOLDERS
+        .lock()
+        .map(|known| known.get(&vault).cloned().unwrap_or_default())
+        .unwrap_or_default()
+}
+
 fn plain_files(vault: Uuid) -> Vec<ScannedFile> {
     PLAIN_FILES
         .lock()
@@ -196,7 +213,6 @@ pub(crate) fn pair_moves<'a>(
 
 /// Brings the database in line with the vault folder. Returns true if anything changed.
 pub async fn sync_vault(store: &Store, vault: &Vault) -> anyhow::Result<bool> {
-    let root = PathBuf::from(&vault.path);
     let known: HashMap<String, VaultFile> = store
         .vaults()
         .files(vault.id)
@@ -205,15 +221,24 @@ pub async fn sync_vault(store: &Store, vault: &Vault) -> anyhow::Result<bool> {
         .map(|file| (file.rel_path.clone(), file))
         .collect();
 
-    // Disk work runs off the async threads: scanning and reading can take a while on big vaults.
-    let scan_root = root.clone();
+    // Disk and network work runs off the async threads: big vaults take a while.
     let known_times: HashMap<String, i64> = known
         .iter()
         .map(|(path, file)| (path.clone(), file.modified_ms))
         .collect();
-    let (scanned, changed, evicted, plain) =
-        tokio::task::spawn_blocking(move || scan_folder(&scan_root, known_times)).await??;
-    let plain_changed = record_plain_files(vault.id, plain);
+    let target = vault.clone();
+    let ((scanned, changed, evicted, plain), folders_changed) =
+        tokio::task::spawn_blocking(move || -> anyhow::Result<(FolderScan, bool)> {
+            match target.remote() {
+                Some((host, root)) => {
+                    let (scan, folders) = crate::remote_folders::scan(host, root, &known_times)?;
+                    Ok((scan, record_remote_folders(target.id, folders)))
+                }
+                None => Ok((scan_folder(Path::new(&target.path), known_times)?, false)),
+            }
+        })
+        .await??;
+    let plain_changed = record_plain_files(vault.id, plain) || folders_changed;
 
     let on_disk: HashSet<&str> = scanned.iter().map(|file| file.rel_path.as_str()).collect();
     let removed: Vec<&VaultFile> = known
@@ -327,6 +352,7 @@ pub fn start(app: &AppHandle) {
     tauri::async_runtime::spawn(async move {
         let store = app.state::<Store>().inner().clone();
         set_up_notes_folder(&app, &store).await;
+        crate::remote_folders::mount_all(&store).await;
         let vaults = match store.vaults().list().await {
             Ok(vaults) => vaults,
             Err(error) => {
@@ -337,7 +363,9 @@ pub fn start(app: &AppHandle) {
         let watching = watching(&store).await;
         for vault in vaults {
             resync(&app, &store, &vault).await;
-            if watching {
+            if vault.remote().is_some() {
+                crate::remote_folders::poll(&app, vault);
+            } else if watching {
                 watch(&app, vault);
             }
         }
@@ -367,7 +395,7 @@ pub(crate) async fn rescan(store: &Store, vault: &Vault) -> anyhow::Result<bool>
     }
 }
 
-async fn resync(app: &AppHandle, store: &Store, vault: &Vault) {
+pub(crate) async fn resync(app: &AppHandle, store: &Store, vault: &Vault) {
     match rescan(store, vault).await {
         Ok(true) => {
             mark_seen(store).await;
@@ -392,7 +420,11 @@ fn touches_visible_path(root: &Path, paths: &[PathBuf]) -> bool {
         })
 }
 
+/// Watches a local vault; one over SSH is polled instead (`remote_folders::poll`).
 pub(crate) fn watch(app: &AppHandle, vault: Vault) {
+    if vault.remote().is_some() {
+        return;
+    }
     let (sender, mut receiver) = mpsc::unbounded_channel::<()>();
     let root = PathBuf::from(&vault.path);
     // notify calls this closure on its own thread; the channel hands events to the async task.
@@ -477,15 +509,19 @@ pub async fn vault_trees(store: State<'_, Store>) -> Result<Vec<VaultTree>, Comm
             .into_iter()
             .map(|file| file.rel_path)
             .collect();
-        let root = PathBuf::from(&vault.path);
-        let folders = tokio::task::spawn_blocking(move || crate::note_tree::list_folders(&root))
-            .await
-            .map_err(CommandError::internal)?
-            .unwrap_or_else(|error| {
-                // An unreachable folder already shows its own notice: only its files are listed.
-                tracing::debug!(%error, "folders not listed");
-                Vec::new()
-            });
+        let folders = if vault.remote().is_some() {
+            remote_folders(vault.id)
+        } else {
+            let root = PathBuf::from(&vault.path);
+            tokio::task::spawn_blocking(move || crate::note_tree::list_folders(&root))
+                .await
+                .map_err(CommandError::internal)?
+                .unwrap_or_else(|error| {
+                    // An unreachable folder already shows its own notice: only its files are listed.
+                    tracing::debug!(%error, "folders not listed");
+                    Vec::new()
+                })
+        };
         trees.push(VaultTree {
             vault,
             files,
@@ -607,7 +643,7 @@ pub async fn reveal_vault(
         .find(|vault| vault.id == id)
         .ok_or_else(|| CommandError::invalid("This vault isn't in Orbit."))?;
     app.opener()
-        .reveal_item_in_dir(&vault.path)
+        .reveal_item_in_dir(crate::remote_folders::local_root(&vault)?)
         .map_err(CommandError::internal)
 }
 

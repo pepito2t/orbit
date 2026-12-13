@@ -72,10 +72,10 @@ pub(crate) struct VaultLocation {
     pub notes: bool,
 }
 
-pub(crate) async fn vault_location(
+async fn vault_file(
     store: &Store,
     block: Uuid,
-) -> Result<Option<VaultLocation>, CommandError> {
+) -> Result<Option<(VaultFile, orbit_core::Vault)>, CommandError> {
     let Some(file) = store.vaults().file_of_block(block).await? else {
         return Ok(None);
     };
@@ -86,7 +86,41 @@ pub(crate) async fn vault_location(
         .into_iter()
         .find(|vault| vault.id == file.vault_id)
         .ok_or(CommandError::NotFound)?;
-    let path = Path::new(&vault.path).join(&file.rel_path);
+    Ok(Some((file, vault)))
+}
+
+/// A note of a folder over SSH (ADR 0070): opened and saved there, nothing else yet.
+pub(crate) struct RemoteNote {
+    pub file: VaultFile,
+    pub vault_name: String,
+    pub host: String,
+    pub root: String,
+}
+
+pub(crate) async fn remote_note(
+    store: &Store,
+    block: Uuid,
+) -> Result<Option<RemoteNote>, CommandError> {
+    Ok(vault_file(store, block).await?.and_then(|(file, vault)| {
+        let (host, root) = vault.remote()?;
+        Some(RemoteNote {
+            host: host.to_owned(),
+            root: root.to_owned(),
+            vault_name: vault.name.clone(),
+            file,
+        })
+    }))
+}
+
+/// A note's file on this computer. A note of a folder over SSH is refused: callers write files.
+pub(crate) async fn vault_location(
+    store: &Store,
+    block: Uuid,
+) -> Result<Option<VaultLocation>, CommandError> {
+    let Some((file, vault)) = vault_file(store, block).await? else {
+        return Ok(None);
+    };
+    let path = crate::remote_folders::local_root(&vault)?.join(&file.rel_path);
     Ok(Some(VaultLocation {
         file,
         vault_name: vault.name,
@@ -159,6 +193,10 @@ pub(crate) fn resolve_links(
 #[tauri::command]
 #[specta::specta]
 pub async fn get_doc(store: State<'_, Store>, id: Uuid) -> Result<DocPayload, CommandError> {
+    if let Some(note) = remote_note(&store, id).await? {
+        let (modified_ms, markdown) = crate::remote_folders::read_note(&note).await?;
+        return vault_payload(&store, note.file, note.vault_name, markdown, modified_ms).await;
+    }
     // Docs of the notes folder are Orbit docs: the editor works on their CRDT.
     if let Some(location) = vault_location(&store, id)
         .await?
@@ -166,30 +204,14 @@ pub async fn get_doc(store: State<'_, Store>, id: Uuid) -> Result<DocPayload, Co
     {
         let modified_ms = modified_ms(&location.path)?;
         let markdown = tokio::fs::read_to_string(&location.path).await?;
-        let stems = stems_of(&store.vaults().files(location.file.vault_id).await?);
-        let wikilinks = extract_links(&markdown)
-            .into_iter()
-            .filter_map(|link| match link.target {
-                LinkTarget::Wiki(name) => {
-                    let block_id = *stems.get(&name.to_lowercase())?;
-                    Some(WikiTarget { name, block_id })
-                }
-                LinkTarget::Block(_) => None,
-            })
-            .collect();
-        return Ok(DocPayload {
-            snapshot: None,
-            base_snapshot: None,
+        return vault_payload(
+            &store,
+            location.file,
+            location.vault_name,
             markdown,
-            version: None,
-            file_edit: None,
-            vault: Some(VaultDocInfo {
-                vault_name: location.vault_name,
-                rel_path: location.file.rel_path,
-                modified_ms,
-                wikilinks,
-            }),
-        });
+            modified_ms,
+        )
+        .await;
     }
     let file_edit = store
         .docs()
@@ -208,6 +230,40 @@ pub async fn get_doc(store: State<'_, Store>, id: Uuid) -> Result<DocPayload, Co
         markdown: content.map(|c| c.markdown).unwrap_or_default(),
         vault: None,
         file_edit,
+    })
+}
+
+/// A vault note as the editor gets it: the file's text, its time and its resolved wikilinks.
+async fn vault_payload(
+    store: &Store,
+    file: VaultFile,
+    vault_name: String,
+    markdown: String,
+    modified_ms: i64,
+) -> Result<DocPayload, CommandError> {
+    let stems = stems_of(&store.vaults().files(file.vault_id).await?);
+    let wikilinks = extract_links(&markdown)
+        .into_iter()
+        .filter_map(|link| match link.target {
+            LinkTarget::Wiki(name) => {
+                let block_id = *stems.get(&name.to_lowercase())?;
+                Some(WikiTarget { name, block_id })
+            }
+            LinkTarget::Block(_) => None,
+        })
+        .collect();
+    Ok(DocPayload {
+        snapshot: None,
+        base_snapshot: None,
+        markdown,
+        version: None,
+        file_edit: None,
+        vault: Some(VaultDocInfo {
+            vault_name,
+            rel_path: file.rel_path,
+            modified_ms,
+            wikilinks,
+        }),
     })
 }
 
@@ -256,12 +312,25 @@ pub(crate) async fn write_doc(
         .collect();
 
     let written_ms;
-    let location = vault_location(store, id)
-        .await?
-        .filter(|location| !location.notes);
-    let in_vault = location.is_some();
-    let (snapshot, stored) = match location {
-        Some(mut location) => {
+    let remote = remote_note(store, id).await?;
+    let location = match remote {
+        Some(_) => None,
+        None => vault_location(store, id)
+            .await?
+            .filter(|location| !location.notes),
+    };
+    let in_vault = location.is_some() || remote.is_some();
+    let (snapshot, stored) = match (remote, location) {
+        (Some(mut note), _) => {
+            let expected = expected_modified_ms
+                .ok_or_else(|| CommandError::invalid("The file date is missing."))?;
+            note.file.modified_ms =
+                crate::remote_folders::write_note(&note, expected, markdown.clone()).await?;
+            store.vaults().upsert_file(&note.file).await?;
+            written_ms = Some(note.file.modified_ms as f64);
+            (None, None)
+        }
+        (None, Some(mut location)) => {
             // Never overwrite an edit made outside Orbit since this editor loaded the note.
             // The editor's own copy of the time matters: the watcher refreshes the stored one.
             let expected = expected_modified_ms
@@ -281,7 +350,7 @@ pub(crate) async fn write_doc(
             written_ms = Some(location.file.modified_ms as f64);
             (None, None)
         }
-        None => {
+        (None, None) => {
             // Same guard for Orbit docs: an MCP write since this editor loaded wins over it.
             let current = store.docs().get(id).await?;
             let stored = current.as_ref().map(|c| to_millis(c.updated_at));

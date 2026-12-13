@@ -229,6 +229,8 @@ async fn round(app: &AppHandle) -> Option<Result<usize, SyncError>> {
                 .list()
                 .await?
                 .into_iter()
+                // Folders over SSH live on their server: other devices reach it themselves.
+                .filter(|vault| vault.remote().is_none())
                 .map(|vault| VaultDir {
                     kinds: if vault.notes {
                         orbit_core::FileKind::PLAIN.to_vec()

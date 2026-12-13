@@ -1,7 +1,7 @@
 //! Front-matter properties of the notes of a folder, for bases (ADR 0066): read from the files,
 //! written back to them. Orbit's own `orbit-*` lines are never shown nor changed.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use orbit_core::ports::VaultRepository;
 use orbit_core::Uuid;
@@ -118,7 +118,7 @@ async fn vault_root(store: &Store, vault: Uuid) -> Result<orbit_core::Vault, Com
 #[tauri::command]
 #[specta::specta]
 pub async fn note_rows(store: State<'_, Store>, vault: Uuid) -> Result<Vec<NoteRow>, CommandError> {
-    let root = PathBuf::from(vault_root(&store, vault).await?.path);
+    let root = crate::remote_folders::local_root(&vault_root(&store, vault).await?)?;
     let files = store.vaults().live_files(vault).await?;
     // shortcut: every note is read on each refresh; cache by file time if folders of thousands of notes feel slow.
     tokio::task::spawn_blocking(move || {
