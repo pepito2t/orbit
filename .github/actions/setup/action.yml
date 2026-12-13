@@ -5,6 +5,10 @@ inputs:
     description: Extra Rust targets, comma-separated (the macOS universal build needs both Apple ones)
     required: false
     default: ""
+  rust:
+    description: Install the Rust toolchain, its cache and the native system deps ("false" for frontend-only jobs)
+    required: false
+    default: "true"
 runs:
   using: composite
   steps:
@@ -17,6 +21,7 @@ runs:
     - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
     # The version and components come from rust-toolchain.toml; rustup is on every hosted runner.
     - name: Rust toolchain
+      if: inputs.rust == 'true'
       shell: bash
       env:
         TARGETS: ${{ inputs.rust-targets }}
@@ -24,15 +29,16 @@ runs:
         rustup toolchain install
         if [ -n "$TARGETS" ]; then rustup target add ${TARGETS//,/ }; fi
     - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      if: inputs.rust == 'true'
     - name: Linux system dependencies
-      if: runner.os == 'Linux'
+      if: runner.os == 'Linux' && inputs.rust == 'true'
       shell: bash
       run: |
         sudo apt-get update
         sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev patchelf libxdo-dev libssl-dev xvfb
     # aws-lc-sys needs NASM on x86_64 Windows, which the runner lacks: use its prebuilt objects.
     - name: Windows build settings
-      if: runner.os == 'Windows'
+      if: runner.os == 'Windows' && inputs.rust == 'true'
       shell: bash
       run: echo "AWS_LC_SYS_PREBUILT_NASM=1" >> "$GITHUB_ENV"
     - shell: bash
