@@ -324,7 +324,7 @@ describe("Home dashboard", () => {
     const calls: [string, unknown][] = [];
     mockWorld({
       connected: true,
-      events: [{ ...event("e1", "Sync", 30, 60), meet: "https://meet.example/abc" }],
+      events: [{ ...event("e1", "Sync", -10, 60), meet: "https://meet.example/abc" }],
       threads: [thread("m1", "Priya Shah", "Launch date")],
       calls,
     });
@@ -386,18 +386,34 @@ describe("Home dashboard", () => {
     expect(line.title).toBe("Offsite, Busy, Holiday");
   });
 
-  it("opens on the designed columns and keeps the other cards for Add card", async () => {
+  it("opens on the designed columns and offers the other cards from a card's right-click", async () => {
     mockWorld({ connected: true, files: ["Roadmap"] });
     render(() => <HomeView paneIndex={0} focused={false} />);
     await within(await card("Drive")).findByText("Roadmap");
     expect(column(0)).toEqual(["Today", "Due today", "Drive"]);
     expect(column(1)).toEqual(["Inbox", "What changed"]);
+    expect(screen.queryByRole("button", { name: "Add card" })).toBeNull();
 
     const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: "Add card" }));
-    await user.click(await screen.findByRole("menuitem", { name: "Forges" }));
+    const header = (await card("Drive")).querySelector("header") as HTMLElement;
+    await user.pointer({ keys: "[MouseRight]", target: header });
+    await user.click(await screen.findByRole("menuitem", { name: "Show Forges" }));
     await card("Forges");
     expect(column(0)).toEqual(["Today", "Due today", "Drive", "Forges"]);
+  });
+
+  it("keeps Add card on screen once every card is hidden", async () => {
+    const all = ["today", "tasks", "drive", "forges", "agents", "notes", "mail", "activity"];
+    localStorage.setItem(
+      "orbit.home.layout",
+      JSON.stringify({ version: 3, left: all.slice(0, 6), right: all.slice(6), hidden: all }),
+    );
+    mockWorld({ connected: true });
+    render(() => <HomeView paneIndex={0} focused={false} />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Add card" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Drive" }));
+    await card("Drive");
   });
 
   it("shows a saved grid's cards in the designed columns, the extra ones under Drive", async () => {
@@ -442,8 +458,7 @@ describe("Home dashboard", () => {
     expect(column(0)).toEqual(["Drive"]);
     expect(column(1)).toEqual(["Inbox", "Today", "What changed"]);
 
-    await user.click(screen.getByRole("button", { name: "Add card" }));
-    await user.click(await screen.findByRole("menuitem", { name: "Reset layout" }));
+    await rightClick("Drive", "Reset layout");
     expect(localStorage.getItem("orbit.home.layout")).toBeNull();
     await waitFor(() => expect(column(0)).toEqual(["Today", "Due today", "Drive"]));
   });

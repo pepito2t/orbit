@@ -256,8 +256,8 @@ function cardTitle(id: CardId): string {
 }
 
 const row = `${listRow} h-10 px-2`;
-const meta = "shrink-0 text-meta text-muted";
-const time = "shrink-0 font-mono text-mono text-muted tabular-nums";
+const meta = "shrink-0 text-meta text-faint";
+const time = "shrink-0 font-mono text-mono text-faint tabular-nums";
 
 function Subheading(props: { title: string }): JSX.Element {
   return <SectionHeader plain as="div" title={props.title} class="px-2 pt-2 pb-1" />;
@@ -421,11 +421,16 @@ export function HomeDashboard(props: HomeDashboardProps): JSX.Element {
                   />
                   <span
                     class="w-28 shrink-0 truncate"
-                    classList={{ "font-semibold": thread.unread > 0 }}
+                    classList={{ "font-semibold": thread.unread > 0, "text-muted": !thread.unread }}
                   >
                     {thread.people[0] ?? t("Me")}
                   </span>
-                  <span class="min-w-0 flex-1 truncate text-muted">{thread.subject}</span>
+                  <span
+                    class="min-w-0 flex-1 truncate"
+                    classList={{ "text-muted": thread.unread > 0, "text-faint": !thread.unread }}
+                  >
+                    {thread.subject}
+                  </span>
                   <span class={time}>{localTime(new Date(thread.last_at))}</span>
                   <Show
                     when={thread.unread > 0}
@@ -593,8 +598,14 @@ export function HomeDashboard(props: HomeDashboardProps): JSX.Element {
         },
       ],
       [{ label: t("Hide"), run: () => commit(hideCard(current, id)) }],
+      current.hidden.map((hiddenId) => ({
+        label: t("Show {card}", { card: cardTitle(hiddenId) }),
+        run: () => commit(showCard(current, hiddenId)),
+      })),
+      [{ label: t("Reset layout"), run: () => commit(null) }],
     ];
   };
+  const noCardShown = () => !(Object.keys(rendered) as CardId[]).some(shown);
 
   const column = (name: Column) => (
     // Keyed by id: a card keeps its state when another moves.
@@ -652,42 +663,38 @@ export function HomeDashboard(props: HomeDashboardProps): JSX.Element {
           >
             <div class="flex min-h-0 flex-col gap-3.5 @min-[720px]:overflow-y-auto">
               {column("left")}
-              <div class="flex">
-                <DropdownMenu>
-                  <DropdownMenu.Trigger
-                    class={`${ghostButton} h-7 gap-1.5 px-2 text-meta font-normal`}
-                  >
-                    <Plus size={13} />
-                    {t("Add card")}
-                  </DropdownMenu.Trigger>
-                  <DropdownMenu.Portal>
-                    <DropdownMenu.Content class={menuContent}>
-                      <For
-                        each={layout().hidden}
-                        fallback={
-                          <p class="px-2 py-1.5 text-meta text-muted">
-                            {t("Every card is shown.")}
-                          </p>
-                        }
-                      >
-                        {(id) => (
-                          <DropdownMenu.Item
-                            class={menuItem}
-                            onSelect={() => commit(showCard(layout(), id))}
-                          >
-                            <Dynamic component={cardIcon(id)} size={14} class="text-muted" />
-                            {cardTitle(id)}
-                          </DropdownMenu.Item>
-                        )}
-                      </For>
-                      <DropdownMenu.Separator class="my-1 border-border" />
-                      <DropdownMenu.Item class={menuItem} onSelect={() => commit(null)}>
-                        {t("Reset layout")}
-                      </DropdownMenu.Item>
-                    </DropdownMenu.Content>
-                  </DropdownMenu.Portal>
-                </DropdownMenu>
-              </div>
+              <Show when={noCardShown()}>
+                <div class="flex">
+                  <DropdownMenu>
+                    <DropdownMenu.Trigger
+                      class={`${ghostButton} h-7 gap-1.5 px-2 text-meta font-normal`}
+                    >
+                      <Plus size={13} />
+                      {t("Add card")}
+                    </DropdownMenu.Trigger>
+                    <DropdownMenu.Portal>
+                      <DropdownMenu.Content class={menuContent}>
+                        {/* Only shown once every card is hidden, What changed included. */}
+                        <For each={layout().hidden}>
+                          {(id) => (
+                            <DropdownMenu.Item
+                              class={menuItem}
+                              onSelect={() => commit(showCard(layout(), id))}
+                            >
+                              <Dynamic component={cardIcon(id)} size={14} class="text-muted" />
+                              {cardTitle(id)}
+                            </DropdownMenu.Item>
+                          )}
+                        </For>
+                        <DropdownMenu.Separator class="my-1 border-border" />
+                        <DropdownMenu.Item class={menuItem} onSelect={() => commit(null)}>
+                          {t("Reset layout")}
+                        </DropdownMenu.Item>
+                      </DropdownMenu.Content>
+                    </DropdownMenu.Portal>
+                  </DropdownMenu>
+                </div>
+              </Show>
             </div>
             <div class="flex min-h-0 flex-col gap-5 @min-[720px]:overflow-y-auto">
               {column("right")}
@@ -841,7 +848,7 @@ function TasksCard(props: {
         <Show when={task.tags[0]}>{(tag) => <TagPill tag={tag()} />}</Show>
         <span
           class="shrink-0 text-meta"
-          classList={{ "text-danger": when().overdue, "text-muted": !when().overdue }}
+          classList={{ "text-danger": when().overdue, "text-faint": !when().overdue }}
         >
           {task.due === props.today ? t("Today") : when().label}
         </span>

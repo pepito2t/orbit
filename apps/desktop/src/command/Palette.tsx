@@ -66,7 +66,7 @@ const KIND_TINT: Record<BlockKind, Tint> = {
 function IconTile(props: { tint: Tint; children: JSX.Element }): JSX.Element {
   return (
     <span
-      class={`flex size-6.5 shrink-0 items-center justify-center rounded-key bg-current/12 ${TINT_TEXT[props.tint]}`}
+      class={`flex size-5.5 shrink-0 items-center justify-center rounded-key bg-current/8 ${TINT_TEXT[props.tint]}`}
     >
       {props.children}
     </span>
@@ -259,7 +259,7 @@ export function Palette(props: PaletteProps): JSX.Element {
           class="h-13 min-w-0 flex-1 bg-transparent text-[0.9375rem] text-text placeholder:text-muted focus:outline-none"
         />
         <button type="button" aria-label={t("Close")} onClick={close} class="shrink-0">
-          <Kbd>{t("Esc")}</Kbd>
+          <Kbd large>{t("esc")}</Kbd>
         </button>
       </div>
       <Show when={groups().length > 0}>
@@ -302,7 +302,12 @@ export function Palette(props: PaletteProps): JSX.Element {
               <>
                 <Show when={groupTitle(item, items()[index() - 1])}>
                   {(title) => (
-                    <SectionHeader plain as="div" title={title()} class="px-2.5 pt-2.5 pb-1" />
+                    <SectionHeader
+                      plain
+                      as="div"
+                      title={title()}
+                      class="px-2.5 pt-2.5 pb-1 *:text-faint"
+                    />
                   )}
                 </Show>
                 {/* biome-ignore lint/a11y: options stay unfocusable; the combobox owns focus and keys */}
@@ -321,7 +326,7 @@ export function Palette(props: PaletteProps): JSX.Element {
                       </IconTile>
                       <span class="min-w-0 flex-1 truncate">{item.file.name}</span>
                       <Show when={item.file.owner}>
-                        {(owner) => <span class="shrink-0 text-meta text-muted">{owner()}</span>}
+                        {(owner) => <span class="shrink-0 text-meta text-faint">{owner()}</span>}
                       </Show>
                     </>
                   ) : item.type === "command" ? (
@@ -344,7 +349,7 @@ export function Palette(props: PaletteProps): JSX.Element {
                         <RowIcon id={item.block.id} kind={item.block.kind} size={14} />
                       </IconTile>
                       <span class="min-w-0 flex-1 truncate">{displayTitle(item.block)}</span>
-                      <span class="shrink-0 font-mono text-mono text-muted">
+                      <span class="shrink-0 font-mono text-mono text-faint">
                         {shortTime(new Date(item.block.updated_at))}
                       </span>
                     </>
@@ -358,17 +363,17 @@ export function Palette(props: PaletteProps): JSX.Element {
           </For>
         </Show>
       </div>
-      <div class="flex h-9 items-center gap-4 border-t border-border px-4 text-meta text-muted">
+      <div class="flex h-10 items-center gap-4 border-t border-border px-4 text-meta text-faint">
         <span class="flex shrink-0 items-center gap-1.5 whitespace-nowrap">
-          <Kbd>↑↓</Kbd>
+          <Kbd large>↑↓</Kbd>
           {t("navigate")}
         </span>
         <span class="flex shrink-0 items-center gap-1.5 whitespace-nowrap">
-          <Kbd>↵</Kbd>
+          <Kbd large>↵</Kbd>
           {t("open")}
         </span>
         <span class="flex shrink-0 items-center gap-1.5 whitespace-nowrap">
-          <Shortcut keys="mod+enter" />
+          <Shortcut keys="mod+enter" large />
           {t("ask agent")}
         </span>
         <button

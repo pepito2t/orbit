@@ -388,7 +388,7 @@ export const FR_B: Readonly<Record<string, string>> = {
   "Client ID GitHub": "Client ID GitHub",
   "Client ID (Ov23…)": "Client ID (Ov23…)",
   Continue: "Continuer",
-  "Orbit {version} is available.": "Orbit {version} est disponible.",
+  "Orbit {version} is available": "Orbit {version} est disponible",
   Update: "Mettre à jour",
   Dismiss: "Ignorer",
   "Couldn't check for updates.": "Impossible de vérifier les mises à jour.",

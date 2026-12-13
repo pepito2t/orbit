@@ -29,14 +29,14 @@ export const TINT_BG: Record<Tint, string> = {
 };
 
 const RADIUS = 9;
-const GAP_DEGREES = 70;
+const GAP_DEGREES = 76;
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
 const DASH = (CIRCUMFERENCE * (360 - GAP_DEGREES)) / 360;
-/** The satellite sits in the middle of the opening, top right. */
-const DOT_ANGLE = (-(GAP_DEGREES / 2 + 10) * Math.PI) / 180;
+/** The satellite caps the arc's upper end, at the top of the opening. */
+const DOT_ANGLE = (-(GAP_DEGREES / 2) * Math.PI) / 180;
 
 /**
- * Orbit's signature: a thin ring open at the top with a dot on its orbit. 13 before a section
+ * Orbit's signature: a thin ring open to the right, a dot capping its upper end. 13 before a section
  * title, 24 before a greeting, 40–52 in empty states and wizards.
  */
 export function OrbitRing(props: {
@@ -68,12 +68,12 @@ export function OrbitRing(props: {
         stroke-width={stroke()}
         stroke-linecap="round"
         stroke-dasharray={`${DASH} ${CIRCUMFERENCE}`}
-        transform="rotate(-10 12 12)"
+        transform={`rotate(${GAP_DEGREES / 2} 12 12)`}
       />
       <circle
         cx={12 + RADIUS * Math.cos(DOT_ANGLE)}
         cy={12 + RADIUS * Math.sin(DOT_ANGLE)}
-        r={stroke() * 0.9}
+        r={stroke() * 1.2}
         fill="currentColor"
       />
     </svg>

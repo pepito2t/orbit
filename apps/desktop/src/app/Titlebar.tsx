@@ -2,19 +2,20 @@ import ArrowLeft from "lucide-solid/icons/arrow-left";
 import ArrowRight from "lucide-solid/icons/arrow-right";
 import Search from "lucide-solid/icons/search";
 import Sparkles from "lucide-solid/icons/sparkles";
-import { type JSX, Show } from "solid-js";
+import { createResource, type JSX, Show } from "solid-js";
+import { commands } from "../bindings";
 import { t } from "../i18n";
 import { IS_MAC } from "../keymap/keymap";
 import { overrides } from "../keymap/overrides";
 import { Shortcut } from "../ui/Shortcut";
 import { panelOpen, toggleAgentPanel } from "./agents";
 import { useRailBadges } from "./badges";
-import { type Block, displayTitle } from "./blocks";
-import { subViewLabel } from "./breadcrumb";
+import { type Block, dataVersion, displayTitle, ready } from "./blocks";
+import { moduleTitle, subViewLabel } from "./breadcrumb";
+import { switchableForges } from "./forges";
 import { back, focusedPane, forward } from "./layout";
-import { moduleForKind, moduleMeta } from "./modules";
+import { moduleForKind } from "./modules";
 import { activeRoute, layout, setPaletteOpen, updateLayout } from "./state";
-import { RowIcon } from "./tasks";
 
 const navButton =
   "flex size-7 items-center justify-center rounded-key text-muted hover:bg-hover hover:text-text disabled:text-faint disabled:hover:bg-transparent";
@@ -30,13 +31,16 @@ export function Titlebar(props: { block?: Block | null }): JSX.Element {
   };
   const moduleLabel = () => {
     const route = activeRoute();
-    if (route?.type === "module") return moduleMeta(route.module).label;
-    return props.block ? moduleMeta(moduleForKind(props.block.kind)).label : "";
+    if (route?.type === "module") return moduleTitle(route.module);
+    return props.block ? moduleTitle(moduleForKind(props.block.kind)) : "";
   };
+  // Several forge accounts name the inbox by the accounts it shows.
+  const [forgeAccounts] = createResource(dataVersion, () => commands.forgeAccounts());
 
   const subView = () => {
     const route = activeRoute();
-    return route?.type === "module" ? subViewLabel(route.module) : null;
+    if (route?.type !== "module") return null;
+    return subViewLabel(route.module, switchableForges(ready(forgeAccounts) ?? []));
   };
 
   // Pixels, not rem: the native traffic lights keep their place whatever the text size or density.
@@ -66,10 +70,7 @@ export function Titlebar(props: { block?: Block | null }): JSX.Element {
         <ArrowRight size={15} />
       </button>
 
-      <nav
-        aria-label={t("Breadcrumb")}
-        class="pointer-events-none flex min-w-0 items-center gap-1.5"
-      >
+      <nav aria-label={t("Breadcrumb")} class="pointer-events-none flex min-w-0 items-center gap-1">
         <span class="text-muted">{moduleLabel()}</span>
         <Show when={subView()}>
           {(label) => (
@@ -84,11 +85,10 @@ export function Titlebar(props: { block?: Block | null }): JSX.Element {
         <Show when={activeRoute()?.type === "block" && props.block}>
           {(block) => (
             <>
-              <span aria-hidden="true" class="text-faint">
+              <span aria-hidden="true" class="text-muted">
                 /
               </span>
-              <RowIcon id={block().id} kind={block().kind} size={14} />
-              <span class="truncate">{displayTitle(block())}</span>
+              <span class="truncate text-muted">{displayTitle(block())}</span>
             </>
           )}
         </Show>

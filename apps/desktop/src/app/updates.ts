@@ -55,12 +55,12 @@ function offer(version: string): void {
     .postNotification({
       kind: "system.update",
       dedupe_key: `update:${version}`,
-      title: t("Orbit {version} is available.", { version }),
+      title: t("Orbit {version} is available", { version }),
       body: "",
       data: { url: null, sender: null, chat: null, session: null },
     })
     .catch((error: unknown) => console.warn("cannot post the update notification", error));
-  showToast(t("Orbit {version} is available.", { version }), "info", {
+  showToast(t("Orbit {version} is available", { version }), "info", {
     detail: t("Restart takes a few seconds. Nothing is lost."),
     icon: Download,
     actions: [
