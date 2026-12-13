@@ -37,8 +37,8 @@ export const FR_WHATSAPP: Readonly<Record<string, string>> = {
   "Link a device": "Connecter un appareil",
   "On your phone, open WhatsApp › Settings › Linked devices › Link a device and scan the QR code Orbit shows, or link with your phone number and type the code Orbit gives.":
     "Sur ton téléphone, ouvre WhatsApp › Réglages › Appareils connectés › Connecter un appareil et scanne le QR code qu'Orbit affiche, ou connecte-toi avec ton numéro et tape le code qu'Orbit donne.",
-  "WhatsApp joins the rail: read a chat, answer it, and get a notification for each new message.":
-    "WhatsApp rejoint la barre : lis une conversation, réponds, et reçois une notification à chaque nouveau message.",
+  "WhatsApp joins Messages in the rail: read a chat, answer it, and get a notification for each new message.":
+    "WhatsApp rejoint Messages dans la barre : lis une conversation, réponds, et reçois une notification à chaque nouveau message.",
   "No pairing in progress.": "Aucune liaison en cours.",
   "Signed out of WhatsApp: link Orbit again in Settings › Apps.":
     "Déconnecté de WhatsApp : lie à nouveau Orbit dans Réglages › Apps.",
@@ -74,4 +74,6 @@ export const FR_WHATSAPP: Readonly<Record<string, string>> = {
   "Opens the chat in {app}, to start a video call from there":
     "Ouvre la discussion dans {app}, pour lancer un appel vidéo depuis là",
   "Couldn't open {app}.": "Impossible d'ouvrir {app}.",
+  "Messaging app": "App de messagerie",
+  "Switch between WhatsApp and Telegram": "Passer de WhatsApp à Telegram et inversement",
 };

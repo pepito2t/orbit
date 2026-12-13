@@ -5,6 +5,7 @@ import { gitSidebarTitle } from "./GitSidebar";
 import { type GitPlace, gitRepo, shownPlace } from "./git";
 import type { ModuleId } from "./layout";
 import { MAILBOX_LABELS, placeOfPane } from "./mail";
+import { isMessages, MESSENGER_LABELS } from "./messages";
 import { moduleMeta } from "./modules";
 import { layout, taskView } from "./state";
 
@@ -38,6 +39,7 @@ function forgeSubView(place: GitPlace, accounts: readonly SwitchableAccount[]): 
 export function moduleTitle(module: ModuleId): string {
   if (module === "docs") return t("Notes");
   if (module === "forges") return gitSidebarTitle();
+  if (isMessages(module)) return t("Messages");
   return moduleMeta(module).label;
 }
 
@@ -52,5 +54,6 @@ export function subViewLabel(
   }
   if (module === "tasks") return taskView() === "board" ? t("Kanban") : t("List");
   if (module === "forges") return forgeSubView(shownPlace(), forgeAccounts);
+  if (isMessages(module)) return MESSENGER_LABELS[module];
   return null;
 }

@@ -17,6 +17,8 @@ import { DriveSidebar } from "./DriveSidebar";
 import { GitSidebar, GitSidebarTitle, gitSidebarTitle } from "./GitSidebar";
 import { type ModuleId, navigate } from "./layout";
 import { MailSidebar } from "./MailSidebar";
+import { MessagesTitle } from "./MessagesTitle";
+import { isMessages } from "./messages";
 import { isNotes, moduleMeta } from "./modules";
 import { type Messenger, setNewChatFor } from "./NewChatDialog";
 import { NotesFolderNotice } from "./NotesFolderNotice";
@@ -32,7 +34,6 @@ const RECENT_LIMIT = 12;
 const SIDEBAR_WIDTH = { initial: 240, min: 180, max: 420 };
 /** Chat lists are wider: a name, the last message and the time share each row. */
 const CHAT_SIDEBAR_WIDTH = { ...SIDEBAR_WIDTH, initial: 316 };
-const isChats = (module: ModuleId): boolean => module === "whatsapp" || module === "telegram";
 
 interface RecentItem {
   id: string;
@@ -59,11 +60,10 @@ export function Sidebar(props: { module: ModuleId }): JSX.Element {
         : meta().label;
   const [moduleWidth, setModuleWidth] = createColumnWidth("sidebar", SIDEBAR_WIDTH);
   const [chatWidth, setChatWidth] = createColumnWidth("sidebar.chats", CHAT_SIDEBAR_WIDTH);
-  const width = () => (isChats(props.module) ? chatWidth() : moduleWidth());
-  const chatModule = (): Messenger | null =>
-    props.module === "whatsapp" || props.module === "telegram" ? props.module : null;
+  const width = () => (isMessages(props.module) ? chatWidth() : moduleWidth());
+  const chatModule = (): Messenger | null => (isMessages(props.module) ? props.module : null);
   const setWidth = (next: number) =>
-    isChats(props.module) ? setChatWidth(next) : setModuleWidth(next);
+    isMessages(props.module) ? setChatWidth(next) : setModuleWidth(next);
   const [recent] = createResource(
     () => hasRecents(props.module) && { module: props.module, version: dataVersion() },
     ({ module }) => loadRecents(module),
@@ -85,7 +85,11 @@ export function Sidebar(props: { module: ModuleId }): JSX.Element {
       >
         <Show
           when={props.module === "forges"}
-          fallback={<h2 class="text-body font-semibold">{title()}</h2>}
+          fallback={
+            <Show when={chatModule()} fallback={<h2 class="text-body font-semibold">{title()}</h2>}>
+              {(messenger) => <MessagesTitle current={messenger()} />}
+            </Show>
+          }
         >
           <GitSidebarTitle />
         </Show>
@@ -168,7 +172,7 @@ export function Sidebar(props: { module: ModuleId }): JSX.Element {
       <ResizeHandle
         width={width()}
         onChange={setWidth}
-        {...(isChats(props.module) ? CHAT_SIDEBAR_WIDTH : SIDEBAR_WIDTH)}
+        {...(isMessages(props.module) ? CHAT_SIDEBAR_WIDTH : SIDEBAR_WIDTH)}
       />
     </aside>
   );

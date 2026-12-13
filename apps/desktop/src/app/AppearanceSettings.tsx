@@ -99,15 +99,15 @@ const segmentStates =
   "rounded-key text-muted hover:text-text aria-pressed:bg-elev-2 aria-pressed:text-text aria-pressed:shadow-card aria-pressed:ring-1 aria-pressed:ring-border-strong disabled:opacity-50";
 const segment = `h-7 px-3 text-row ${segmentStates}`;
 
-interface Option<T> {
+interface Option<T, Label = string> {
   value: T;
-  label: string;
+  label: Label;
 }
 
 /** A row of buttons, one pressed: the settings' segmented control. */
 export function Choice<T extends string>(props: {
   legend: string;
-  options: readonly Option<T>[];
+  options: readonly Option<T, JSX.Element>[];
   value: T;
   onChange: (value: T) => void;
   disabled?: boolean;

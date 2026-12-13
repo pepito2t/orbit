@@ -55,6 +55,8 @@ const APP_MODULES: Record<string, ModuleId> = {
   calendar: "calendar",
   task: "tasks",
   forge: "forges",
+  whatsapp: "whatsapp",
+  telegram: "telegram",
 };
 
 const appOf = (notification: NotificationView): string => notification.kind.split(".")[0] ?? "";
