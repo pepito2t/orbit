@@ -201,7 +201,10 @@ export function CalendarWeek(props: {
         <span />
         <For each={days()}>
           {(day) => (
-            <div class="flex min-w-0 flex-col gap-0.5 px-1.5 pt-1.5 pb-1">
+            <div
+              class="flex min-w-0 flex-col gap-0.5 px-1.5 pt-1.5 pb-1"
+              classList={{ "bg-accent-soft/60": isToday(day) }}
+            >
               <span
                 aria-current={isToday(day) ? "date" : undefined}
                 class="flex flex-col items-center gap-0.5 pb-1"
@@ -247,7 +250,7 @@ export function CalendarWeek(props: {
               // biome-ignore lint/a11y/useKeyWithClickEvents: keyboard users create with `c` from the agenda.
               <div
                 class="relative border-border bg-[repeating-linear-gradient(to_bottom,var(--border)_0,var(--border)_1px,transparent_1px,transparent_75px)]"
-                classList={{ "border-l": index() > 0 }}
+                classList={{ "border-l": index() > 0, "bg-accent-soft/60": isToday(day) }}
                 onClick={(click) => {
                   const offset = click.offsetY;
                   const minutes = Math.floor((offset / HOUR) * 2) * 30;
@@ -263,13 +266,13 @@ export function CalendarWeek(props: {
             <div
               role="presentation"
               data-now-line
-              class="pointer-events-none absolute right-0 z-10 h-px bg-danger"
+              class="pointer-events-none absolute right-0 z-10 h-0.5 bg-danger"
               style={{
                 top: `${(nowMinutes() / 60) * HOUR}px`,
                 left: `calc(3.25rem + (100% - 3.25rem) * ${todayColumn()} / 7)`,
               }}
             >
-              <span class="absolute -top-[3px] -left-[3px] size-[7px] rounded-full bg-danger" />
+              <span class="absolute -top-[4px] -left-[5px] size-2.5 rounded-full bg-danger" />
             </div>
           </Show>
         </div>
