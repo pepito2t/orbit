@@ -67,7 +67,7 @@ fn read(root: &Path, rel_path: &str) -> Result<PlainFileText, CommandError> {
 fn write(root: &Path, rel_path: &str, text: &str, expected_ms: f64) -> Result<f64, CommandError> {
     let path = inside(root, rel_path)?;
     // Never overwrite an edit made elsewhere since the view loaded the file.
-    if modified_ms(&path)? as f64 != expected_ms {
+    if modified_ms(&path).map_err(crate::error::conflict_if_gone)? as f64 != expected_ms {
         return Err(CommandError::Conflict);
     }
     Ok(write_atomic(&path, text)? as f64)
@@ -186,6 +186,11 @@ mod tests {
             Err(CommandError::Conflict)
         ));
         assert_eq!(read(&root, &path).unwrap().text, "filters: {}\n");
+        std::fs::remove_file(root.join(&path)).unwrap();
+        assert!(matches!(
+            write(&root, &path, "gone", saved),
+            Err(CommandError::Conflict)
+        ));
         std::fs::remove_dir_all(root).ok();
     }
 
