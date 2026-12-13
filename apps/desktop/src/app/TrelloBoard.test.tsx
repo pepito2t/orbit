@@ -69,7 +69,7 @@ const DETAIL: KanbanCardDetail_Serialize = {
   attachments: [],
 };
 
-function mockTrello(moveFails = false) {
+function mockTrello(moveFails = false, updateFails = false) {
   const calls: { command: string; args: unknown }[] = [];
   mockIPC((command, args) => {
     calls.push({ command, args });
@@ -99,6 +99,9 @@ function mockTrello(moveFails = false) {
           workspace_id: null,
           url: "https://trello.com/b/b3",
         };
+      case "trello_update_card":
+        if (updateFails) throw { kind: "Invalid", message: "Trello can't be reached." };
+        return null;
       case "trello_move_card":
         if (moveFails) throw { kind: "Invalid", message: "Trello can't be reached." };
         return 512;
@@ -135,7 +138,7 @@ describe("Trello on the kanban", () => {
     expect(screen.queryByRole("button", { name: "New task" })).toBeNull();
   });
 
-  it("moves a card at once, and puts it back with a message when Trello refuses", async () => {
+  it("moves a card at once, and reads the board again with a message when Trello refuses", async () => {
     const calls = mockTrello(true);
     setTaskBoard("b1");
     render(() => <TasksView paneIndex={0} focused={false} />);
@@ -161,6 +164,7 @@ describe("Trello on the kanban", () => {
       ).toBeTruthy(),
     );
     expect(toast()?.tone).toBe("error");
+    expect(calls.filter((call) => call.command === "trello_board")).toHaveLength(2);
   });
 
   it("shows only Trello: without a connection, a way to connect it", async () => {
@@ -256,6 +260,42 @@ describe("a Trello card's dialog", () => {
     expect(
       within(screen.getByRole("listbox", { name: "Trello board", hidden: true })).getByText("2/3"),
     ).toBeTruthy();
+  });
+
+  it("reads the card again when Trello refuses a change", async () => {
+    const calls = mockTrello(false, true);
+    const dialog = await openCard();
+    const title = within(dialog).getByRole("textbox", { name: "Card title" });
+    const user = userEvent.setup();
+    await user.tripleClick(title);
+    await user.keyboard("Renamed{Enter}");
+    await waitFor(() =>
+      expect(calls.filter((call) => call.command === "trello_card")).toHaveLength(2),
+    );
+    await waitFor(() =>
+      expect(
+        (within(dialog).getByRole("textbox", { name: "Card title" }) as HTMLInputElement).value,
+      ).toBe("Write copy"),
+    );
+    expect(toast()?.tone).toBe("error");
+  });
+
+  it("keeps a refused description open with its text, and Escape does not drop it", async () => {
+    const calls = mockTrello(false, true);
+    const dialog = await openCard();
+    const user = userEvent.setup();
+    await user.click(within(dialog).getByRole("button", { name: "Edit" }));
+    const text = within(dialog).getByRole("textbox", { name: "Description" });
+    await user.type(text, " More.");
+    await user.keyboard("{Escape}");
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(calls.filter((call) => call.command === "trello_card")).toHaveLength(2),
+    );
+    expect(
+      (within(dialog).getByRole("textbox", { name: "Description" }) as HTMLTextAreaElement).value,
+    ).toBe("Draft the **launch** post. More.");
   });
 
   it("adds a comment on top of the others", async () => {

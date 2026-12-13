@@ -121,18 +121,35 @@ export function labelColor(color: string | null): string {
   return LABEL_TOKENS[(color ?? "").replace(/_(light|dark)$/, "")] ?? "var(--text-muted)";
 }
 
-/** Boards grouped by workspace, personal boards first, both alphabetical. */
+/**
+ * Boards grouped under their workspace's name, boards alphabetical: personal boards first, then
+ * workspaces by name, then boards of workspaces the user is not a member of (no name to show).
+ */
 export function boardsByWorkspace(
   boards: readonly KanbanBoard_Serialize[],
-): { workspace: string | null; boards: KanbanBoard_Serialize[] }[] {
-  const groups = new Map<string | null, KanbanBoard_Serialize[]>();
-  const sorted = [...boards].sort((a, b) => a.name.localeCompare(b.name));
-  for (const board of sorted) {
-    groups.set(board.workspace, [...(groups.get(board.workspace) ?? []), board]);
+): { label: string; boards: KanbanBoard_Serialize[] }[] {
+  const rank = (board: KanbanBoard_Serialize) =>
+    board.workspace_id === null ? 0 : board.workspace === null ? 2 : 1;
+  const groups = new Map<
+    string,
+    { rank: number; label: string; boards: KanbanBoard_Serialize[] }
+  >();
+  for (const board of [...boards].sort((a, b) => a.name.localeCompare(b.name))) {
+    const order = rank(board);
+    const key = order === 1 ? `w:${board.workspace_id}` : `r:${order}`;
+    const label =
+      order === 0
+        ? t("Personal boards")
+        : order === 2
+          ? t("Other workspaces")
+          : (board.workspace ?? "");
+    const group = groups.get(key) ?? { rank: order, label, boards: [] };
+    group.boards.push(board);
+    groups.set(key, group);
   }
-  return [...groups]
-    .sort(([a], [b]) => (a === null ? -1 : b === null ? 1 : a.localeCompare(b)))
-    .map(([workspace, entries]) => ({ workspace, boards: entries }));
+  return [...groups.values()]
+    .sort((a, b) => a.rank - b.rank || a.label.localeCompare(b.label))
+    .map(({ label, boards: entries }) => ({ label, boards: entries }));
 }
 
 /** A Trello due time as a short local date, overdue unless already complete. */

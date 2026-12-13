@@ -95,10 +95,8 @@ export function TasksView(props: TasksViewProps): JSX.Element {
               action={{ label: t("Connect Trello"), run: openTrelloSettings }}
             />
           </Match>
-          <Match when={board()}>
-            {(shown) => (
-              <TrelloBoard board={shown().id} refresh={refresh()} onLoaded={focusWhenIdle} />
-            )}
+          <Match when={board()?.id} keyed>
+            {(id) => <TrelloBoard board={id} refresh={refresh()} onLoaded={focusWhenIdle} />}
           </Match>
           <Match when={true}>
             <EmptyState
@@ -143,7 +141,7 @@ function BoardPicker(props: {
               {(group) => (
                 <DropdownMenu.Group>
                   <DropdownMenu.GroupLabel class="px-2 pt-2 pb-1 text-label text-muted uppercase">
-                    {group.workspace ?? t("Personal boards")}
+                    {group.label}
                   </DropdownMenu.GroupLabel>
                   <For each={group.boards}>
                     {(board) => (

@@ -29,7 +29,7 @@ import { persistedSet } from "./persisted-set";
 import { activeRoute, openBlock, setCreateKind, setSidebarOpen, updateLayout } from "./state";
 import { TelegramSidebar } from "./TelegramSidebar";
 import { RowIcon } from "./tasks";
-import { setTaskBoard, trelloVersion } from "./trello";
+import { boardsByWorkspace, setTaskBoard, trelloVersion } from "./trello";
 import { WhatsAppSidebar } from "./WhatsAppSidebar";
 
 const RECENT_LIMIT = 12;
@@ -299,19 +299,33 @@ function NotesSections(props: { module: ModuleId }): JSX.Element {
           current={onPart("tasks")}
           icon={<SquareCheck size={14} class="text-kind-task" />}
         >
-          <RecentList
-            blocks={(ready(boards) ?? []).map((board) => ({
-              id: board.id,
-              kind: "task",
-              title: board.name,
-            }))}
-            empty={t("No Trello boards.")}
-            icon={() => <SquareKanban size={14} class="shrink-0 text-kind-task" />}
-            onOpen={(board) => {
-              setTaskBoard(board.id);
-              updateLayout((layout) => navigate(layout, { type: "module", module: "tasks" }));
-            }}
-          />
+          <Show
+            when={(ready(boards) ?? []).length > 0}
+            fallback={<RecentList blocks={[]} empty={t("No Trello boards.")} />}
+          >
+            <For each={boardsByWorkspace(ready(boards) ?? [])}>
+              {(group) => (
+                <section aria-label={group.label} class="flex flex-col">
+                  <SectionHeader plain as="div" title={group.label} class="px-2 pt-1.5 pb-0.5" />
+                  <RecentList
+                    blocks={group.boards.map((board) => ({
+                      id: board.id,
+                      kind: "task",
+                      title: board.name,
+                    }))}
+                    empty=""
+                    icon={() => <SquareKanban size={14} class="shrink-0 text-kind-task" />}
+                    onOpen={(board) => {
+                      setTaskBoard(board.id);
+                      updateLayout((layout) =>
+                        navigate(layout, { type: "module", module: "tasks" }),
+                      );
+                    }}
+                  />
+                </section>
+              )}
+            </For>
+          </Show>
         </NotesEntry>
         <NotesEntry
           module="docs"

@@ -193,7 +193,7 @@ function DefaultListPicker(): JSX.Element {
                 <option value="">{t("Choose a board")}</option>
                 <For each={boardsByWorkspace(all())}>
                   {(group) => (
-                    <optgroup label={group.workspace ?? t("Personal boards")}>
+                    <optgroup label={group.label}>
                       <For each={group.boards}>
                         {(entry) => <option value={entry.id}>{entry.name}</option>}
                       </For>

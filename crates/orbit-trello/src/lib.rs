@@ -203,6 +203,7 @@ fn wait_needed(sent: &mut VecDeque<Instant>, now: Instant) -> Option<Duration> {
 
 #[derive(Deserialize)]
 struct RawOrganization {
+    id: String,
     #[serde(rename = "displayName")]
     display_name: String,
 }
@@ -214,7 +215,6 @@ struct RawBoard {
     url: String,
     #[serde(rename = "idOrganization")]
     id_organization: Option<String>,
-    organization: Option<RawOrganization>,
 }
 
 #[derive(Deserialize)]
@@ -338,18 +338,29 @@ struct RawCardDetail {
     attachments: Vec<RawAttachment>,
 }
 
-fn board_from(board: RawBoard) -> KanbanBoard {
+/// `workspaces` names the user's organizations; a board of one they are not in keeps its id only.
+fn board_from(board: RawBoard, workspaces: &HashMap<String, String>) -> KanbanBoard {
     KanbanBoard {
+        workspace: board
+            .id_organization
+            .as_ref()
+            .and_then(|id| workspaces.get(id))
+            .cloned(),
         id: board.id,
         name: board.name,
-        workspace: board.organization.map(|org| org.display_name),
         workspace_id: board.id_organization,
         url: board.url,
     }
 }
 
-fn boards_from(raw: Vec<RawBoard>) -> Vec<KanbanBoard> {
-    raw.into_iter().map(board_from).collect()
+fn boards_from(raw: Vec<RawBoard>, organizations: Vec<RawOrganization>) -> Vec<KanbanBoard> {
+    let workspaces: HashMap<String, String> = organizations
+        .into_iter()
+        .map(|org| (org.id, org.display_name))
+        .collect();
+    raw.into_iter()
+        .map(|board| board_from(board, &workspaces))
+        .collect()
 }
 
 fn card_from(card: RawCard, members: &HashMap<String, KanbanMember>) -> KanbanCard {
@@ -538,15 +549,14 @@ impl KanbanSource for Trello {
         let raw: Vec<RawBoard> = self
             .get(
                 "/members/me/boards",
-                &[
-                    ("filter", "open"),
-                    ("fields", "name,url,idOrganization"),
-                    ("organization", "true"),
-                    ("organization_fields", "displayName"),
-                ],
+                &[("filter", "open"), ("fields", "name,url,idOrganization")],
             )
             .await?;
-        Ok(boards_from(raw))
+        // One call for every workspace name, rather than one per board.
+        let organizations: Vec<RawOrganization> = self
+            .get("/members/me/organizations", &[("fields", "displayName")])
+            .await?;
+        Ok(boards_from(raw, organizations))
     }
 
     /// One request for lists, cards and members, to stay far under the rate limit.
@@ -614,7 +624,7 @@ impl KanbanSource for Trello {
         }
         let response = self.write(Method::POST, "/boards", &body).await?;
         let board: RawBoard = parsed(response).await?;
-        Ok(board_from(board))
+        Ok(board_from(board, &HashMap::new()))
     }
 
     async fn create_column(&self, board: &str, name: &str) -> Result<KanbanColumn, TrelloError> {
@@ -755,7 +765,9 @@ mod tests {
     fn parses_boards_with_their_workspace() {
         let raw: Vec<RawBoard> =
             serde_json::from_str(include_str!("fixtures/boards.json")).unwrap();
-        let boards = boards_from(raw);
+        let organizations: Vec<RawOrganization> =
+            serde_json::from_str(r#"[{"id": "o1", "displayName": "Acme"}]"#).unwrap();
+        let boards = boards_from(raw, organizations);
         assert_eq!(boards.len(), 2);
         assert_eq!(boards[0].name, "Launch");
         assert_eq!(boards[0].workspace.as_deref(), Some("Acme"));

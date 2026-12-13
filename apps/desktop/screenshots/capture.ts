@@ -268,6 +268,17 @@ const SHOTS: Shot[] = [
     crops: [{ name: "board", target: (page) => page.locator("main"), margin: 0, maxHeight: 560 }],
   },
   {
+    name: "tasks-board-picker",
+    route: { type: "module", module: "tasks" },
+    onDemand: true,
+    storage: { "orbit.tasks.board": "tb1" },
+    prepare: async (page) => {
+      await visible(page.getByText("Onboarding emails"));
+      await page.getByRole("button", { name: "Board", exact: true }).click();
+      await visible(page.getByRole("menu").getByText("Northwind Studio"));
+    },
+  },
+  {
     name: "tasks-trello-card",
     route: { type: "module", module: "tasks" },
     onDemand: true,

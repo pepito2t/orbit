@@ -66,17 +66,31 @@ describe("moveCard", () => {
 });
 
 describe("boardsByWorkspace", () => {
-  it("lists personal boards first, then workspaces, all alphabetical", () => {
+  it("lists personal boards first, then workspaces by name, all alphabetical", () => {
     const groups = boardsByWorkspace([
       { id: "1", name: "Web", workspace: "Lumen", workspace_id: "lumen", url: "" },
       { id: "2", name: "Home", workspace: null, workspace_id: null, url: "" },
       { id: "3", name: "Launch", workspace: "Lumen", workspace_id: "lumen", url: "" },
       { id: "4", name: "Ops", workspace: "Acme", workspace_id: "acme", url: "" },
     ]);
-    expect(groups.map((group) => [group.workspace, group.boards.map((b) => b.name)])).toEqual([
-      [null, ["Home"]],
+    expect(groups.map((group) => [group.label, group.boards.map((b) => b.name)])).toEqual([
+      ["Personal boards", ["Home"]],
       ["Acme", ["Ops"]],
       ["Lumen", ["Launch", "Web"]],
+    ]);
+  });
+
+  it("keeps same-named workspaces apart, and puts unnamed ones last", () => {
+    const groups = boardsByWorkspace([
+      { id: "1", name: "Guest", workspace: null, workspace_id: "x", url: "" },
+      { id: "2", name: "A", workspace: "Team", workspace_id: "t1", url: "" },
+      { id: "3", name: "B", workspace: "Team", workspace_id: "t2", url: "" },
+      { id: "4", name: "Other guest", workspace: null, workspace_id: "y", url: "" },
+    ]);
+    expect(groups.map((group) => [group.label, group.boards.map((b) => b.id)])).toEqual([
+      ["Team", ["2"]],
+      ["Team", ["3"]],
+      ["Other workspaces", ["1", "4"]],
     ]);
   });
 });

@@ -74,20 +74,22 @@ export function TrelloBoard(props: {
     }));
   });
 
-  /** Applies `change` at once; puts the board back and says so if Trello refuses it. */
+  /**
+   * Applies `change` at once; if Trello refuses it, says so and reads the board again rather
+   * than restoring a snapshot a later change may have outdated.
+   */
   const optimistic = async (
     next: KanbanContent_Serialize,
     write: () => Promise<(current: KanbanContent_Serialize) => KanbanContent_Serialize>,
     failure: string,
   ) => {
-    const before = content.latest;
     mutate(next);
     try {
       const settle = await write();
       mutate((current) => (current ? settle(current) : current));
     } catch (error) {
-      mutate(before);
       showError(error, failure);
+      void refetch();
     }
   };
 
