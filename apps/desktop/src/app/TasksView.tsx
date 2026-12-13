@@ -328,8 +328,8 @@ function StatusSection(props: { label: string; count: number }): JSX.Element {
   return (
     <div class="flex flex-1 items-center gap-2 px-1 normal-case">
       <span aria-hidden="true" class={`size-1.5 rounded-full bg-current ${status().colorClass}`} />
-      <span class="text-meta font-semibold tracking-wide text-text">{props.label}</span>
-      <span class="font-mono text-mono text-muted tabular-nums">{props.count}</span>
+      <span class="text-meta font-semibold tracking-wide text-muted">{props.label}</span>
+      <span class="font-mono text-mono text-faint tabular-nums">{props.count}</span>
       <button
         type="button"
         aria-label={t("New task in {status}", { status: props.label })}
@@ -346,7 +346,7 @@ function StatusSection(props: { label: string; count: number }): JSX.Element {
 function TaskRow(props: { task: BlockSummary }): JSX.Element {
   return (
     <div class="flex w-full min-w-0 items-center gap-2.5">
-      <StatusIcon status={props.task.status} />
+      <StatusIcon status={props.task.status} dashed />
       <span
         class="truncate text-body"
         classList={{ "text-muted": props.task.status === "cancelled" }}

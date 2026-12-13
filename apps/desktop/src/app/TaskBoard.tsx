@@ -23,7 +23,7 @@ export function TaskBoard(props: TaskBoardProps): JSX.Element {
     columns(props.tasks).map((entry) => ({
       id: entry.status.value,
       label: entry.status.label,
-      icon: <StatusIcon status={entry.status.value} size={14} />,
+      icon: <StatusIcon status={entry.status.value} size={14} dashed />,
       items: entry.tasks,
     })),
   );

@@ -1,7 +1,7 @@
 import ChevronRight from "lucide-solid/icons/chevron-right";
 import Circle from "lucide-solid/icons/circle";
 import FileText from "lucide-solid/icons/file-text";
-import PanelLeftClose from "lucide-solid/icons/panel-left-close";
+import PanelLeft from "lucide-solid/icons/panel-left";
 import Plus from "lucide-solid/icons/plus";
 import SquareCheck from "lucide-solid/icons/square-check";
 import { createResource, For, type JSX, Show } from "solid-js";
@@ -76,9 +76,24 @@ export function Sidebar(props: { module: ModuleId }): JSX.Element {
       style={{ width: `${width()}px` }}
       class="relative flex shrink-0 flex-col gap-3 border-r border-border px-2 py-3 airy:border-r-0"
     >
-      <div class="flex items-center justify-between px-2">
+      <div
+        class="flex items-center justify-between"
+        classList={{
+          "px-0.5": !chatModule(),
+          "-mx-2 -mt-3 h-11 shrink-0 border-b border-border px-3": Boolean(chatModule()),
+        }}
+      >
         <h2 class="text-body font-semibold">{title()}</h2>
         <span class="flex items-center gap-1">
+          <button
+            type="button"
+            aria-label={t("Hide the sidebar")}
+            title={t("Hide the sidebar")}
+            onClick={() => setSidebarOpen(false)}
+            class={`${iconButton} size-6`}
+          >
+            <PanelLeft size={14} />
+          </button>
           <Show when={chatModule()}>
             {(messenger) => (
               <button
@@ -88,19 +103,10 @@ export function Sidebar(props: { module: ModuleId }): JSX.Element {
                 onClick={() => setNewChatFor(messenger())}
                 class={`${iconButton} size-6`}
               >
-                <Plus size={13} />
+                <Plus size={14} />
               </button>
             )}
           </Show>
-          <button
-            type="button"
-            aria-label={t("Hide the sidebar")}
-            title={t("Hide the sidebar")}
-            onClick={() => setSidebarOpen(false)}
-            class={`${iconButton} size-6`}
-          >
-            <PanelLeftClose size={13} />
-          </button>
         </span>
       </div>
 
