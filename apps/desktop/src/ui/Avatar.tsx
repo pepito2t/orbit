@@ -42,33 +42,42 @@ export function Avatar(props: {
       ? "bg-hover text-text"
       : `text-elev-2 ${props.colorKey ? "" : TINT_BG[props.tint ?? "person"]}`;
   const [broken, setBroken] = createSignal<string | null>(null);
-  return (
-    <Show
-      when={props.src && props.src !== broken() ? props.src : null}
-      fallback={
-        <span
-          aria-hidden="true"
-          class={`flex shrink-0 items-center justify-center font-mono font-medium ${shape()} ${fill()}`}
-          style={{
-            width: `${size()}px`,
-            height: `${size()}px`,
-            background: props.colorKey ? avatarColor(props.colorKey) : undefined,
-            "font-size": `${Math.max(7, Math.round(size() * 0.31))}px`,
-          }}
-        >
-          {initials(props.name)}
-        </span>
-      }
+  const [loaded, setLoaded] = createSignal<string | null>(null);
+  const box = () => ({ width: `${size()}px`, height: `${size()}px` });
+  const initialsTile = () => (
+    <span
+      aria-hidden="true"
+      class={`flex shrink-0 items-center justify-center font-mono font-medium ${shape()} ${fill()}`}
+      style={{
+        ...box(),
+        background: props.colorKey ? avatarColor(props.colorKey) : undefined,
+        "font-size": `${Math.max(7, Math.round(size() * 0.31))}px`,
+      }}
     >
-      {(src) => (
-        <img
-          src={src()}
-          alt=""
-          onError={() => setBroken(src())}
-          class={`shrink-0 object-cover ${shape()}`}
-          style={{ width: `${size()}px`, height: `${size()}px` }}
-        />
-      )}
+      {initials(props.name)}
+    </span>
+  );
+  return (
+    <Show when={props.src && props.src !== broken() ? props.src : null} fallback={initialsTile()}>
+      {(src) => {
+        // A remote photo can take a while: the initials hold its place until it has loaded.
+        const showing = () => src().startsWith("data:") || loaded() === src();
+        return (
+          <span class="relative flex shrink-0" style={box()}>
+            <Show when={!showing()}>{initialsTile()}</Show>
+            <img
+              src={src()}
+              alt=""
+              decoding="async"
+              onLoad={() => setLoaded(src())}
+              onError={() => setBroken(src())}
+              class={`absolute inset-0 object-cover ${shape()}`}
+              classList={{ "opacity-0": !showing() }}
+              style={box()}
+            />
+          </span>
+        );
+      }}
     </Show>
   );
 }
