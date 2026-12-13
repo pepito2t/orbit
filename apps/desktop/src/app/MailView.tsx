@@ -46,6 +46,7 @@ import {
   composeNew,
   folderLabel,
   formatAddress,
+  loadThreads,
   MAILBOX_LABELS,
   type MailPlace,
   mailEntries,
@@ -166,7 +167,7 @@ export function MailView(props: MailViewProps): JSX.Element {
       if (current.mailbox === "folder" && !current.account) return false;
       return { ...current, version: dataVersion() };
     },
-    ({ mailbox, account, folder }) => commands.mailThreads(mailbox, account, folder ?? null),
+    ({ mailbox, account, folder }) => loadThreads(mailbox, account, folder ?? null),
   );
   // Fresh data says where each conversation is now: rows hidden ahead of it come back if they stayed.
   createEffect(() => {

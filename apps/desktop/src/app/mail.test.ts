@@ -1,7 +1,14 @@
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MailAccountView, MailFolderRole, MailFolderView, MailView } from "../bindings";
-import { type MailEntry, mailEntries, placeTarget, replyTo, threadMessages } from "./mail";
+import {
+  loadThreads,
+  type MailEntry,
+  mailEntries,
+  placeTarget,
+  replyTo,
+  threadMessages,
+} from "./mail";
 
 const message = (overrides: Partial<MailView>): MailView => ({
   id: "m1",
@@ -252,5 +259,22 @@ describe("threadMessages", () => {
     expect(await threadMessages("t-offline")).toEqual([message({})]);
     expect(logged).toHaveBeenCalledOnce();
     logged.mockRestore();
+  });
+});
+
+describe("loadThreads", () => {
+  afterEach(() => clearMocks());
+
+  it("names a conversation without a subject", async () => {
+    mockIPC((command) =>
+      command === "mail_threads"
+        ? [
+            { id: "t1", subject: "" },
+            { id: "t2", subject: "Budget" },
+          ]
+        : null,
+    );
+    const threads = await loadThreads("inbox", null, null);
+    expect(threads.map((thread) => thread.subject)).toEqual(["(no subject)", "Budget"]);
   });
 });

@@ -523,3 +523,46 @@ async fn an_older_orbit_refuses_a_workspace_it_would_misread() {
         orbit_store::StoreError::NewerWorkspace { needs: 9999, .. }
     ));
 }
+
+#[tokio::test]
+async fn threads_titled_sans_objet_lose_that_title() {
+    let path = temp_db();
+    let pool = raw(&path).await;
+    let mut migrator = sqlx::migrate!("./migrations");
+    let before: Vec<_> = migrator
+        .migrations
+        .iter()
+        .filter(|m| m.version < 39)
+        .cloned()
+        .collect();
+    migrator.migrations = std::borrow::Cow::Owned(before);
+    migrator.run(&pool).await.unwrap();
+    sqlx::query(
+        "INSERT INTO blocks (id, kind, title, search_title, created_at, updated_at) VALUES
+            ('t1', 'mail_thread', '(sans objet)', '(sans objet)', 1, 1),
+            ('d1', 'doc', '(sans objet)', '(sans objet)', 1, 1)",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    pool.close().await;
+
+    drop(Store::open(&path).await.unwrap());
+    let pool = raw(&path).await;
+    let titles: Vec<(String, String, String)> =
+        sqlx::query_as("SELECT id, title, search_title FROM blocks ORDER BY id")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(
+        titles,
+        [
+            (
+                "d1".to_owned(),
+                "(sans objet)".to_owned(),
+                "(sans objet)".to_owned()
+            ),
+            ("t1".to_owned(), String::new(), String::new()),
+        ]
+    );
+}

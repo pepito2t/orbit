@@ -59,6 +59,10 @@ pub const ROLE_DRAFTS: &str = "drafts";
 pub const ROLE_ARCHIVE: &str = "archive";
 pub const ROLE_JUNK: &str = "junk";
 pub const ROLE_TRASH: &str = "trash";
+/// Messages attached per write transaction, so a big folder does not hold the lock for long.
+const ATTACH_CHUNK: usize = 1000;
+/// Messages read per query while searching, matched in Rust.
+const SEARCH_PAGE: u32 = 500;
 
 /// Where the download of a folder stands. UIDs only mean something within one UIDVALIDITY.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -1438,11 +1442,16 @@ impl SqliteMail {
         folder: &str,
         found: &[(u32, String)],
     ) -> Result<Vec<Attached>, StoreError> {
-        let mut transaction = crate::begin_write(&self.pool).await?;
-        let (known, touched) =
-            attach(&mut transaction, &account.to_string(), folder, found).await?;
-        refresh_threads(&mut transaction, &touched).await?;
-        transaction.commit().await?;
+        // Safe in chunks: each message is attached on its own; a redone chunk finds it done.
+        let account = account.to_string();
+        let mut known = Vec::with_capacity(found.len());
+        for chunk in found.chunks(ATTACH_CHUNK) {
+            let mut transaction = crate::begin_write(&self.pool).await?;
+            let (attached, touched) = attach(&mut transaction, &account, folder, chunk).await?;
+            refresh_threads(&mut transaction, &touched).await?;
+            transaction.commit().await?;
+            known.extend(attached);
+        }
         Ok(known)
     }
 
@@ -1575,17 +1584,27 @@ impl SqliteMail {
         .bind(&mail.thread_key)
         .fetch_optional(&mut *transaction)
         .await?;
+        // A reply with In-Reply-To only is keyed on its parent, not on the conversation's
+        // first message: it joins the conversation its parent is stored in.
+        let found =
+            match (found, mail.references.last()) {
+                (None, Some(parent)) => sqlx::query_as(
+                    "SELECT thread_id FROM mail_messages WHERE account_id = ? AND message_id = ?",
+                )
+                .bind(&account_text)
+                .bind(parent)
+                .fetch_optional(&mut *transaction)
+                .await?,
+                (found, _) => found,
+            };
         let new_thread = found.is_none();
         let thread_id =
             match found {
                 Some((id,)) => parse_uuid(&id)?,
                 None => {
                     let id = Uuid::now_v7();
-                    let title = if mail.thread_title.trim().is_empty() {
-                        "(sans objet)"
-                    } else {
-                        mail.thread_title.trim()
-                    };
+                    // An empty title is shown as "(no subject)" in the user's language.
+                    let title = mail.thread_title.trim();
                     sqlx::query(
                         "INSERT INTO blocks (id, kind, title, search_title, created_at, updated_at)
                      VALUES (?, ?, ?, ?, ?, ?)",
@@ -1732,13 +1751,17 @@ impl SqliteMail {
         .bind(folder)
         .fetch_all(&mut *transaction)
         .await?;
+        let vanished: HashSet<u32> = match gone {
+            Gone::Vanished(uids) => uids.iter().copied().collect(),
+            Gone::Unlisted { .. } => HashSet::new(),
+        };
         let mut touched = HashSet::new();
         for (message, local_uid, seen, thread, flagged, labels_json) in local {
             let local_uid = uid(local_uid)?;
             let Some(state) = server.get(&local_uid) else {
                 let left = match gone {
                     Gone::Unlisted { from_uid } => local_uid >= from_uid,
-                    Gone::Vanished(uids) => uids.contains(&local_uid),
+                    Gone::Vanished(_) => vanished.contains(&local_uid),
                 };
                 if left {
                     sqlx::query("DELETE FROM mail_memberships WHERE message_id = ? AND folder = ?")
@@ -2064,28 +2087,57 @@ impl SqliteMail {
         text: Option<&str>,
         limit: u32,
     ) -> Result<Vec<StoredMail>, StoreError> {
-        // Search results are read as text: the HTML would only cost memory.
-        let rows: Vec<MessageRow> = sqlx::query_as(
-            "SELECT m.id, m.thread_id, m.account_id, m.message_id, m.subject, m.from_name,
-                    m.from_address, m.to_json, m.cc_json, m.references_json, m.sent_at, m.body,
-                    NULL AS html, m.attachments_json, m.truncated, m.seen, m.outgoing, m.draft, m.flagged,
-                    m.labels_json, m.reply_to_json
-             FROM mail_messages m JOIN mail_threads t ON t.block_id = m.thread_id
-             WHERE t.trashed = 0
-               AND (?1 IS NULL OR instr(lower(coalesce(m.from_name, '') || ' ' || m.from_address), lower(?1)) > 0)
-               AND (?2 IS NULL OR m.sent_at >= ?2)
-               AND (?3 IS NULL OR m.sent_at < ?3)
-               AND (?4 IS NULL OR instr(lower(m.subject || ' ' || m.body), lower(?4)) > 0)
-             ORDER BY m.sent_at DESC, m.id LIMIT ?5",
-        )
-        .bind(from.map(str::trim).filter(|value| !value.is_empty()))
-        .bind(since.map(to_millis))
-        .bind(until.map(to_millis))
-        .bind(text.map(str::trim).filter(|value| !value.is_empty()))
-        .bind(limit)
-        .fetch_all(&self.pool)
-        .await?;
-        rows.into_iter().map(MessageRow::into_mail).collect()
+        // SQLite's lower() is ASCII-only: text is matched here, folded, page by page.
+        let wanted = |value: Option<&str>| value.map(str::trim).filter(|v| !v.is_empty()).map(fold);
+        let (from, text) = (wanted(from), wanted(text));
+        let limit = usize::try_from(limit).unwrap_or(usize::MAX);
+        let mut found = Vec::new();
+        let mut after: Option<(i64, String)> = None;
+        while found.len() < limit {
+            // Search results are read as text: the HTML would only cost memory.
+            let rows: Vec<MessageRow> = sqlx::query_as(
+                "SELECT m.id, m.thread_id, m.account_id, m.message_id, m.subject, m.from_name,
+                        m.from_address, m.to_json, m.cc_json, m.references_json, m.sent_at, m.body,
+                        NULL AS html, m.attachments_json, m.truncated, m.seen, m.outgoing, m.draft,
+                        m.flagged, m.labels_json, m.reply_to_json
+                 FROM mail_messages m JOIN mail_threads t ON t.block_id = m.thread_id
+                 WHERE t.trashed = 0
+                   AND (?1 IS NULL OR m.sent_at >= ?1)
+                   AND (?2 IS NULL OR m.sent_at < ?2)
+                   AND (?3 IS NULL OR m.sent_at < ?3 OR (m.sent_at = ?3 AND m.id > ?4))
+                 ORDER BY m.sent_at DESC, m.id LIMIT ?5",
+            )
+            .bind(since.map(to_millis))
+            .bind(until.map(to_millis))
+            .bind(after.as_ref().map(|(sent_at, _)| *sent_at))
+            .bind(after.as_ref().map(|(_, id)| id.clone()))
+            .bind(SEARCH_PAGE)
+            .fetch_all(&self.pool)
+            .await?;
+            let Some(last) = rows.last() else { break };
+            after = Some((last.sent_at, last.id.clone()));
+            let full_page = rows.len() == SEARCH_PAGE as usize;
+            for row in rows {
+                let sender = format!(
+                    "{} {}",
+                    row.from_name.as_deref().unwrap_or(""),
+                    row.from_address
+                );
+                let matches = from
+                    .as_ref()
+                    .is_none_or(|from| fold(&sender).contains(from))
+                    && text.as_ref().is_none_or(|text| {
+                        fold(&format!("{} {}", row.subject, row.body)).contains(text)
+                    });
+                if matches && found.len() < limit {
+                    found.push(row.into_mail()?);
+                }
+            }
+            if !full_page {
+                break;
+            }
+        }
+        Ok(found)
     }
 
     pub async fn thread_category(&self, thread: Uuid) -> Result<Option<String>, StoreError> {
@@ -2199,16 +2251,18 @@ impl SqliteMail {
 
     /// The message was answered: \Answered goes to the server at the next sync.
     pub async fn mark_answered(&self, message: Uuid) -> Result<(), StoreError> {
-        let mut transaction = crate::begin_write(&self.pool).await?;
-        queue_flag(
-            &mut transaction,
-            &message.to_string(),
-            ACTION_ANSWERED,
-            ACTION_ANSWERED,
-            to_millis(OffsetDateTime::now_utc()),
+        // No opposite to cancel out: a second reply before the sync must keep the first one.
+        sqlx::query(
+            "INSERT INTO mail_pending (message_id, action, created_at)
+             SELECT ?1, ?2, ?3
+             WHERE EXISTS (SELECT 1 FROM mail_memberships WHERE message_id = ?1)
+               AND NOT EXISTS (SELECT 1 FROM mail_pending WHERE message_id = ?1 AND action = ?2)",
         )
+        .bind(message.to_string())
+        .bind(ACTION_ANSWERED)
+        .bind(to_millis(OffsetDateTime::now_utc()))
+        .execute(&self.pool)
         .await?;
-        transaction.commit().await?;
         Ok(())
     }
 

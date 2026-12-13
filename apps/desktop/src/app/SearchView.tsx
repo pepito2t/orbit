@@ -98,6 +98,12 @@ function targetLabel(target: SearchTarget): string {
 }
 
 /** Snippet with its matches marked, built from text nodes (never from HTML). */
+const resultTitle = (result: SearchResult): string =>
+  displayTitle({
+    title: result.title,
+    kind: result.target.type === "block" ? result.target.kind : undefined,
+  });
+
 export function Highlighted(props: { result: SearchResult }): JSX.Element {
   const parts = () => {
     const pieces: { text: string; match: boolean }[] = [];
@@ -300,7 +306,7 @@ export function SearchView(props: SearchViewProps): JSX.Element {
               <div class="flex w-full min-w-0 flex-col gap-0.5 py-1">
                 <span class="flex items-center gap-2">
                   <ResultIcon target={result.target} />
-                  <span class="truncate">{displayTitle(result)}</span>
+                  <span class="truncate">{resultTitle(result)}</span>
                 </span>
                 <span class="truncate pl-6 text-xs text-muted">
                   <Highlighted result={result} />
@@ -346,7 +352,7 @@ function SearchPreview(props: {
           <ResultIcon target={props.result.target} size={14} />
           {targetLabel(props.result.target)}
         </div>
-        <h2 class="text-lg font-semibold">{displayTitle(props.result)}</h2>
+        <h2 class="text-lg font-semibold">{resultTitle(props.result)}</h2>
         <p class="text-sm whitespace-pre-wrap text-muted">
           {(ready(doc) ?? "").slice(0, 4000) || t("No content.")}
         </p>
