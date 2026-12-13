@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Bases and sheets inside notes.** `![[Tasks.base]]` or `![[Budget.csv]]` in a note now shows the table, cards or sheet in place, editable, instead of a chip. The file is found as Obsidian finds it: the note's folder first, then the shortest path in the vault (#255).
 - **The notes editor stays fast.** Each editor now parses Markdown on its own, instead of piling syntax rules onto one shared parser with every doc opened, and long notes no longer rescan their whole text at each paragraph (#252).
 - **Saving a vault note keeps how it ends.** The final line break (or its absence) and the front matter stay as the file had them, so Obsidian and git see no stray change (#253).
 - **Orbit runs once.** Launching Orbit while it is open brings its window back instead of starting a second copy on the same database and chat sessions (a second Telegram session signed you out).

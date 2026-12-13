@@ -916,6 +916,17 @@
     color: var(--accent);
   }
 
+  .orbit-editor .orbit-file-embed {
+    display: block;
+    height: 22rem;
+    margin: 0.5em 0;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
+    background: var(--bg);
+    white-space: normal;
+  }
+
   .orbit-editor .orbit-embed-chip {
     display: inline-block;
     padding: 0 0.5em;
