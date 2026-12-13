@@ -62,6 +62,31 @@ describe("SheetFile", () => {
     expect(writes).toHaveLength(1);
   });
 
+  it("keeps the edits in the grid and writes them again after a failed write", async () => {
+    const writes: string[] = [];
+    let reads = 0;
+    mockIPC((command, args) => {
+      if (command === "read_plain_file") {
+        reads += 1;
+        return { text: "a\n1\n", modified_ms: 1000 };
+      }
+      if (command === "write_plain_file") {
+        writes.push((args as { text: string }).text);
+        return writes.length === 1 ? Promise.reject(new Error("disk full")) : 2000;
+      }
+      return null;
+    });
+    render(() => <SheetFile vault="v1" path="Budget.csv" paneIndex={0} focused />);
+    await waitFor(() => expect(cell(1, 0).textContent).toBe("1"));
+    await typeInto(1, 0, "5");
+    await waitFor(() => expect(writes).toHaveLength(1));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(cell(1, 0).textContent).toBe("5");
+    expect(reads).toBe(1);
+    await flushPendingSaves();
+    expect(writes).toEqual(["a\n5\n", "a\n5\n"]);
+  });
+
   it("opens a new, empty sheet", async () => {
     mockIPC((command) => (command === "read_plain_file" ? { text: "", modified_ms: 1000 } : null));
     render(() => <SheetFile vault="v1" path="Untitled sheet.csv" paneIndex={0} focused />);

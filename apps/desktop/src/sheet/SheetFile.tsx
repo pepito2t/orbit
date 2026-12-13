@@ -48,11 +48,17 @@ export function SheetFile(props: FileViewProps): JSX.Element {
     try {
       modified = await commands.writePlainFile(props.vault, props.path, next, modified);
     } catch (failure) {
-      if (isConflict(failure)) await keepAsCopy(unsaved ?? next);
-      else showError(failure, t("Couldn't save this sheet."));
-      unsaved = null;
-      pending = false;
-      void refetch();
+      if (isConflict(failure)) {
+        await keepAsCopy(unsaved ?? next);
+        unsaved = null;
+        pending = false;
+        void refetch();
+      } else {
+        // The grid keeps the edits and the next edit, close or quit writes them again.
+        showError(failure, t("Couldn't save this sheet."));
+        unsaved ??= next;
+        pendingSaves.add(flush);
+      }
     } finally {
       if (unsaved === null) pending = false;
     }
@@ -97,7 +103,7 @@ export function SheetFile(props: FileViewProps): JSX.Element {
     pendingSaves.add(flush);
   };
   onCleanup(() => {
-    if (timer !== undefined) {
+    if (unsaved !== null) {
       clearTimeout(timer);
       save();
     }

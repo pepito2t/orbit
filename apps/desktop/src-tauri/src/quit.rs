@@ -17,6 +17,7 @@ static QUITTING: AtomicBool = AtomicBool::new(false);
 
 /// The first exit request is held until the pending work is done; the exit it then makes
 /// goes through.
+/// Restarts (`app.restart()`, the updater's relaunch) ignore `prevent_exit`: they flush first.
 pub fn on_exit_requested(app: &AppHandle, code: Option<i32>, api: &tauri::ExitRequestApi) {
     if QUITTING.swap(true, Ordering::SeqCst) {
         return;

@@ -433,6 +433,50 @@ describe("DocEditor save conflicts", () => {
     );
   });
 
+  it("keeps the edits in a new note when the app quits during a conflict", async () => {
+    let copied = "";
+    mockIPC((command, args) => {
+      if (command === "save_doc") {
+        const { id, markdown } = args as { id: string; markdown: string };
+        if (id === B) {
+          copied = markdown;
+          return 1;
+        }
+        return conflict();
+      }
+      if (command === "get_doc") return note("# Note\n\nChangé dans Obsidian.", 2000);
+      if (command === "create_block") return { id: B };
+      return null;
+    });
+    render(() => <DocEditor blockId={A} payload={note("# Note\n\nTexte simple.", 1000)} />);
+    const editor = await mountedEditor();
+    typeAtEnd(editor, " Tapé ici.");
+    await screen.findByRole("alert", {}, { timeout: 2000 });
+    await flushPendingSaves();
+    expect(copied).toBe("# Note\n\nTexte simple. Tapé ici.");
+  });
+
+  it("retries a failed save when the app quits and when the tab closes", async () => {
+    const saves: string[] = [];
+    mockIPC((command, args) => {
+      if (command !== "save_doc") return null;
+      saves.push((args as { markdown: string }).markdown);
+      return Promise.reject(new Error("connection lost"));
+    });
+    const view = render(() => (
+      <DocEditor blockId={A} payload={note("# Note\n\nTexte simple.", 1000)} />
+    ));
+    const editor = await mountedEditor();
+    typeAtEnd(editor, " Tapé ici.");
+    await waitFor(() => expect(saves).toHaveLength(1), { timeout: 1500 });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    await flushPendingSaves();
+    expect(saves).toHaveLength(2);
+    view.unmount();
+    await waitFor(() => expect(saves).toHaveLength(3));
+    expect(saves.at(-1)).toBe("# Note\n\nTexte simple. Tapé ici.");
+  });
+
   it("keeps the edits in a new note when the last save on close hits a conflict", async () => {
     let copied = "";
     mockIPC((command, args) => {

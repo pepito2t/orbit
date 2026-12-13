@@ -83,6 +83,22 @@ describe("updates", () => {
     expect(app.toast()?.message).toBe("Restarting Orbit…");
   });
 
+  it("writes the pending saves before restarting", async () => {
+    const order: string[] = [];
+    plugin.check.mockResolvedValue(fakeUpdate(async () => {}));
+    plugin.relaunch.mockImplementation(async () => {
+      order.push("relaunch");
+    });
+    const app = await load();
+    const { pendingSaves } = await import("./pending-saves");
+    pendingSaves.add(async () => {
+      order.push("save");
+    });
+    await app.checkForUpdates({ quiet: false });
+    app.toast()?.actions?.[0]?.run();
+    await waitFor(() => expect(order).toEqual(["save", "relaunch"]));
+  });
+
   it("says what failed, and keeps the update on offer", async () => {
     plugin.check.mockRejectedValueOnce(new Error("offline"));
     const app = await load();

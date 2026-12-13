@@ -4,6 +4,7 @@ import Download from "lucide-solid/icons/download";
 import { createSignal } from "solid-js";
 import { commands as ipc } from "../bindings";
 import { t } from "../i18n";
+import { flushPendingSaves } from "./pending-saves";
 import { dismissToast, showError, showToast } from "./state";
 
 export type UpdateState =
@@ -41,7 +42,7 @@ function dismissedVersion(): string | null {
 }
 
 /** Not offered again on startup; the Settings button still finds it. */
-export function dismissUpdate(version: string): void {
+function dismissUpdate(version: string): void {
   try {
     localStorage.setItem(DISMISSED_KEY, version);
   } catch {
@@ -122,6 +123,7 @@ export async function installUpdate(): Promise<void> {
       if (percent !== before) downloading(update.version, percent);
     });
     showToast(t("Restarting Orbit…"), "info", { progress: null });
+    await flushPendingSaves();
     await relaunch();
   } catch (error) {
     setUpdateState({ phase: "available", version: update.version });
