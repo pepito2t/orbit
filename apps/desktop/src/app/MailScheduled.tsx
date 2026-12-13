@@ -10,8 +10,13 @@ import { OUTBOX_EVENT, setComposing } from "./mail";
 import { formatWhen } from "./reminders";
 import { showError, showToast } from "./state";
 
-/** The Mail header's "Scheduled" button, shown while messages wait to be sent, and its list. */
-export function MailScheduled(): JSX.Element {
+/**
+ * The Mail header's "Scheduled" button, shown while messages wait to be sent, and its list.
+ * `children` replaces the button, for instance with a menu entry.
+ */
+export function MailScheduled(props: {
+  children?: (count: () => number, open: () => void) => JSX.Element;
+}): JSX.Element {
   const [outboxVersion, setOutboxVersion] = createSignal(0);
   const [scheduled, { refetch }] = createResource(
     () => [dataVersion(), outboxVersion()],
@@ -73,16 +78,30 @@ export function MailScheduled(): JSX.Element {
   };
 
   return (
-    <Show when={items().length > 0}>
-      <button
-        type="button"
-        aria-label={t("Scheduled ({count})", { count: items().length })}
-        title={t("Scheduled ({count})", { count: items().length })}
-        onClick={() => setOpen(true)}
-        class={`shrink-0 ${iconButton} h-6 gap-1 px-1.5 text-xs`}
+    <>
+      <Show
+        when={props.children}
+        fallback={
+          <Show when={items().length > 0}>
+            <button
+              type="button"
+              aria-label={t("Scheduled ({count})", { count: items().length })}
+              title={t("Scheduled ({count})", { count: items().length })}
+              onClick={() => setOpen(true)}
+              class={`shrink-0 ${iconButton} h-6 gap-1 px-1.5 text-xs`}
+            >
+              <CalendarClock size={13} /> {items().length}
+            </button>
+          </Show>
+        }
       >
-        <CalendarClock size={13} /> {items().length}
-      </button>
+        {(render) =>
+          render()(
+            () => items().length,
+            () => setOpen(true),
+          )
+        }
+      </Show>
       <Dialog
         open={open()}
         onOpenChange={(next) => {
@@ -143,6 +162,6 @@ export function MailScheduled(): JSX.Element {
           </For>
         </ul>
       </Dialog>
-    </Show>
+    </>
   );
 }

@@ -13,6 +13,8 @@ export function Chip(props: {
   color?: string;
   count?: number;
   pressed?: boolean;
+  /** The tiny static pill inside a list row. */
+  small?: boolean;
   onClick?: () => void;
   title?: string;
   class?: string;
@@ -25,7 +27,9 @@ export function Chip(props: {
       aria-pressed={interactive() ? (props.pressed ?? false) : undefined}
       title={props.title}
       onClick={props.onClick}
-      class={`inline-flex h-5.5 max-w-full shrink-0 items-center gap-1.5 rounded-full px-2 text-meta whitespace-nowrap ${
+      class={`inline-flex max-w-full shrink-0 items-center rounded-full whitespace-nowrap ${
+        props.small ? "h-4 gap-1 px-1.5 text-[0.625rem]" : "h-5.5 gap-1.5 px-2 text-meta"
+      } ${
         interactive()
           ? "border border-border text-muted hover:bg-hover hover:text-text aria-pressed:border-transparent aria-pressed:bg-accent-soft aria-pressed:text-accent"
           : "bg-hover text-text"
