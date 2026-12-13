@@ -10,6 +10,7 @@ use orbit_store::sync::{apply_doc_changes, frontiers_of};
 use orbit_store::{to_millis, Store};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State};
+use tauri_plugin_opener::OpenerExt;
 
 use crate::changes::mark_seen;
 use crate::error::CommandError;
@@ -92,6 +93,32 @@ pub(crate) async fn vault_location(
         path,
         notes: vault.notes,
     }))
+}
+
+/// The doc's file: in its vault, or in Orbit's notes folder for an Orbit doc.
+async fn source_file(store: &Store, id: Uuid) -> Result<PathBuf, CommandError> {
+    let location = vault_location(store, id)
+        .await?
+        .ok_or(CommandError::NotFound)?;
+    // A note synced from another device may not be written on this one yet.
+    if tokio::fs::metadata(&location.path).await.is_err() {
+        return Err(CommandError::NotFound);
+    }
+    Ok(location.path)
+}
+
+/// Shows the doc's file in the Finder (revealed rather than opened: nothing runs).
+#[tauri::command]
+#[specta::specta]
+pub async fn reveal_doc_source(
+    app: AppHandle,
+    store: State<'_, Store>,
+    id: Uuid,
+) -> Result<(), CommandError> {
+    let file = source_file(&store, id).await?;
+    app.opener()
+        .reveal_item_in_dir(file)
+        .map_err(CommandError::internal)
 }
 
 pub(crate) type StemIndex = HashMap<String, Uuid>;
@@ -671,6 +698,40 @@ mod tests {
         .await
         .unwrap();
         assert!(saved.is_some());
+    }
+
+    #[tokio::test]
+    async fn the_source_is_the_doc_file_when_it_exists() {
+        let dir = std::env::temp_dir().join(format!("orbit-source-{}", Uuid::now_v7()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (store, id) = store_with_doc().await;
+        assert!(matches!(
+            source_file(&store, id).await,
+            Err(CommandError::NotFound)
+        ));
+
+        let vault = orbit_core::Vault {
+            id: Uuid::now_v7(),
+            path: dir.to_string_lossy().into_owned(),
+            name: "notes".into(),
+            notes: false,
+        };
+        store.vaults().insert(&vault).await.unwrap();
+        let file = VaultFile {
+            vault_id: vault.id,
+            rel_path: "Plan.md".into(),
+            block_id: id,
+            modified_ms: 0,
+        };
+        store.vaults().upsert_file(&file).await.unwrap();
+        assert!(
+            matches!(source_file(&store, id).await, Err(CommandError::NotFound)),
+            "the file is not on this device yet"
+        );
+
+        std::fs::write(dir.join("Plan.md"), "# Plan").unwrap();
+        assert_eq!(source_file(&store, id).await.unwrap(), dir.join("Plan.md"));
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[tokio::test]

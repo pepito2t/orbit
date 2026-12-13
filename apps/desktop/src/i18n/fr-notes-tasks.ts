@@ -28,4 +28,7 @@ export const FR_NOTES_TASKS: Readonly<Record<string, string>> = {
   "Referenced by": "Mentionné par",
   "{count} backlinks": "{count} rétroliens",
   "New task in {status}": "Nouvelle tâche dans {status}",
+  "You edited {time}": "Modifié par toi {time}",
+  "Show the file in its folder": "Afficher le fichier dans son dossier",
+  "Couldn't show the file.": "Impossible d'afficher le fichier.",
 };
