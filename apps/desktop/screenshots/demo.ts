@@ -2452,7 +2452,6 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
   join_meeting: () => null,
   start_instant_meeting: () => "https://meet.google.com/abc-defg-hij",
   toggle_meeting_float: () => null,
-  meeting_note: () => null,
   create_meeting_note: (args) => ({
     id: "demo-meeting-note",
     kind: "doc",
