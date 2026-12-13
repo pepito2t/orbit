@@ -1,4 +1,13 @@
-import { type Component, createResource, type JSX, Show } from "solid-js";
+import {
+  type Component,
+  createMemo,
+  createResource,
+  createRoot,
+  createSignal,
+  type JSX,
+  onCleanup,
+  Show,
+} from "solid-js";
 import { render } from "solid-js/web";
 import { commands, type VaultTree } from "../bindings";
 import { registerEmbed } from "../editor/embeds";
@@ -42,17 +51,31 @@ export function resolveEmbed(
   return best ? { vault: tree.vault.id, path: best } : null;
 }
 
-const VIEWS: Partial<Record<PlainKind, Component<FileViewProps & { embedded?: boolean }>>> = {
+const VIEWS: Partial<
+  Record<PlainKind, Component<FileViewProps & { embedded?: boolean; view?: string }>>
+> = {
   base: BaseView,
   csv: SheetFile,
 };
 
-function FileEmbed(props: { docId: string | null; target: string }): JSX.Element {
-  const [trees] = createResource(dataVersion, () => commands.vaultTrees());
-  const resolved = () => {
+// One vault listing for every embed on screen, read only while at least one is mounted.
+const [mountedEmbeds, setMountedEmbeds] = createSignal(0);
+const [trees] = createRoot(() =>
+  createResource(
+    () => (mountedEmbeds() > 0 ? dataVersion() + 1 : false),
+    () => commands.vaultTrees(),
+  ),
+);
+
+function FileEmbed(props: { docId: string | null; target: string; view?: string }): JSX.Element {
+  setMountedEmbeds((count) => count + 1);
+  onCleanup(() => setMountedEmbeds((count) => count - 1));
+  const resolved = createMemo(() => {
     const current = ready(trees);
-    return current ? resolveEmbed(current, props.docId, props.target) : undefined;
-  };
+    if (!current) return undefined;
+    const file = resolveEmbed(current, props.docId, props.target);
+    return file ? `${file.vault}\n${file.path}` : null;
+  });
   return (
     <Show when={resolved() !== undefined}>
       <Show
@@ -60,16 +83,27 @@ function FileEmbed(props: { docId: string | null; target: string }): JSX.Element
         keyed
         fallback={<EmptyState title={t("File not found")} message={props.target} />}
       >
-        {(file) => {
-          const View = VIEWS[plainKindOf(file.path) ?? "base"] ?? BaseView;
+        {(key) => {
+          const [vault = "", path = ""] = key.split("\n");
+          const View = VIEWS[plainKindOf(path) ?? "base"] ?? BaseView;
           return (
-            <View vault={file.vault} path={file.path} paneIndex={-1} focused={false} embedded />
+            <View
+              vault={vault}
+              path={path}
+              view={props.view}
+              paneIndex={-1}
+              focused={false}
+              embedded
+            />
           );
         }}
       </Show>
     </Show>
   );
 }
+
+/** `View` of `![[x.base#View|alias]]`. */
+const embedView = (raw: string) => raw.split("|")[0]?.split("#")[1]?.trim() || undefined;
 
 /** Draws `![[x.base]]` and `![[x.csv]]` in notes as the file's own view. */
 export function registerFileEmbeds(): () => void {
@@ -78,9 +112,9 @@ export function registerFileEmbeds(): () => void {
       const kind = plainKindOf(target);
       return kind !== null && kind in VIEWS;
     },
-    mount: ({ target, docId, dom }) => {
+    mount: ({ target, raw, docId, dom }) => {
       dom.classList.add("orbit-file-embed");
-      return render(() => <FileEmbed docId={docId} target={target} />, dom);
+      return render(() => <FileEmbed docId={docId} target={target} view={embedView(raw)} />, dom);
     },
   });
 }

@@ -45,7 +45,7 @@ import { showError } from "./state";
 const tabButton =
   "flex h-6.5 items-center gap-1.5 rounded-key px-2.5 text-row text-muted hover:text-text aria-pressed:bg-elev-2 aria-pressed:font-medium aria-pressed:text-text aria-pressed:shadow-card aria-pressed:ring-1 aria-pressed:ring-border";
 
-export function toRecord(row: NoteRow): NoteRecord {
+function toRecord(row: NoteRow): NoteRecord {
   return {
     id: row.id,
     path: row.path,
@@ -60,7 +60,9 @@ export function toRecord(row: NoteRow): NoteRecord {
 const folderOf = (path: string) => (path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "");
 
 /** A `.base` file: its views over the folder's notes, edited in place and saved to the file. */
-export function BaseView(props: FileViewProps & { embedded?: boolean }): JSX.Element {
+export function BaseView(
+  props: FileViewProps & { embedded?: boolean; view?: string },
+): JSX.Element {
   const [file, { refetch: reloadFile }] = createResource(
     () => ({ vault: props.vault, path: props.path, version: dataVersion() }),
     ({ vault, path }) => commands.readPlainFile(vault, path),
@@ -77,6 +79,7 @@ export function BaseView(props: FileViewProps & { embedded?: boolean }): JSX.Ele
   let fileTime = 0;
   let lastText = "";
   let savesInFlight = 0;
+  let startView = props.view;
 
   createEffect(
     on(file, (loaded) => {
@@ -89,8 +92,14 @@ export function BaseView(props: FileViewProps & { embedded?: boolean }): JSX.Ele
       fileTime = loaded.modified_ms ?? 0;
       lastText = loaded.text;
       try {
-        setBase(parseBase(loaded.text));
+        const parsed = parseBase(loaded.text);
+        setBase(parsed);
         setParseError(null);
+        if (startView !== undefined) {
+          const at = parsed.views.findIndex((candidate) => candidate.name === startView);
+          if (at >= 0) setViewIndex(at);
+          startView = undefined;
+        }
       } catch (error) {
         setParseError(errorMessage(error, t("This base can't be read.")));
       }
