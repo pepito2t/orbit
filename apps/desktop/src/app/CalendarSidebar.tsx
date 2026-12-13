@@ -37,6 +37,7 @@ import {
   shownWeek,
 } from "./calendar";
 import { focusPaneElement, setSidebarOpen, showError, showToast } from "./state";
+import { clock } from "./time-groups";
 
 /** Labels of the sidebar's two parts: `b` focuses the calendars, `d` the mini month. */
 export const CALENDAR_LIST_LABEL = "Calendars";
@@ -279,7 +280,7 @@ function MiniMonth(): JSX.Element {
     ),
   );
   const dots = createMemo(() => busyDays(ready(events) ?? [], first(), last()));
-  const today = () => localDay(new Date());
+  const today = () => localDay(clock());
   const inShownWeek = (day: string) =>
     weekStart(parseDay(day)).getTime() === shownWeek()?.getTime();
   const synced = (day: string) => weekIsSynced(weekStart(parseDay(day)), new Date());
