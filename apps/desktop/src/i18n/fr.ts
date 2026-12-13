@@ -29,6 +29,7 @@ import { FR_SETTINGS_DATA } from "./fr-settings-data";
 import { FR_SETTINGS_MATCH } from "./fr-settings-match";
 import { FR_SETTINGS_NOTIFY } from "./fr-settings-notify";
 import { FR_SETTINGS_PROFILE } from "./fr-settings-profile";
+import { FR_SHEETS } from "./fr-sheets";
 import { FR_TELEGRAM } from "./fr-telegram";
 import { FR_TRELLO } from "./fr-trello";
 import { FR_WHATSAPP } from "./fr-whatsapp";
@@ -51,6 +52,7 @@ export const FR: Readonly<Record<string, string>> = {
   ...FR_PIPELINES,
   ...FR_TELEGRAM,
   ...FR_TRELLO,
+  ...FR_SHEETS,
   ...FR_WHATSAPP,
   ...FR_MAIL,
   ...FR_MAIL_FOLDERS,
