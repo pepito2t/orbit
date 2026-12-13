@@ -109,6 +109,40 @@ describe("Appearance settings", () => {
     expect(screen.getByText(/15 px text/)).toBeTruthy();
   });
 
+  it("the rail toggle switches shown badges between counts and dots", async () => {
+    const badges = {
+      mail: "number",
+      calendar: "none",
+      tasks: "number",
+      forges: "dot",
+      agent: "dot",
+    };
+    mockIPC((command, args) => {
+      calls.push([command, args]);
+      return command === "notification_settings" ? { badges } : null;
+    });
+    const user = userEvent.setup();
+    render(() => <AppearanceSettings />);
+    const toggle = await screen.findByRole("switch", { name: "Show unread in the rail" });
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    await user.click(toggle);
+    expect(calls).toContainEqual([
+      "set_notification_settings",
+      {
+        settings: {
+          badges: {
+            mail: "number",
+            calendar: "none",
+            tasks: "number",
+            forges: "number",
+            agent: "dot",
+          },
+        },
+      },
+    ]);
+    expect(toggle.getAttribute("aria-checked")).toBe("true");
+  });
+
   it("resets the appearance, with an undo", async () => {
     const user = userEvent.setup();
     render(() => <AppearanceSettings />);

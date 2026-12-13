@@ -111,4 +111,8 @@ export const FR_SETTINGS_MATCH: Readonly<Record<string, string>> = {
   "Badges on the rail": "Pastilles dans la barre latérale",
   "Counts on the rail icons, for what waits for you":
     "Des compteurs sur les icônes de la barre, pour ce qui vous attend",
+  "Dusty indigo": "Indigo poudré",
+  "More accents": "Autres accents",
+  "Show unread in the rail": "Non-lus dans la barre latérale",
+  "Counts instead of dots": "Des compteurs au lieu de points",
 };

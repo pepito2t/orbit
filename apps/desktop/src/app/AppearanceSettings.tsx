@@ -1,13 +1,14 @@
 import Check from "lucide-solid/icons/check";
+import ChevronRight from "lucide-solid/icons/chevron-right";
 import CircleCheck from "lucide-solid/icons/circle-check";
-import CircleDashed from "lucide-solid/icons/circle-dashed";
 import FileCog from "lucide-solid/icons/file-cog";
 import GitPullRequest from "lucide-solid/icons/git-pull-request";
 import Mail from "lucide-solid/icons/mail";
 import RotateCcw from "lucide-solid/icons/rotate-ccw";
-import { createSignal, For, type JSX, Show } from "solid-js";
+import { createResource, createSignal, For, type JSX, Show } from "solid-js";
 import blackAppIcon from "../../src-tauri/icons/app/black.png";
 import whiteAppIcon from "../../src-tauri/icons/app/white.png";
+import { type BadgeStyles_Serialize as BadgeStyles, commands as ipc } from "../bindings";
 import { type LanguageChoice, languageChoice, setLanguage, t } from "../i18n";
 import { openSettingsFile } from "../settings/settings-file";
 import {
@@ -59,6 +60,8 @@ import { card, smallButton } from "../ui/inputs";
 import { MessageBubble } from "../ui/MessageBubble";
 import { SectionHeader } from "../ui/SectionHeader";
 import { Toggle } from "../ui/Toggle";
+import { ready } from "./blocks";
+import { bumpNotifications, showError } from "./state";
 
 const PRESET_NAMES: Record<Preset, string> = {
   orbit: "Orbit",
@@ -70,7 +73,7 @@ const PRESET_NAMES: Record<Preset, string> = {
 };
 
 const ACCENT_NAMES: Record<(typeof ACCENTS)[number], string> = {
-  slate: "Slate",
+  slate: "Dusty indigo",
   blue: "Blue",
   teal: "Teal",
   green: "Green",
@@ -201,7 +204,7 @@ function ModeTiles(): JSX.Element {
             aria-pressed={themePreference() === tile.value}
             title={tile.value === "system" ? t("Follows your OS light / dark setting.") : undefined}
             onClick={() => applyTheme(tile.value)}
-            class="flex flex-col gap-2 rounded-tile border border-border bg-elev-2 p-2 text-left text-muted hover:bg-hover hover:text-text aria-pressed:border-accent aria-pressed:text-text aria-pressed:ring-[1px] aria-pressed:ring-accent"
+            class="flex flex-col gap-2 rounded-tile border border-border p-2 text-left text-muted hover:bg-hover hover:text-text aria-pressed:border-accent aria-pressed:font-medium aria-pressed:text-text aria-pressed:ring-[1px] aria-pressed:ring-accent"
           >
             <span
               aria-hidden="true"
@@ -252,19 +255,19 @@ function LivePreview(): JSX.Element {
       />
       <div aria-hidden="true" class="flex flex-col gap-1">
         <div class={`${row} bg-selected`}>
-          <CircleDashed size={14} class="text-kind-task" />
+          <CircleCheck size={14} class="text-kind-task" />
           <span class="flex-1 truncate">{t("Finalize pricing tiers")}</span>
-          <span class="font-mono text-mono text-muted">8 Dec</span>
+          <span class="font-mono text-mono text-faint">8 Dec</span>
         </div>
         <div class={row}>
           <Mail size={14} class="text-kind-mail" />
           <span class="flex-1 truncate">{t("Re: pricing numbers")}</span>
-          <span class="font-mono text-mono text-muted">10:18</span>
+          <span class="font-mono text-mono text-faint">10:18</span>
         </div>
         <div class={row}>
           <GitPullRequest size={14} class="text-kind-forge" />
           <span class="flex-1 truncate">{t("#482 Add the dune palette")}</span>
-          <span class="font-mono text-mono text-muted">38m</span>
+          <span class="font-mono text-mono text-faint">38m</span>
         </div>
         <div class="mt-1.5 flex flex-col gap-1 border-t border-border pt-3">
           <span class="pl-8 text-meta font-medium text-kind-person">Maya Chen</span>
@@ -339,21 +342,28 @@ function ThemeCards(): JSX.Element {
   );
 }
 
-function AccentSwatches(): JSX.Element {
+/** The accents on the main screen, in the mockup's order; the others sit under "More options". */
+const MAIN_ACCENTS = ["slate", "teal", "amber", "pink", "green", "orange"] as const;
+const MORE_ACCENTS = ACCENTS.filter(
+  (option) => !(MAIN_ACCENTS as readonly string[]).includes(option),
+);
+
+/** Swatches keep their muted light-mode tone in both modes, so they read as paint chips. */
+function AccentSwatches(props: { options: readonly (typeof ACCENTS)[number][] }): JSX.Element {
   return (
-    <fieldset class="flex flex-wrap items-center gap-3 p-1">
+    <fieldset class="flex flex-wrap items-center gap-2.5 p-1">
       <legend class="sr-only">{t("Accent color")}</legend>
-      <For each={ACCENTS}>
+      <For each={props.options}>
         {(option) => (
           <button
             type="button"
-            data-theme={theme()}
+            data-theme="light"
             data-accent={option}
             aria-pressed={accent() === option}
             aria-label={t(ACCENT_NAMES[option])}
             title={t(ACCENT_NAMES[option])}
             onClick={() => setAccent(option)}
-            class="flex size-9 items-center justify-center rounded-full bg-accent text-accent-contrast ring-offset-2 ring-offset-bg aria-pressed:ring-[1.5px] aria-pressed:ring-text"
+            class="flex size-10 items-center justify-center rounded-full bg-accent text-accent-contrast ring-offset-2 ring-offset-bg aria-pressed:ring-[1.5px] aria-pressed:ring-text"
           >
             <Show when={accent() === option}>
               <Check size={15} aria-hidden="true" />
@@ -361,7 +371,9 @@ function AccentSwatches(): JSX.Element {
           </button>
         )}
       </For>
-      <span class="text-meta text-muted">{t(ACCENT_NAMES[accent()])}</span>
+      <Show when={props.options.includes(accent())}>
+        <span class="ml-1 text-meta text-muted">{t(ACCENT_NAMES[accent()])}</span>
+      </Show>
     </fieldset>
   );
 }
@@ -401,6 +413,55 @@ function AppIconPicker(): JSX.Element {
   );
 }
 
+/**
+ * Rail badges as counts (on) or dots (off). A module whose badge is off stays off, and the
+ * agent's badge is left alone: it never has a count.
+ */
+function RailCountsRow(): JSX.Element {
+  const [settings, { mutate }] = createResource(() => ipc.notificationSettings());
+  const styles = () => ready(settings)?.badges;
+  const shown = (badges: BadgeStyles) =>
+    Object.entries(badges)
+      .filter(([key, style]) => key !== "agent" && style !== "none")
+      .map(([, style]) => style);
+  const counts = (badges: BadgeStyles) => {
+    const on = shown(badges);
+    return on.length > 0 && on.every((style) => style === "number");
+  };
+  const setCounts = async (on: boolean) => {
+    const current = ready(settings);
+    if (!current) return;
+    const badges = Object.fromEntries(
+      Object.entries(current.badges).map(([key, style]) => [
+        key,
+        key === "agent" || style === "none" ? style : on ? "number" : "dot",
+      ]),
+    ) as BadgeStyles;
+    const next = { ...current, badges };
+    mutate(next);
+    try {
+      await ipc.setNotificationSettings(next);
+      bumpNotifications();
+    } catch (failure) {
+      mutate(current);
+      showError(failure, t("Couldn't save these settings."));
+    }
+  };
+  return (
+    <Show when={styles()}>
+      {(badges) => (
+        <SwitchRow
+          title={t("Show unread in the rail")}
+          hint={t("Counts instead of dots")}
+          checked={counts(badges())}
+          onChange={(on) => void setCounts(on)}
+          disabled={shown(badges()).length === 0}
+        />
+      )}
+    </Show>
+  );
+}
+
 const LANGUAGES: Option<LanguageChoice>[] = [
   { value: "system", label: "Automatic" },
   { value: "en", label: "English" },
@@ -430,7 +491,7 @@ export function AppearanceSettings(): JSX.Element {
           title={t("Accent")}
           description={t("One accent, used sparingly. Everything else stays neutral.")}
         >
-          <AccentSwatches />
+          <AccentSwatches options={MAIN_ACCENTS} />
         </Section>
 
         <Section
@@ -471,7 +532,8 @@ export function AppearanceSettings(): JSX.Element {
                 const next = TEXT_SIZES[Number(event.currentTarget.value)];
                 if (next) setTextSize(next);
               }}
-              class="h-1 flex-1 cursor-pointer accent-accent"
+              style={{ "--fill": `${(sizeIndex() / (TEXT_SIZES.length - 1)) * 100}%` }}
+              class="orbit-range flex-1"
             />
             <span aria-hidden="true" class="text-[17px] text-text">
               Aa
@@ -501,145 +563,162 @@ export function AppearanceSettings(): JSX.Element {
               checked={motion() === "reduce"}
               onChange={(on) => setMotion(on ? "reduce" : "system")}
             />
+            <RailCountsRow />
           </div>
         </Section>
 
-        <Section
-          title={t("Palette")}
-          description={t("Each palette sets the surfaces and an accent, in light and dark.")}
-        >
-          <Show when={isCustomized()}>
-            <p class="text-meta text-muted">
-              {t("Custom (based on {theme})", { theme: PRESET_NAMES[preset()] })}
-            </p>
-          </Show>
-          <ThemeCards />
-        </Section>
-
-        <Section title={t("Fonts")}>
-          <Setting title={t("Interface font")}>
-            <Choice
-              legend={t("Interface font")}
-              options={[
-                { value: "geist", label: "Geist" },
-                { value: "system", label: t("System font") },
-              ]}
-              value={interfaceFont()}
-              onChange={setInterfaceFont}
+        <details class="group/more flex flex-col">
+          <summary class="flex w-fit cursor-pointer list-none items-center gap-1 rounded-key text-meta text-muted hover:text-text [&::-webkit-details-marker]:hidden">
+            <ChevronRight
+              size={13}
+              aria-hidden="true"
+              class="transition-transform duration-[var(--dur)] group-open/more:rotate-90"
             />
-          </Setting>
-          <Setting title={t("Code font")}>
-            <Choice
-              legend={t("Code font")}
-              options={[
-                { value: "geist", label: "Geist Mono" },
-                { value: "system", label: t("System monospace") },
-              ]}
-              value={codeFont()}
-              onChange={setCodeFont}
-            />
-          </Setting>
-        </Section>
+            {t("More options")}
+          </summary>
+          <div class="mt-5 flex flex-col gap-6">
+            <Section title={t("More accents")}>
+              <AccentSwatches options={MORE_ACCENTS} />
+            </Section>
 
-        <Section
-          title={t("Panes")}
-          description={t("Airy floats each split as a card with space around it.")}
-        >
-          <fieldset class={segmentTrack}>
-            <legend class="sr-only">{t("Panes")}</legend>
-            <For each={["airy", "compact"] as const}>
-              {(option) => (
-                <button
-                  type="button"
-                  aria-pressed={layoutMode() === option}
-                  onClick={() => setLayoutMode(option)}
-                  class={`${segmentStates} inline-flex h-9 items-center gap-2 pr-3 pl-1.5 text-row`}
-                >
-                  <LayoutPreview airy={option === "airy"} />
-                  {option === "airy" ? t("Airy") : t("Compact")}
-                </button>
-              )}
-            </For>
-          </fieldset>
-        </Section>
+            <Section
+              title={t("Palette")}
+              description={t("Each palette sets the surfaces and an accent, in light and dark.")}
+            >
+              <Show when={isCustomized()}>
+                <p class="text-meta text-muted">
+                  {t("Custom (based on {theme})", { theme: PRESET_NAMES[preset()] })}
+                </p>
+              </Show>
+              <ThemeCards />
+            </Section>
 
-        <Section title={t("App icon")}>
-          <Setting
-            title={t("App icon")}
-            hint={t(
-              "In the Dock and the app switcher while Orbit runs; the window icon on Windows and Linux.",
-            )}
-          >
-            <AppIconPicker />
-          </Setting>
-        </Section>
+            <Section title={t("Fonts")}>
+              <Setting title={t("Interface font")}>
+                <Choice
+                  legend={t("Interface font")}
+                  options={[
+                    { value: "geist", label: "Geist" },
+                    { value: "system", label: t("System font") },
+                  ]}
+                  value={interfaceFont()}
+                  onChange={setInterfaceFont}
+                />
+              </Setting>
+              <Setting title={t("Code font")}>
+                <Choice
+                  legend={t("Code font")}
+                  options={[
+                    { value: "geist", label: "Geist Mono" },
+                    { value: "system", label: t("System monospace") },
+                  ]}
+                  value={codeFont()}
+                  onChange={setCodeFont}
+                />
+              </Setting>
+            </Section>
 
-        <Section title={t("Menu bar")}>
-          <Setting
-            title={t("Menu bar icon")}
-            hint={t("On Windows, the icon sits in the notification area.")}
-          >
-            <Choice
-              legend={t("Menu bar icon")}
-              options={translated([
-                { value: "mark", label: "Shown" },
-                { value: "hidden", label: "Hidden" },
-              ] as const)}
-              value={trayIcon()}
-              onChange={setTrayIcon}
-            />
-          </Setting>
-        </Section>
+            <Section
+              title={t("Panes")}
+              description={t("Airy floats each split as a card with space around it.")}
+            >
+              <fieldset class={segmentTrack}>
+                <legend class="sr-only">{t("Panes")}</legend>
+                <For each={["airy", "compact"] as const}>
+                  {(option) => (
+                    <button
+                      type="button"
+                      aria-pressed={layoutMode() === option}
+                      onClick={() => setLayoutMode(option)}
+                      class={`${segmentStates} inline-flex h-9 items-center gap-2 pr-3 pl-1.5 text-row`}
+                    >
+                      <LayoutPreview airy={option === "airy"} />
+                      {option === "airy" ? t("Airy") : t("Compact")}
+                    </button>
+                  )}
+                </For>
+              </fieldset>
+            </Section>
 
-        <Section title={t("Language")}>
-          <Choice
-            legend={t("Language")}
-            options={LANGUAGES.map((option) => ({
-              ...option,
-              label: option.value === "system" ? t(option.label) : option.label,
-            }))}
-            value={languageChoice()}
-            onChange={setLanguage}
-          />
-          <p class="-mt-1 text-meta text-muted">
-            {t("“Automatic” follows your computer’s language.")}
-          </p>
-        </Section>
+            <Section title={t("App icon")}>
+              <Setting
+                title={t("App icon")}
+                hint={t(
+                  "In the Dock and the app switcher while Orbit runs; the window icon on Windows and Linux.",
+                )}
+              >
+                <AppIconPicker />
+              </Setting>
+            </Section>
 
-        <div class="flex flex-wrap items-center gap-3">
-          <button
-            type="button"
-            class={smallButton}
-            title={t("Colors, fonts and shortcuts can also be edited by hand there.")}
-            onClick={() =>
-              openSettingsFile().catch((error: unknown) =>
-                console.warn("cannot open settings.json", error),
-              )
-            }
-          >
-            <FileCog size={12} /> {t("Open settings.json")}
-          </button>
-          <button type="button" class={smallButton} onClick={() => setUndo(resetAppearance())}>
-            <RotateCcw size={12} /> {t("Reset appearance")}
-          </button>
-          <Show when={undo()}>
-            {(snapshot) => (
-              <span role="status" class="flex items-center gap-2 text-meta text-muted">
-                {t("Appearance reset.")}
-                <button
-                  type="button"
-                  class="font-medium text-accent hover:underline"
-                  onClick={() => {
-                    restoreAppearance(snapshot());
-                    setUndo(null);
-                  }}
-                >
-                  {t("Undo")}
-                </button>
-              </span>
-            )}
-          </Show>
-        </div>
+            <Section title={t("Menu bar")}>
+              <Setting
+                title={t("Menu bar icon")}
+                hint={t("On Windows, the icon sits in the notification area.")}
+              >
+                <Choice
+                  legend={t("Menu bar icon")}
+                  options={translated([
+                    { value: "mark", label: "Shown" },
+                    { value: "hidden", label: "Hidden" },
+                  ] as const)}
+                  value={trayIcon()}
+                  onChange={setTrayIcon}
+                />
+              </Setting>
+            </Section>
+
+            <Section title={t("Language")}>
+              <Choice
+                legend={t("Language")}
+                options={LANGUAGES.map((option) => ({
+                  ...option,
+                  label: option.value === "system" ? t(option.label) : option.label,
+                }))}
+                value={languageChoice()}
+                onChange={setLanguage}
+              />
+              <p class="-mt-1 text-meta text-muted">
+                {t("“Automatic” follows your computer’s language.")}
+              </p>
+            </Section>
+
+            <div class="flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                class={smallButton}
+                title={t("Colors, fonts and shortcuts can also be edited by hand there.")}
+                onClick={() =>
+                  openSettingsFile().catch((error: unknown) =>
+                    console.warn("cannot open settings.json", error),
+                  )
+                }
+              >
+                <FileCog size={12} /> {t("Open settings.json")}
+              </button>
+              <button type="button" class={smallButton} onClick={() => setUndo(resetAppearance())}>
+                <RotateCcw size={12} /> {t("Reset appearance")}
+              </button>
+              <Show when={undo()}>
+                {(snapshot) => (
+                  <span role="status" class="flex items-center gap-2 text-meta text-muted">
+                    {t("Appearance reset.")}
+                    <button
+                      type="button"
+                      class="font-medium text-accent hover:underline"
+                      onClick={() => {
+                        restoreAppearance(snapshot());
+                        setUndo(null);
+                      }}
+                    >
+                      {t("Undo")}
+                    </button>
+                  </span>
+                )}
+              </Show>
+            </div>
+          </div>
+        </details>
       </div>
       <LivePreview />
     </div>
