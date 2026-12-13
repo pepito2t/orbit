@@ -1899,8 +1899,6 @@ const BADGE_COUNTS: BadgeCounts = {
   mail: 2,
   event_soon: false,
   invitations: 1,
-  tasks_overdue: 1,
-  tasks_today: 2,
   forges: 2,
   agent_waiting: false,
 };
@@ -2167,6 +2165,7 @@ type Args = Record<string, unknown>;
 
 const listBlocks = (args: Args): Block_Serialize[] =>
   sorted()
+    .filter((entry) => entry.block.kind !== "task")
     .filter((entry) => args.kind == null || entry.block.kind === args.kind)
     .slice(0, Number(args.limit ?? 50))
     .map((entry) => entry.block);
@@ -2214,7 +2213,7 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
   list_blocks: (args) => (args.kind === "code_session" ? [CODE_BLOCK] : listBlocks(args)),
   search_blocks: (args) =>
     sorted()
-      .filter((entry) => matches(entry, args.query))
+      .filter((entry) => entry.block.kind !== "task" && matches(entry, args.query))
       .slice(0, Number(args.limit ?? 20))
       .map((entry) => entry.block),
   get_block: (args) => byId(String(args.id))?.block ?? null,
@@ -2243,7 +2242,7 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
     const kinds = (args.kinds as BlockKind[] | undefined) ?? [];
     return sorted()
       .filter((entry) => kinds.length === 0 || kinds.includes(entry.block.kind))
-      .filter((entry) => entry.status !== "done")
+      .filter((entry) => entry.block.kind !== "task" && entry.status !== "done")
       .filter((entry) =>
         args.read === "unread" ? entry.unread : args.read === "read" ? !entry.unread : true,
       )
@@ -2609,7 +2608,7 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
   gitlab_client_configured: () => true,
 };
 
-const trelloConnected = (): boolean => localStorage.getItem("orbit.demo.trello") === "connected";
+const trelloConnected = (): boolean => localStorage.getItem("orbit.demo.trello") !== "disconnected";
 
 const TRELLO_BOARDS: KanbanBoard_Serialize[] = [
   {

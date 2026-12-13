@@ -1,12 +1,9 @@
 import { listen } from "@tauri-apps/api/event";
-import { createEffect, on, onCleanup, onMount } from "solid-js";
+import { onCleanup, onMount } from "solid-js";
 import { commands, type NotificationsEvent, type NotificationView } from "../bindings";
 import { openAgent } from "./agents";
-import { dataVersion } from "./blocks";
-import { localDay } from "./calendar";
 import { type ModuleId, navigate } from "./layout";
 import { notificationActions } from "./notification-actions";
-import { dueReminders } from "./reminders";
 import { bumpNotifications, dismissToast, openBlock, showToast, updateLayout } from "./state";
 import { openTelegramChat, telegramChat } from "./telegram";
 import { openWhatsAppChat, whatsappChat } from "./whatsapp";
@@ -16,38 +13,19 @@ const TOAST_MS = 8000;
 const NOTIFICATIONS_EVENT = "orbit://notifications";
 const OPEN_EVENT = "orbit://notification-open";
 
-/** Checks due dates and task reminders every minute (and after changes) while the app runs. */
-export function useReminders(): void {
-  const check = async () => {
-    try {
-      const now = new Date();
-      await commands.setUtcOffset(
-        -now.getTimezoneOffset(),
-        Intl.DateTimeFormat().resolvedOptions().timeZone,
-      );
-      const [tasks, settings] = await Promise.all([
-        commands.listTaskSummaries(),
-        commands.notificationSettings(),
-      ]);
-      const due = dueReminders(tasks, now, settings.summary_hour);
-      for (const task of due.overdue) await commands.notifyTaskDue(task.id, task.due);
-      for (const task of due.reminders) {
-        await commands.notifyTaskReminder(task.id, task.at);
-        // Fired: the task no longer shows a reminder, and the next check skips it.
-        await commands.setTaskReminder(task.id, null);
-      }
-      if (due.today.length > 0) await commands.notifyDueToday(localDay(now), due.today);
-    } catch (error) {
-      console.warn("reminder check failed", error);
-    }
+/** Keeps the backend's UTC offset and time zone in step, every minute while the app runs. */
+export function useClockSync(): void {
+  const sync = () => {
+    const now = new Date();
+    commands
+      .setUtcOffset(-now.getTimezoneOffset(), Intl.DateTimeFormat().resolvedOptions().timeZone)
+      .catch((error: unknown) => console.warn("clock sync failed", error));
   };
   onMount(() => {
-    void check();
-    const timer = setInterval(() => void check(), CHECK_EVERY_MS);
+    sync();
+    const timer = setInterval(sync, CHECK_EVERY_MS);
     onCleanup(() => clearInterval(timer));
   });
-  // A due date changed: no need to wait for the next minute.
-  createEffect(on(dataVersion, () => void check(), { defer: true }));
 }
 
 const APP_MODULES: Record<string, ModuleId> = {

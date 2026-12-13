@@ -84,4 +84,26 @@ export const FR_TRELLO: Readonly<Record<string, string>> = {
   "Write a comment": "Écrire un commentaire",
   "“{list}” and its cards leave the board. You can restore them in Trello.":
     "« {list} » et ses cartes quittent le tableau. Tu peux les restaurer dans Trello.",
+  "Your tasks live in Trello.": "Tes tâches vivent dans Trello.",
+  "Connect Trello to see your boards and add cards from Orbit.":
+    "Connecte Trello pour voir tes tableaux et ajouter des cartes depuis Orbit.",
+  "No boards yet.": "Aucun tableau pour l'instant.",
+  "Create one from the board menu.": "Crées-en un depuis le menu des tableaux.",
+  "Choose the Trello list new cards go to.":
+    "Choisis la liste Trello où vont les nouvelles cartes.",
+  "Choose a list": "Choisir une liste",
+  "Choose a board": "Choisir un tableau",
+  "Card created in {list}": "Carte créée dans {list}",
+  "New card": "Nouvelle carte",
+  "New Trello card": "Nouvelle carte Trello",
+  "Create Trello card": "Créer une carte Trello",
+  "Create Trello card “{title}”": "Créer la carte Trello « {title} »",
+  "Move a Trello card": "Déplacer une carte Trello",
+  "Archive a Trello card": "Archiver une carte Trello",
+  "Listed the Trello boards": "A listé les tableaux Trello",
+  "Read a Trello board": "A lu un tableau Trello",
+  "No Trello boards.": "Aucun tableau Trello.",
+  "New cards go to": "Les nouvelles cartes vont dans",
+  "Board for new cards": "Tableau des nouvelles cartes",
+  "List for new cards": "Liste des nouvelles cartes",
 };

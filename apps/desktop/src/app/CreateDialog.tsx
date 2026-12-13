@@ -1,20 +1,16 @@
 import { createSignal, For, type JSX, Show } from "solid-js";
-import { type BlockKind, commands, type TaskStatus } from "../bindings";
+import { type BlockKind, commands } from "../bindings";
 import { t } from "../i18n";
 import { Dialog } from "../ui/Dialog";
 import { NO_TEXT_ASSIST } from "../ui/inputs";
 import { BlockIcon, KIND_META, notifyDataChanged } from "./blocks";
-import { createKind, openBlock, setCreateKind, showError } from "./state";
+import { createKind, openBlock, setCreateKind } from "./state";
+import { createCard } from "./trello";
 
+/** "task" makes a Trello card in the default list (ADR 0071). */
 const CREATABLE: BlockKind[] = ["doc", "task"];
 
-/** Status a new task starts in, set by a status column's "+" (To do otherwise). */
-const [newTaskStatus, setNewTaskStatus] = createSignal<TaskStatus | null>(null);
-
-export function createTaskIn(status: TaskStatus): void {
-  setNewTaskStatus(status);
-  setCreateKind("task");
-}
+const kindLabel = (kind: BlockKind) => (kind === "task" ? t("Card") : t(KIND_META[kind].label));
 
 export function CreateDialog(): JSX.Element {
   const [title, setTitle] = createSignal("");
@@ -24,7 +20,6 @@ export function CreateDialog(): JSX.Element {
 
   const close = () => {
     setCreateKind(null);
-    setNewTaskStatus(null);
     setTitle("");
     setError(null);
   };
@@ -34,13 +29,11 @@ export function CreateDialog(): JSX.Element {
     if (saving()) return;
     setSaving(true);
     try {
-      const block = await commands.createBlock(kind(), title());
-      const status = newTaskStatus();
-      if (kind() === "task" && status && status !== "todo") {
-        await commands
-          .setTaskStatus(block.id, status)
-          .catch((failure: unknown) => showError(failure, t("Couldn't move the task.")));
+      if (kind() === "task") {
+        if (await createCard(title())) close();
+        return;
       }
+      const block = await commands.createBlock(kind(), title());
       notifyDataChanged();
       close();
       openBlock(block.id, false);
@@ -56,7 +49,7 @@ export function CreateDialog(): JSX.Element {
     <Dialog
       open={createKind() !== null}
       onOpenChange={(open) => !open && close()}
-      title={kind() === "task" ? t("New task") : t("New doc")}
+      title={kind() === "task" ? t("New card") : t("New doc")}
     >
       <form onSubmit={submit} class="flex flex-col gap-3">
         <fieldset class="flex gap-1">
@@ -70,7 +63,7 @@ export function CreateDialog(): JSX.Element {
                 class="flex h-7 items-center gap-1.5 rounded-md border border-border px-2 text-muted aria-pressed:border-accent aria-pressed:text-text"
               >
                 <BlockIcon kind={option} size={14} />
-                {t(KIND_META[option].label)}
+                {kindLabel(option)}
               </button>
             )}
           </For>

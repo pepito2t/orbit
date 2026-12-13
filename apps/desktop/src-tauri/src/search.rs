@@ -166,6 +166,7 @@ async fn block_results(
         .map_err(CommandError::internal)?;
     Ok(hits
         .into_iter()
+        .filter(|hit| crate::commands::shown(hit.kind))
         .map(|hit| {
             found(
                 SearchTarget::Block {
@@ -298,6 +299,32 @@ mod tests {
         let (start, end) = (found[0].highlights[0].start, found[0].highlights[0].end);
         assert_eq!(&found[0].snippet[start as usize..end as usize], "Budget");
         assert_eq!(ids(&matching_events(Vec::new(), "budget", 0, 10)), [""; 0]);
+    }
+
+    #[tokio::test]
+    async fn retired_tasks_never_show_in_search() {
+        let index = std::sync::Arc::new(orbit_search::SearchIndex::in_memory().unwrap());
+        let block = |kind, title: &str| orbit_search::IndexedBlock {
+            id: Uuid::now_v7(),
+            kind,
+            title: title.into(),
+            body: String::new(),
+            tags: Vec::new(),
+            updated_ms: 0,
+        };
+        let doc = block(BlockKind::Doc, "Budget plan");
+        index
+            .apply(&[doc.clone(), block(BlockKind::Task, "Budget task")], &[])
+            .unwrap();
+        let filter = SearchFilter {
+            kinds: vec![],
+            sources: vec![],
+            tags: vec![],
+            all_tags: false,
+        };
+        let found = block_results(index, "budget", &filter, 10).await.unwrap();
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].title, "Budget plan");
     }
 
     #[test]

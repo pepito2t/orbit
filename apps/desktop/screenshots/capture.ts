@@ -130,7 +130,7 @@ const SHOTS: Shot[] = [
     full: false,
     prepare: async (page) => {
       await visible(page.getByRole("region", { name: "Today" }).getByText("Pricing workshop"));
-      await visible(page.getByText("Fix sync conflict on rename"));
+      await visible(page.getByText("Onboarding emails"));
     },
     crops: [
       {
@@ -261,21 +261,7 @@ const SHOTS: Shot[] = [
   {
     name: "tasks",
     route: { type: "module", module: "tasks" },
-    storage: { "orbit.tasks.view": "board" },
-    prepare: async (page) => {
-      await visible(page.getByText("Fix sync conflict on rename"));
-    },
-    crops: [{ name: "board", target: (page) => page.locator("main"), margin: 0, maxHeight: 560 }],
-  },
-  {
-    name: "tasks-trello",
-    route: { type: "module", module: "tasks" },
-    onDemand: true,
-    storage: {
-      "orbit.tasks.view": "board",
-      "orbit.tasks.board": "tb1",
-      "orbit.demo.trello": "connected",
-    },
+    storage: { "orbit.tasks.board": "tb1" },
     prepare: async (page) => {
       await visible(page.getByText("Onboarding emails"));
     },
@@ -285,27 +271,12 @@ const SHOTS: Shot[] = [
     name: "tasks-trello-card",
     route: { type: "module", module: "tasks" },
     onDemand: true,
-    storage: {
-      "orbit.tasks.view": "board",
-      "orbit.tasks.board": "tb1",
-      "orbit.demo.trello": "connected",
-    },
+    storage: { "orbit.tasks.board": "tb1" },
     prepare: async (page) => {
       await page.getByRole("option", { name: /Onboarding emails/ }).dblclick();
       await visible(page.getByRole("dialog").getByText("Copy for day 3", { exact: false }));
     },
     crops: [{ name: "dialog", target: (page) => page.getByRole("dialog"), margin: 0 }],
-  },
-  {
-    name: "tasks-list",
-    route: { type: "module", module: "tasks" },
-    onDemand: true,
-    storage: { "orbit.tasks.view": "list" },
-    prepare: async (page) => {
-      await visible(
-        page.getByRole("listbox", { name: "Tasks" }).getByText("Fix sync conflict on rename"),
-      );
-    },
   },
   {
     name: "mail",
@@ -791,7 +762,7 @@ const SHOTS: Shot[] = [
     storage: { "orbit.appearance.layout": "airy" },
     prepare: async (page) => {
       await visible(page.getByRole("listbox", { name: "Home" }).getByText("Lumen 2.0 launch plan"));
-      await visible(page.getByText("Fix sync conflict on rename"));
+      await visible(page.getByText("Onboarding emails"));
     },
   },
   {
@@ -950,10 +921,10 @@ const SHOTS: Shot[] = [
     name: "update",
     // The board's empty column bottoms make a quiet backdrop for the toast.
     route: { type: "module", module: "tasks" },
-    storage: { "orbit.demo.update": "available", "orbit.tasks.view": "board" },
+    storage: { "orbit.demo.update": "available" },
     full: false,
     prepare: async (page) => {
-      await visible(page.getByText("Fix sync conflict on rename"));
+      await visible(page.getByText("Onboarding emails"));
       await visible(page.getByRole("status").filter({ hasText: "is available" }));
     },
     crops: [

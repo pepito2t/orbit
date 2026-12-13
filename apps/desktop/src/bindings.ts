@@ -203,17 +203,11 @@ export const commands = {
 	 */
 	setTrayAttention: (attention: Attention | null, animate: boolean, options?: InvokeOptions) => __TAURI_INVOKE<void>("set_tray_attention", { attention, animate }, options),
 	setGlass: (enabled: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_glass", { enabled }, options),
-	/**  Announces an overdue task once per due date. Returns whether a new notification was made. */
-	notifyTaskDue: (id: string, due: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("notify_task_due", { id, due }, options),
 	sendTestNotification: (options?: InvokeOptions) => __TAURI_INVOKE<null>("send_test_notification", undefined, options),
 	/**  The window's UTC offset and zone, kept for the workers (and the next launch, before the window). */
 	setUtcOffset: (minutes: number, timeZone: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_utc_offset", { minutes, timeZone }, options),
-	/**  The morning summary: the tasks due today, in one notification per day. */
-	notifyDueToday: (date: string, ids: string[], options?: InvokeOptions) => __TAURI_INVOKE<boolean>("notify_due_today", { date, ids }, options),
-	/**  A task's reminder, once per reminder time. */
-	notifyTaskReminder: (id: string, at: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("notify_task_reminder", { id, at }, options),
 	postNotification: (notice: PostedNotice_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("post_notification", { notice }, options),
-	badgeCounts: (today: string, options?: InvokeOptions) => __TAURI_INVOKE<BadgeCounts>("badge_counts", { today }, options),
+	badgeCounts: (options?: InvokeOptions) => __TAURI_INVOKE<BadgeCounts>("badge_counts", undefined, options),
 	mailAccounts: (options?: InvokeOptions) => __TAURI_INVOKE<MailAccountView_Serialize[]>("mail_accounts", undefined, options),
 	/**  Checks IMAP and SMTP with these settings before saving anything. */
 	addMailAccount: (input: NewMailAccount, options?: InvokeOptions) => __TAURI_INVOKE<MailAccountView_Serialize>("add_mail_account", { input }, options),
@@ -261,8 +255,6 @@ export const commands = {
 	 *  composer shows them. Files that are gone are left out.
 	 */
 	scheduledMailFiles: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<HandedFile[]>("scheduled_mail_files", { id }, options),
-	/**  Creates a task linked to the conversation, so the mail stays one click away. */
-	mailToTask: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<Block_Serialize>("mail_to_task", { id }, options),
 	starMailThread: (id: string, starred: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("star_mail_thread", { id, starred }, options),
 	/**  No immediate pass: undo keeps working until the next regular sync. */
 	trashMailThread: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("trash_mail_thread", { id }, options),
@@ -439,8 +431,6 @@ export const commands = {
 	forgePipelineJobs: (repo: string, pipeline: number | null, options?: InvokeOptions) => __TAURI_INVOKE<JobView_Serialize[]>("forge_pipeline_jobs", { repo, pipeline }, options),
 	/**  The job log's last lines, plain text. */
 	forgeJobLog: (repo: string, job: number | null, options?: InvokeOptions) => __TAURI_INVOKE<string>("forge_job_log", { repo, job }, options),
-	/**  A task linked to the issue or pull request. */
-	forgeItemToTask: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<Block_Serialize>("forge_item_to_task", { id }, options),
 	openExternal: (url: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_external", { url }, options),
 	/**  Opens the chat in the installed WhatsApp or Telegram app, to call from there. */
 	openChatApp: (link: ChatLink, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_chat_app", { link }, options),
@@ -514,7 +504,7 @@ export const commands = {
 	 *  returns the card's new position.
 	 */
 	trelloMoveCard: (board: string, card: string, column: string, positions: (number | null)[], index: number, options?: InvokeOptions) => __TAURI_INVOKE<number | null>("trello_move_card", { board, card, column, positions, index }, options),
-	trelloCreateCard: (board: string, column: string, title: string, options?: InvokeOptions) => __TAURI_INVOKE<KanbanCard_Serialize>("trello_create_card", { board, column, title }, options),
+	trelloCreateCard: (board: string, column: string, title: string, description: string | null, options?: InvokeOptions) => __TAURI_INVOKE<KanbanCard_Serialize>("trello_create_card", { board, column, title, description }, options),
 	trelloSetDueComplete: (board: string, card: string, complete: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("trello_set_due_complete", { board, card, complete }, options),
 	trelloCreateBoard: (name: string, workspace: string | null, options?: InvokeOptions) => __TAURI_INVOKE<KanbanBoard_Serialize>("trello_create_board", { name, workspace }, options),
 	trelloCreateList: (board: string, name: string, options?: InvokeOptions) => __TAURI_INVOKE<KanbanColumn>("trello_create_list", { board, name }, options),
@@ -703,8 +693,6 @@ export type BadgeCounts = {
 	event_soon: boolean,
 	/**  Invitations still waiting for an answer. */
 	invitations: number,
-	tasks_overdue: number,
-	tasks_today: number,
 	/**  Review requests and the user's pull requests whose CI fails. */
 	forges: number,
 	/**  An agent (chat or coding session) waits for a confirmation. */
@@ -2534,12 +2522,9 @@ export type PendingCall_Deserialize = {
 	name: string,
 	/**  The arguments as the model sent them, shown as is. */
 	input: string,
-	/**  Title of the block the call changes (update_task, append_to_doc). */
+	/**  Title of the block the call changes (append_to_doc). */
 	target?: string | null,
-	/**
-	 *  The task's current fields as a JSON object, keyed like `input` (update_task), so the
-	 *  card shows what each change replaces.
-	 */
+	/**  What the call replaces as a JSON object keyed like `input`, so the card shows each change. */
 	before?: string | null,
 };
 
@@ -2549,12 +2534,9 @@ export type PendingCall_Serialize = {
 	name: string,
 	/**  The arguments as the model sent them, shown as is. */
 	input: string,
-	/**  Title of the block the call changes (update_task, append_to_doc). */
+	/**  Title of the block the call changes (append_to_doc). */
 	target: string | null,
-	/**
-	 *  The task's current fields as a JSON object, keyed like `input` (update_task), so the
-	 *  card shows what each change replaces.
-	 */
+	/**  What the call replaces as a JSON object keyed like `input`, so the card shows each change. */
 	before: string | null,
 };
 

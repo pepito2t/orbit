@@ -85,6 +85,10 @@ impl SettingsFile {
         file
     }
 
+    pub(crate) fn path(&self) -> &Path {
+        &self.path
+    }
+
     pub(crate) fn read_text(&self) -> String {
         std::fs::read_to_string(&self.path).unwrap_or_else(|error| {
             if error.kind() != std::io::ErrorKind::NotFound {

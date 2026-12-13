@@ -5,6 +5,7 @@ import Ellipsis from "lucide-solid/icons/ellipsis";
 import ListChecks from "lucide-solid/icons/list-checks";
 import Plus from "lucide-solid/icons/plus";
 import {
+  createEffect,
   createMemo,
   createResource,
   createSignal,
@@ -28,10 +29,21 @@ import { openExternal } from "./links";
 import { NameDialog } from "./NameDialog";
 import { showError } from "./state";
 import { TrelloCardDialog } from "./TrelloCardDialog";
-import { formatCardDue, labelColor, moveCard, replaceCard } from "./trello";
+import {
+  cardToOpen,
+  formatCardDue,
+  labelColor,
+  moveCard,
+  replaceCard,
+  setCardToOpen,
+} from "./trello";
 
 /** A Trello board's open lists as kanban columns. `refresh` changing reads it from Trello again. */
-export function TrelloBoard(props: { board: string; refresh: number }): JSX.Element {
+export function TrelloBoard(props: {
+  board: string;
+  refresh: number;
+  onLoaded?: () => void;
+}): JSX.Element {
   const [content, { mutate, refetch }] = createResource(
     () => ({ board: props.board, refresh: props.refresh }),
     ({ board, refresh }) => commands.trelloBoard(board, refresh > 0),
@@ -41,6 +53,17 @@ export function TrelloBoard(props: { board: string; refresh: number }): JSX.Elem
   const [openCard, setOpenCard] = createSignal<string | null>(null);
   const [renaming, setRenaming] = createSignal<{ id: string; name: string } | null>(null);
   const [archiving, setArchiving] = createSignal<{ id: string; name: string } | null>(null);
+
+  createEffect(() => {
+    if (content.state === "ready") props.onLoaded?.();
+  });
+
+  createEffect(() => {
+    const wanted = cardToOpen();
+    if (wanted?.board !== props.board) return;
+    setOpenCard(wanted.card);
+    setCardToOpen(null);
+  });
 
   const columns = createMemo(() => {
     const current = content.error ? undefined : content.latest;
@@ -112,7 +135,7 @@ export function TrelloBoard(props: { board: string; refresh: number }): JSX.Elem
   const create = async (column: string, title: string) => {
     setAdding(null);
     try {
-      const card = await commands.trelloCreateCard(props.board, column, title);
+      const card = await commands.trelloCreateCard(props.board, column, title, null);
       mutate((current) => (current ? { ...current, cards: [...current.cards, card] } : current));
     } catch (error) {
       showError(error, t("Couldn't add the card."));

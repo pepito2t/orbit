@@ -1,6 +1,5 @@
 import { Popover } from "@kobalte/core/popover";
 import Calendar from "lucide-solid/icons/calendar";
-import CircleCheck from "lucide-solid/icons/circle-check";
 import GitPullRequest from "lucide-solid/icons/git-pull-request";
 import Info from "lucide-solid/icons/info";
 import Mail from "lucide-solid/icons/mail";
@@ -27,7 +26,6 @@ import { TINT_TEXT, type Tint } from "../ui/OrbitRing";
 import { SectionHeader } from "../ui/SectionHeader";
 import { Choice } from "./AppearanceSettings";
 import { ready } from "./blocks";
-import { localDay } from "./calendar";
 import { bumpNotifications } from "./state";
 
 const select =
@@ -113,14 +111,13 @@ const GROUPS: {
   { app: "whatsapp", title: "WhatsApp", tint: "person", icon: MessageCircle },
   { app: "telegram", title: "Telegram", tint: "person", icon: Send },
   { app: "calendar", title: "Calendar", tint: "mail", icon: Calendar },
-  { app: "task", title: "Tasks", tint: "task", icon: CircleCheck },
   { app: "forge", title: "Forges", tint: "forge", icon: GitPullRequest },
   { app: "agent", title: "Agent", tint: "agent", icon: Sparkles },
   { app: "system", title: "Orbit", tint: "muted", icon: Info },
 ];
 
 /** Apps whose level lives only under "Fine-tune", off the per-service list. */
-const SET_IN_FINE_TUNE = ["task", "system"];
+const SET_IN_FINE_TUNE = ["system"];
 
 type Level = "all" | "mentions" | "off" | "custom";
 
@@ -128,7 +125,6 @@ type Level = "all" | "mentions" | "off" | "custom";
 const MENTIONS: Record<string, NotificationKind[]> = {
   mail: ["mail.direct", "mail.vip", "mail.snoozed"],
   calendar: ["calendar.reminder", "calendar.invite"],
-  task: ["task.reminder"],
   forge: ["forge.review_requested", "forge.mentioned", "forge.assigned"],
   agent: ["agent.confirm"],
 };
@@ -198,7 +194,7 @@ async function unreadCounts(): Promise<Record<string, number | undefined>> {
       return undefined;
     });
   const [counts, telegram, whatsapp] = await Promise.all([
-    optional(ipc.badgeCounts(localDay(new Date())), "badge counts"),
+    optional(ipc.badgeCounts(), "badge counts"),
     optional(ipc.telegramStatus(), "Telegram status"),
     optional(ipc.whatsappStatus(), "WhatsApp status"),
   ]);
@@ -208,7 +204,6 @@ async function unreadCounts(): Promise<Record<string, number | undefined>> {
 const BADGES: { key: keyof BadgeStyles; title: string }[] = [
   { key: "mail", title: "Mail" },
   { key: "calendar", title: "Calendar" },
-  { key: "tasks", title: "Tasks" },
   { key: "forges", title: "Forges" },
   { key: "agent", title: "Agent" },
 ];
@@ -674,29 +669,6 @@ export function NotificationSettingsPanel(): JSX.Element {
                             {(rule) => ruleRow(current(), rule)}
                           </For>
                         </ul>
-                        <Show when={group.app === "task"}>
-                          <label class="mt-2 flex items-center gap-2 text-meta">
-                            {t("Morning summary of today's tasks at")}
-                            <select
-                              value={current().summary_hour}
-                              onChange={(event) =>
-                                void save({
-                                  ...current(),
-                                  summary_hour: Number(event.currentTarget.value),
-                                })
-                              }
-                              class={select}
-                            >
-                              <For each={Array.from({ length: 24 }, (_, hour) => hour)}>
-                                {(hour) => (
-                                  <option
-                                    value={hour}
-                                  >{`${String(hour).padStart(2, "0")}:00`}</option>
-                                )}
-                              </For>
-                            </select>
-                          </label>
-                        </Show>
                         <Show when={group.app === "mail"}>
                           <div class="mt-2 flex flex-col gap-3">
                             <Show when={(ready(accounts) ?? []).length > 1}>

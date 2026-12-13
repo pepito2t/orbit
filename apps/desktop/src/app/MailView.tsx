@@ -40,7 +40,7 @@ import { errorMessage } from "./errors";
 import { closeFocused, focusPane } from "./layout";
 import { MailMoveDialog } from "./MailMoveDialog";
 import { MailScheduled } from "./MailScheduled";
-import { MailThread, replyToThread, threadToTask } from "./MailThread";
+import { MailThread, replyToThread, threadToCard } from "./MailThread";
 import {
   collapsedRows,
   composeNew,
@@ -478,7 +478,7 @@ export function MailView(props: MailViewProps): JSX.Element {
           run: () => void refile(thread),
         },
       ],
-      [{ label: t("Create task"), key: "t", run: () => void threadToTask(thread.id) }],
+      [{ label: t("Create Trello card"), key: "t", run: () => void threadToCard(thread.id) }],
     ];
   };
 

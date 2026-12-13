@@ -25,7 +25,6 @@ function addBlock(kind: BlockKind, title: string): Block_Serialize {
 
 beforeAll(() => {
   addBlock("doc", "Plan de lancement");
-  addBlock("task", "Configurer la CI");
   mockIPC((command, args) => {
     const payload = (args ?? {}) as Record<string, unknown>;
     switch (command) {
@@ -72,22 +71,12 @@ beforeAll(() => {
       case "mark_read":
       case "set_archived":
         return null;
-      case "notify_task_due":
-        return false;
-      case "list_task_summaries":
-        return blocks
-          .filter((block) => block.kind === "task")
-          .map((block) => ({
-            block,
-            status: "todo",
-            priority: null,
-            due: null,
-            remind_at: null,
-            tags: [],
-            assignees: [],
-            favorite: false,
-            in_vault: false,
-          }));
+      case "trello_status":
+        return { available: true, account: "Ada" };
+      case "trello_boards":
+        return [{ id: "b1", name: "Launch", workspace: null, workspace_id: null, url: "" }];
+      case "trello_board":
+        return { columns: [{ id: "l1", name: "To do" }], cards: [], labels: [], members: [] };
       case "get_doc":
         return { snapshot: null, markdown: "", vault: null, version: null, file_edit: null };
       case "docs_to_render":
@@ -154,18 +143,22 @@ describe("App keyboard journey", () => {
 
     press({ key: "g", code: "KeyG" });
     press({ key: "t", code: "KeyT" });
-    const tasks = await screen.findByRole("listbox", { name: "Tasks" });
+    const tasks = await screen.findByRole("listbox", { name: "Trello board" });
     await waitFor(() => expect(document.activeElement).toBe(tasks));
 
     press({ key: "\\", code: "Backslash", ctrlKey: true });
-    await waitFor(() => expect(screen.getAllByRole("listbox", { name: "Tasks" })).toHaveLength(2));
+    await waitFor(() =>
+      expect(screen.getAllByRole("listbox", { name: "Trello board" })).toHaveLength(2),
+    );
     await waitFor(() => expect(focusedPaneIndex()).toBe("1"));
 
     press({ key: "H", code: "KeyH", shiftKey: true });
     await waitFor(() => expect(focusedPaneIndex()).toBe("0"));
 
     press({ key: "Escape", code: "Escape", ctrlKey: true });
-    await waitFor(() => expect(screen.getAllByRole("listbox", { name: "Tasks" })).toHaveLength(1));
+    await waitFor(() =>
+      expect(screen.getAllByRole("listbox", { name: "Trello board" })).toHaveLength(1),
+    );
     await waitFor(() => expect(focusedPaneIndex()).toBe("0"));
 
     press({ key: "k", code: "KeyK", ctrlKey: true });

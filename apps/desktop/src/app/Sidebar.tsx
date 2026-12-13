@@ -1,10 +1,10 @@
 import ChevronRight from "lucide-solid/icons/chevron-right";
-import Circle from "lucide-solid/icons/circle";
 import FileText from "lucide-solid/icons/file-text";
 import PanelLeft from "lucide-solid/icons/panel-left";
 import Plus from "lucide-solid/icons/plus";
 import Sheet from "lucide-solid/icons/sheet";
 import SquareCheck from "lucide-solid/icons/square-check";
+import SquareKanban from "lucide-solid/icons/square-kanban";
 import { createResource, For, type JSX, Show } from "solid-js";
 import { type BlockKind, commands } from "../bindings";
 import { t } from "../i18n";
@@ -27,9 +27,9 @@ import { NotesFolderNotice } from "./NotesFolderNotice";
 import { NotesTree } from "./NotesTree";
 import { persistedSet } from "./persisted-set";
 import { activeRoute, openBlock, setCreateKind, setSidebarOpen, updateLayout } from "./state";
-import type { BlockSummary } from "./summaries";
 import { TelegramSidebar } from "./TelegramSidebar";
-import { RowIcon, statusMeta } from "./tasks";
+import { RowIcon } from "./tasks";
+import { setTaskBoard, trelloVersion } from "./trello";
 import { WhatsAppSidebar } from "./WhatsAppSidebar";
 
 const RECENT_LIMIT = 12;
@@ -49,8 +49,6 @@ const hasRecents = (module: ModuleId): boolean => module === "search";
 function loadRecents(module: ModuleId): Promise<RecentItem[]> {
   return commands.listBlocks(moduleMeta(module).kind, RECENT_LIMIT);
 }
-
-const isOpen = (task: BlockSummary) => task.status !== "done" && task.status !== "cancelled";
 
 export function Sidebar(props: { module: ModuleId }): JSX.Element {
   const meta = () => moduleMeta(props.module);
@@ -184,6 +182,7 @@ function RecentList(props: {
   blocks: RecentItem[] | undefined;
   empty: string;
   icon?: (block: RecentItem) => JSX.Element;
+  onOpen?: (block: RecentItem) => void;
 }): JSX.Element {
   return (
     <Show
@@ -196,7 +195,7 @@ function RecentList(props: {
             <li>
               <button
                 type="button"
-                onClick={() => openBlock(block.id, false)}
+                onClick={() => (props.onOpen ? props.onOpen(block) : openBlock(block.id, false))}
                 class={`${listRow} h-7 px-2 text-text`}
               >
                 {props.icon ? (
@@ -223,7 +222,6 @@ function NotesEntry(props: {
   module: "tasks" | "docs";
   current: boolean;
   icon: JSX.Element;
-  count?: number;
   children: JSX.Element;
 }): JSX.Element {
   const label = () => moduleMeta(props.module).label;
@@ -256,9 +254,6 @@ function NotesEntry(props: {
         >
           {props.icon}
           <span class="flex-1 truncate">{label()}</span>
-          <Show when={props.count}>
-            <span class="text-xs text-muted">{props.count}</span>
-          </Show>
         </button>
       </div>
       <Show when={open()}>
@@ -268,16 +263,14 @@ function NotesEntry(props: {
   );
 }
 
-/** Notes: Tasks with its open count and recent tasks, then Docs with the vaults and recent docs. */
+/** Notes: Tasks with the Trello boards, then Docs with the vaults and recent docs. */
 function NotesSections(props: { module: ModuleId }): JSX.Element {
-  const [tasks] = createResource(dataVersion, () => commands.listTaskSummaries());
+  const [boards] = createResource(trelloVersion, async () => {
+    const status = await commands.trelloStatus();
+    return status.account ? commands.trelloBoards() : [];
+  });
   const [recentDocs] = createResource(dataVersion, () => commands.listBlocks("doc", RECENT_LIMIT));
   const [favorites] = createResource(dataVersion, () => commands.listFavorites());
-  const openTasks = () =>
-    (ready(tasks) ?? [])
-      .filter(isOpen)
-      .sort((a, b) => b.block.updated_at.localeCompare(a.block.updated_at));
-  const statusOf = (id: string) => openTasks().find((task) => task.block.id === id)?.status;
   // A doc or a file open in the content shows no selected part: only the part's own view is "current".
   const onPart = (part: ModuleId) => props.module === part && activeRoute()?.type === "module";
 
@@ -285,7 +278,7 @@ function NotesSections(props: { module: ModuleId }): JSX.Element {
     <>
       <div class="flex gap-1">
         <button type="button" onClick={() => setCreateKind("task")} class={newButton}>
-          <span class="truncate">{t("New task")}</span>
+          <span class="truncate">{t("New card")}</span>
         </button>
         <button type="button" onClick={() => setCreateKind("doc")} class={newButton}>
           <span class="truncate">{t("New doc")}</span>
@@ -305,22 +298,18 @@ function NotesSections(props: { module: ModuleId }): JSX.Element {
           module="tasks"
           current={onPart("tasks")}
           icon={<SquareCheck size={14} class="text-kind-task" />}
-          count={openTasks().length}
         >
           <RecentList
-            blocks={openTasks()
-              .slice(0, RECENT_LIMIT)
-              .map((task) => task.block)}
-            empty={moduleMeta("tasks").emptyHint}
-            icon={(block) => {
-              const meta = () => statusMeta(statusOf(block.id));
-              return (
-                <Circle
-                  size={14}
-                  class={`shrink-0 ${meta().colorClass}`}
-                  aria-label={meta().label}
-                />
-              );
+            blocks={(ready(boards) ?? []).map((board) => ({
+              id: board.id,
+              kind: "task",
+              title: board.name,
+            }))}
+            empty={t("No Trello boards.")}
+            icon={() => <SquareKanban size={14} class="shrink-0 text-kind-task" />}
+            onOpen={(board) => {
+              setTaskBoard(board.id);
+              updateLayout((layout) => navigate(layout, { type: "module", module: "tasks" }));
             }}
           />
         </NotesEntry>

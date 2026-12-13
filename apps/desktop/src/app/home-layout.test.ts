@@ -47,12 +47,12 @@ describe("home layout", () => {
     const layout = parseLayout(
       JSON.stringify({
         version: 3,
-        left: ["mail", "today", "today", "nope"],
+        left: ["mail", "today", "today", "nope", "tasks"],
         right: ["activity", "today"],
         hidden: ["today"],
       }),
     );
-    expect(layout.left).toEqual(["mail", "today", "tasks", "drive", "forges", "agents", "notes"]);
+    expect(layout.left).toEqual(["mail", "today", "drive", "forges", "agents", "notes"]);
     expect(layout.right).toEqual(["activity"]);
     expect(layout.hidden).toEqual(["today", "forges", "agents", "notes"]);
   });
@@ -60,11 +60,7 @@ describe("home layout", () => {
   it("moves a card past the cards that aren't on screen", () => {
     const shown = (id: CardId) => !DEFAULT_LAYOUT.hidden.includes(id);
     const layout = { ...DEFAULT_LAYOUT, hidden: [...DEFAULT_LAYOUT.hidden] };
-    expect(moveCard(layout, "drive", -1, shown).left.slice(0, 3)).toEqual([
-      "today",
-      "drive",
-      "tasks",
-    ]);
+    expect(moveCard(layout, "drive", -1, shown).left.slice(0, 2)).toEqual(["drive", "today"]);
     // Only hidden cards below: it stays put.
     expect(moveCard(layout, "drive", 1, shown)).toBe(layout);
     expect(moveCard(layout, "today", -1, everyCard)).toBe(layout);
@@ -72,10 +68,10 @@ describe("home layout", () => {
 
   it("sends a card to the other column above the feed, and back to the bottom", () => {
     const layout = { ...DEFAULT_LAYOUT, hidden: [] };
-    const moved = switchColumn(layout, "tasks");
-    expect(moved.right).toEqual(["mail", "tasks", "activity"]);
-    expect(moved.left).not.toContain("tasks");
-    expect(switchColumn(moved, "tasks").left.at(-1)).toBe("tasks");
+    const moved = switchColumn(layout, "drive");
+    expect(moved.right).toEqual(["mail", "drive", "activity"]);
+    expect(moved.left).not.toContain("drive");
+    expect(switchColumn(moved, "drive").left.at(-1)).toBe("drive");
   });
 
   it("hides a card and brings it back where it was", () => {

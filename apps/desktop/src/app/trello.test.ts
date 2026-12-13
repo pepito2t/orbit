@@ -1,8 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { afterEach, describe, expect, it } from "vitest";
 import type { KanbanCard_Serialize, KanbanContent_Serialize } from "../bindings";
+import { writeSetting } from "../settings/settings-file";
+import { setSettingsOpen, settingsOpen, toast } from "./state";
 import {
   boardsByWorkspace,
+  cardToOpen,
   checklistCount,
+  createCard,
   dueDay,
   dueOn,
   formatCardDue,
@@ -134,5 +139,48 @@ describe("card edits from the dialog", () => {
       { id: "w1", name: "Acme" },
       { id: "w2", name: "Lumen" },
     ]);
+  });
+});
+
+describe("createCard", () => {
+  afterEach(() => {
+    clearMocks();
+    setSettingsOpen(false);
+  });
+
+  function mockTrello() {
+    const created: unknown[] = [];
+    mockIPC((command, args) => {
+      if (command === "trello_board") return { columns: [{ id: "l1", name: "Inbox" }], cards: [] };
+      if (command === "trello_create_card") {
+        created.push(args);
+        return { id: "c9" };
+      }
+      return null;
+    });
+    return created;
+  }
+
+  it("adds the card to the default list and offers to open it", async () => {
+    const created = mockTrello();
+    writeSetting("trello.defaultList", { board: "b1", list: "l1" });
+    expect(await createCard("Reply to Ana", "https://x.test/1")).toBe(true);
+    expect(created).toEqual([
+      { board: "b1", column: "l1", title: "Reply to Ana", description: "https://x.test/1" },
+    ]);
+    expect(toast()?.message).toBe("Card created in Inbox");
+    toast()?.actions?.[0]?.run();
+    expect(cardToOpen()).toEqual({ board: "b1", card: "c9" });
+  });
+
+  it("asks for a default list instead of guessing one", async () => {
+    const created = mockTrello();
+    writeSetting("trello.defaultList", null);
+    expect(await createCard("Reply")).toBe(false);
+    writeSetting("trello.defaultList", { board: "b1", list: "gone" });
+    expect(await createCard("Reply")).toBe(false);
+    expect(created).toEqual([]);
+    toast()?.actions?.[0]?.run();
+    expect(settingsOpen()).toBe(true);
   });
 });

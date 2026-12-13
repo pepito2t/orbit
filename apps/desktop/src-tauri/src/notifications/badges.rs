@@ -1,8 +1,7 @@
 //! The counts behind the rail badges.
 
-use orbit_core::ports::BlockRepository;
-use orbit_core::{BlockKind, OffsetDateTime, TaskStatus};
-use orbit_store::{workspace, Store};
+use orbit_core::OffsetDateTime;
+use orbit_store::Store;
 use serde::Serialize;
 use tauri::State;
 
@@ -12,7 +11,6 @@ use crate::error::CommandError;
 
 /// An event this close to its start puts a dot on the Calendar icon.
 pub(crate) const SOON: time::Duration = time::Duration::minutes(15);
-const TASK_LIMIT: u32 = 10_000;
 
 #[derive(Debug, Default, PartialEq, Eq, Serialize, specta::Type)]
 pub struct BadgeCounts {
@@ -22,8 +20,6 @@ pub struct BadgeCounts {
     pub event_soon: bool,
     /// Invitations still waiting for an answer.
     pub invitations: u32,
-    pub tasks_overdue: u32,
-    pub tasks_today: u32,
     /// Review requests and the user's pull requests whose CI fails.
     pub forges: u32,
     /// An agent (chat or coding session) waits for a confirmation.
@@ -32,24 +28,6 @@ pub struct BadgeCounts {
 
 fn millis(at: OffsetDateTime) -> i64 {
     (at.unix_timestamp_nanos() / 1_000_000) as i64
-}
-
-/// Overdue and due-today open tasks, `today` being the user's local date (`YYYY-MM-DD`).
-async fn task_counts(store: &Store, today: &str) -> Result<(u32, u32), CommandError> {
-    let tasks = store
-        .blocks()
-        .list(Some(BlockKind::Task), TASK_LIMIT)
-        .await?;
-    let mut counts = (0, 0);
-    for summary in workspace::summarize(store, tasks).await? {
-        let open = !summary.status.is_some_and(TaskStatus::is_closed);
-        match summary.due.as_deref() {
-            Some(due) if open && due < today => counts.0 += 1,
-            Some(due) if open && due == today => counts.1 += 1,
-            _ => {}
-        }
-    }
-    Ok(counts)
 }
 
 async fn forge_count(store: &Store) -> Result<u32, CommandError> {
@@ -76,10 +54,8 @@ pub async fn badge_counts(
     store: State<'_, Store>,
     agent: State<'_, AgentState>,
     code: State<'_, CodeState>,
-    today: String,
 ) -> Result<BadgeCounts, CommandError> {
     let now = OffsetDateTime::now_utc();
-    let (tasks_overdue, tasks_today) = task_counts(&store, &today).await?;
     Ok(BadgeCounts {
         mail: store.mail().unread_threads("signal").await?,
         event_soon: !store
@@ -95,8 +71,6 @@ pub async fn badge_counts(
                 .len(),
         )
         .unwrap_or(u32::MAX),
-        tasks_overdue,
-        tasks_today,
         forges: forge_count(&store).await?,
         agent_waiting: agent.waiting() || code.waiting(),
     })

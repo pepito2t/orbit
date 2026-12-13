@@ -6,8 +6,6 @@ const counts: BadgeCounts = {
   mail: 3,
   event_soon: false,
   invitations: 2,
-  tasks_overdue: 1,
-  tasks_today: 2,
   forges: 0,
   agent_waiting: true,
 };
@@ -15,8 +13,6 @@ const counts: BadgeCounts = {
 describe("rail badges", () => {
   it("counts what waits in each app", () => {
     expect(waiting(counts, "mail")).toEqual({ value: 3, danger: false });
-    expect(waiting(counts, "tasks")).toEqual({ value: 3, danger: true });
-    expect(waiting({ ...counts, tasks_overdue: 0 }, "tasks")).toEqual({ value: 2, danger: false });
     expect(waiting(counts, "calendar")).toEqual({ value: 2, danger: false });
     expect(waiting({ ...counts, event_soon: true }, "calendar")).toEqual({
       value: null,

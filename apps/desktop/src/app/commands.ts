@@ -30,10 +30,8 @@ import {
   setPaletteOpen,
   setSettingsOpen,
   setSidebarOpen,
-  setTaskView,
   showError,
   sidebarOpen,
-  taskView,
   undoLast,
   updateLayout,
 } from "./state";
@@ -43,11 +41,6 @@ const DEMO_BLOCKS = [
   { kind: "doc", title: "Architecture notes: server sync" },
   { kind: "doc", title: "Visual identity guide" },
   { kind: "doc", title: "Customer workshop notes" },
-  { kind: "task", title: "Prepare the Phase 1 demo" },
-  { kind: "task", title: "Set up the CI runners" },
-  { kind: "task", title: "Create the Postgres database on Dokploy" },
-  { kind: "task", title: "Choose the LLM providers" },
-  { kind: "task", title: "Review the keymap ADR" },
   { kind: "person", title: "Camille Rochat" },
 ] as const;
 
@@ -147,7 +140,7 @@ export function appCommands(): Command[] {
     },
     {
       id: "create.task",
-      title: "New task",
+      title: "New Trello card",
       group: "General",
       run: () => setCreateKind("task"),
     },
@@ -287,17 +280,6 @@ export function appCommands(): Command[] {
       keys: ["mod+w", "mod+escape", "ctrl+w q"],
       when: () => layout.panes.length > 1,
       run: () => updateLayout(closeFocused),
-    },
-    {
-      id: "tasks.toggleView",
-      title: "Tasks: toggle list / board",
-      group: "Tasks",
-      keys: ["v"],
-      when: () => {
-        const route = activeRoute();
-        return route?.type === "module" && route.module === "tasks";
-      },
-      run: () => setTaskView(taskView() === "list" ? "board" : "list"),
     },
     {
       id: "vault.add",

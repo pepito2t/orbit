@@ -165,7 +165,7 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
     },
   );
   const items = createMemo(() => agendaOrder(ready(events) ?? [], localDay(new Date())));
-  const [counts] = createResource(dataVersion, () => commands.badgeCounts(localDay(new Date())));
+  const [counts] = createResource(dataVersion, () => commands.badgeCounts());
   const [soon] = createResource(
     () => [dataVersion(), clock()],
     () => commands.eventsStartingSoon(),

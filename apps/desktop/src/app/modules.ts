@@ -135,10 +135,10 @@ export const MODULES: ModuleMeta[] = [
     },
     icon: SquareCheck,
     goKeys: "g t",
-    kind: "task",
+    kind: null,
     creates: "task",
     get emptyHint() {
-      return t("No tasks yet.");
+      return t("No boards yet.");
     },
   },
   {

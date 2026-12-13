@@ -15,12 +15,10 @@ import {
 } from "solid-js";
 import { Dynamic } from "solid-js/web";
 import {
-  type BlockSummary_Serialize,
   commands,
   type DriveFileView,
   type EventView,
   type ForgeItemView,
-  type Priority,
   type ThreadView,
 } from "../bindings";
 import { intlLocale, t } from "../i18n";
@@ -68,21 +66,16 @@ import { joinMeeting } from "./meetings";
 import { moduleMeta } from "./modules";
 import { senderPhoto } from "./sender-photos";
 import { openBlock, setOpenedApp, setSettingsOpen, showError, updateLayout } from "./state";
-import { TagPill } from "./tags";
-import { formatDue, StatusIcon } from "./tasks";
 import { clock, relativeTime, unit } from "./time-groups";
 
 const MAX_ALL_DAY_CHIPS = 2;
 const MAX_EVENTS = 8;
-const MAX_TASKS = 4;
 const MAX_PULLS = 6;
 /** The inbox card keeps every unread thread, and tops up with read ones to this many rows. */
 const MIN_INBOX = 4;
 const MAX_MAILS = 12;
 const MAX_FILES = 3;
 const MAX_NOTES = 5;
-
-const PRIORITY_RANK: Record<Priority, number> = { urgent: 0, high: 1, medium: 2, low: 3 };
 
 /** `null`: the app isn't connected, so its card stays hidden. */
 type Connected<T> = T | null;
@@ -165,23 +158,6 @@ function cardResource<S, T>(
   return () => (value.error ? undefined : value());
 }
 
-/** Overdue and due today, most pressing first; then the other open tasks, soonest first. */
-export function taskGlance(
-  tasks: readonly BlockSummary_Serialize[],
-  today: string,
-): { due: BlockSummary_Serialize[]; next: BlockSummary_Serialize[] } {
-  const open = tasks.filter((task) => task.status !== "done" && task.status !== "cancelled");
-  const rank = (task: BlockSummary_Serialize) =>
-    task.priority ? PRIORITY_RANK[task.priority] : Object.keys(PRIORITY_RANK).length;
-  // Undated tasks sort after every dated one.
-  const day = (task: BlockSummary_Serialize) => task.due ?? "9999-12-31";
-  const sorted = [...open].sort((a, b) => day(a).localeCompare(day(b)) || rank(a) - rank(b));
-  return {
-    due: sorted.filter((task) => task.due && task.due <= today),
-    next: sorted.filter((task) => !task.due || task.due > today),
-  };
-}
-
 function greeting(now: Date): string {
   const hour = now.getHours();
   if (hour >= 5 && hour < 12) return t("Good morning");
@@ -225,7 +201,6 @@ const DRIVE_SHORT: Record<DriveKind, string> = {
 const CARD_MODULE: Record<Exclude<CardId, "agents">, ModuleId> = {
   today: "calendar",
   mail: "mail",
-  tasks: "tasks",
   forges: "forges",
   activity: "home",
   drive: "drive",
@@ -235,7 +210,6 @@ const CARD_MODULE: Record<Exclude<CardId, "agents">, ModuleId> = {
 const CARD_TINT: Record<CardId, Tint> = {
   today: "accent",
   mail: "mail",
-  tasks: "task",
   forges: "forge",
   activity: "accent",
   drive: "file",
@@ -249,7 +223,6 @@ function cardTitle(id: CardId): string {
   if (id === "agents") return t("Agents");
   if (id === "today") return t("Today");
   if (id === "mail") return t("Inbox");
-  if (id === "tasks") return t("Due today");
   if (id === "activity") return t("What changed");
   if (id === "notes") return t("Recent docs");
   return moduleMeta(CARD_MODULE[id]).label;
@@ -333,7 +306,7 @@ interface HomeDashboardProps {
   activity: JSX.Element;
   /** Beside "What changed": the way to every activity and its filters. */
   activityAction: JSX.Element;
-  /** "Only what matters": the tasks card keeps what is due. */
+  /** "Only what matters": the feed keeps what is unread. */
   focus: boolean;
   onToggleFocus: () => void;
 }
@@ -357,7 +330,6 @@ export function HomeDashboard(props: HomeDashboardProps): JSX.Element {
     ({ day }) => loadAgenda(day),
   );
   const mail = cardResource("mail", when("mail", changes), loadMail);
-  const tasks = cardResource("tasks", when("tasks", changes), () => commands.listTaskSummaries());
   const forges = cardResource("forges", when("forges", changes), loadForges);
   const drive = cardResource("drive", when("drive", changes), loadDrive);
   const chats = cardResource(
@@ -368,11 +340,8 @@ export function HomeDashboard(props: HomeDashboardProps): JSX.Element {
   const notes = cardResource("notes", when("notes", changes), () =>
     commands.listBlocks("doc", MAX_NOTES),
   );
-  /** Due tasks, unread mail and reviews asked of you: what the shown cards count as waiting. */
-  const needsYou = () =>
-    (tasks() ? taskGlance(tasks() ?? [], today()).due.length : 0) +
-    (mail()?.unread ?? 0) +
-    (forges()?.review.length ?? 0);
+  /** Unread mail and reviews asked of you: what the shown cards count as waiting. */
+  const needsYou = () => (mail()?.unread ?? 0) + (forges()?.review.length ?? 0);
   const nothingConnected = () => agenda() === null && mail() === null;
 
   const go = (module: ModuleId) =>
@@ -446,19 +415,6 @@ export function HomeDashboard(props: HomeDashboardProps): JSX.Element {
               )}
             </For>
           </Card>
-        )}
-      </Show>
-    ),
-    tasks: () => (
-      <Show when={tasks()}>
-        {(all) => (
-          <TasksCard
-            tasks={all()}
-            today={today()}
-            focus={props.focus}
-            onOpen={open}
-            onTitle={() => go("tasks")}
-          />
         )}
       </Show>
     ),
@@ -569,7 +525,6 @@ export function HomeDashboard(props: HomeDashboardProps): JSX.Element {
   const rendered: Record<CardId, () => boolean> = {
     today: () => Boolean(agenda()),
     mail: () => Boolean(mail()),
-    tasks: () => Boolean(tasks()),
     forges: () => Boolean(forges()),
     activity: () => true,
     drive: () => Boolean(drive()),
@@ -820,62 +775,6 @@ function TodayCard(props: {
             </button>
           )}
         </For>
-      </Show>
-    </Card>
-  );
-}
-
-function TasksCard(props: {
-  tasks: BlockSummary_Serialize[];
-  today: string;
-  focus: boolean;
-  onOpen: (id: string, event: MouseEvent) => void;
-  onTitle: () => void;
-}): JSX.Element {
-  const glance = createMemo(() => taskGlance(props.tasks, props.today));
-  const due = () => glance().due.slice(0, MAX_TASKS);
-  // Up next only fills the card on a day with nothing due.
-  const nextTasks = () => (props.focus || glance().due.length > 0 ? [] : glance().next);
-  const next = () => nextTasks().slice(0, Math.max(0, MAX_TASKS - due().length));
-  const more = () => glance().due.length + nextTasks().length - due().length - next().length;
-  const taskRow = (task: BlockSummary_Serialize) => {
-    const when = () =>
-      task.due ? formatDue(task.due, parseDay(props.today)) : { label: "", overdue: false };
-    return (
-      <button type="button" class={row} onClick={(event) => props.onOpen(task.block.id, event)}>
-        <StatusIcon status={task.status} size={14} />
-        <span class="min-w-0 flex-1 truncate">{displayTitle(task.block)}</span>
-        <Show when={task.tags[0]}>{(tag) => <TagPill tag={tag()} />}</Show>
-        <span
-          class="shrink-0 text-meta"
-          classList={{ "text-danger": when().overdue, "text-faint": !when().overdue }}
-        >
-          {task.due === props.today ? t("Today") : when().label}
-        </span>
-      </button>
-    );
-  };
-
-  return (
-    <Card
-      id="tasks"
-      count={glance().due.length}
-      quiet={
-        glance().due.length === 0 &&
-        nextTasks().length === 0 &&
-        (props.focus ? t("Nothing due") : t("No open tasks"))
-      }
-      onTitle={props.onTitle}
-    >
-      <For each={due()}>{taskRow}</For>
-      <Show when={next().length > 0}>
-        <Subheading title={t("Nothing due today")} />
-        <For each={next()}>{taskRow}</For>
-      </Show>
-      <Show when={more() > 0}>
-        <button type="button" class={`${row} text-muted hover:text-text`} onClick={props.onTitle}>
-          {t("{count} more", { count: more() })}
-        </button>
       </Show>
     </Card>
   );

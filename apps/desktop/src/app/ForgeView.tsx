@@ -38,7 +38,7 @@ import { OrbitRing } from "../ui/OrbitRing";
 import { RowMenu, type RowMenuItem } from "../ui/RowMenu";
 import { openApps } from "./AppsSettings";
 import { reportSelection } from "./agents";
-import { dataVersion, loadState, notifyDataChanged, ready } from "./blocks";
+import { dataVersion, loadState, ready } from "./blocks";
 import { approve, canRerunCi, canReview, rerunCi, setChangesAsked } from "./forge-actions";
 import {
   activeForgeAccount,
@@ -59,6 +59,7 @@ import { closeFocused, focusPane } from "./layout";
 import { openExternal } from "./links";
 import { focusPaneIfIdle, layout, openBlock, showError, showToast, updateLayout } from "./state";
 import { shortTime } from "./time-groups";
+import { createCard } from "./trello";
 
 export function CiBadge(props: { ci?: string | null }): JSX.Element {
   const tone = () =>
@@ -111,15 +112,9 @@ export function CiIcon(props: { ci?: string | null; size?: number }): JSX.Elemen
   );
 }
 
-export async function itemToTask(id: string): Promise<void> {
-  try {
-    const task = await commands.forgeItemToTask(id);
-    notifyDataChanged();
-    openBlock(task.id, true);
-  } catch (failure) {
-    console.error("forge_item_to_task failed", failure);
-    showToast(t("Couldn't create the task."), "error");
-  }
+/** A Trello card in the default list, its description the issue or pull request's link. */
+export function itemToCard(item: ForgeItemView): Promise<boolean> {
+  return createCard(item.title, item.url);
 }
 
 /** Rows per account while every account shows; the footer row brings the rest. */
@@ -196,7 +191,7 @@ export function ForgeView(props: {
       return;
     const item = current();
     if (event.key === "o" && item) openExternal(item.url);
-    else if (event.key === "t" && item) void itemToTask(item.block_id);
+    else if (event.key === "t" && item) void itemToCard(item);
     else if (event.key === "r" && item?.kind === "pull_request") openReview(item.block_id);
     else if (event.key === "]" || event.key === "[") {
       setForgeAccount(cycleAccount(switchable(), activeAccount(), event.key === "]" ? 1 : -1));
@@ -224,7 +219,7 @@ export function ForgeView(props: {
           ? [{ label: t("Re-run failed CI"), run: () => void rerunCi(id) }]
           : []),
         { label: t("Open in browser"), run: () => openExternal(item.url) },
-        { label: t("Create task"), run: () => void itemToTask(id) },
+        { label: t("Create Trello card"), run: () => void itemToCard(item) },
       ],
     ];
   };
@@ -715,12 +710,8 @@ export function ForgeDetails(props: {
         <button type="button" onClick={() => openExternal(props.item.url)} class={secondaryButton}>
           <ExternalLink size={12} /> {t("Open")}
         </button>
-        <button
-          type="button"
-          onClick={() => void itemToTask(props.item.block_id)}
-          class={secondaryButton}
-        >
-          {t("Task")}
+        <button type="button" onClick={() => void itemToCard(props.item)} class={secondaryButton}>
+          {t("Card")}
         </button>
       </div>
       {props.actions}

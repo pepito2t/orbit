@@ -34,7 +34,6 @@ const RESULT_LIMIT = 50;
 // Mail is indexed per thread.
 const KIND_FILTERS: BlockKind[] = [
   "doc",
-  "task",
   "mail_thread",
   "issue",
   "pull_request",
@@ -340,7 +339,7 @@ function SearchPreview(props: {
   const [doc] = createResource(
     () => props.result.target,
     async (target) =>
-      target.type === "block" && (target.kind === "doc" || target.kind === "task")
+      target.type === "block" && target.kind === "doc"
         ? (await commands.getDoc(target.id)).markdown
         : props.result.snippet,
   );

@@ -4,14 +4,13 @@
 use std::sync::LazyLock;
 use std::time::Duration;
 
-use orbit_core::ports::LinkRepository;
-use orbit_core::{Block, BlockKind, Link, OffsetDateTime, Uuid};
+use orbit_core::{OffsetDateTime, Uuid};
 use orbit_forge::{
     item_id, Change, ChangedFile, DiffLine, DiffRefs, DraftComment, ForgeError, ForgeItem, GitHub,
     GitLab, Inbox, ItemKind, PullReview, Review, ReviewThread, Side, Submitted, Verdict,
 };
 use orbit_store::forge::{ForgeAccount, ItemRecord, StoredItem};
-use orbit_store::{workspace, Store};
+use orbit_store::Store;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, State};
 use tokio::sync::Notify;
@@ -1333,30 +1332,6 @@ pub async fn forge_review_submit(
     })
 }
 
-/// A task linked to the issue or pull request.
-#[tauri::command]
-#[specta::specta]
-pub async fn forge_item_to_task(store: State<'_, Store>, id: Uuid) -> Result<Block, CommandError> {
-    let item = workspace::existing(&store, id).await?;
-    if !matches!(item.kind, BlockKind::Issue | BlockKind::PullRequest) {
-        return Err(CommandError::invalid(
-            "This block is neither an issue nor a PR.",
-        ));
-    }
-    let task = workspace::create_block(&store, BlockKind::Task, &item.title).await?;
-    store
-        .links()
-        .upsert(&Link::new(
-            task.id,
-            item.id,
-            "Created from this PR / issue",
-            OffsetDateTime::now_utc(),
-        )?)
-        .await?;
-    mark_seen(&store).await;
-    Ok(task)
-}
-
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)]
@@ -1368,6 +1343,7 @@ mod tests {
     use axum::routing::get;
     use axum::{Json, Router};
     use orbit_core::ports::{BlockRepository, LinkRepository};
+    use orbit_core::{Block, BlockKind, Link};
     use serde_json::{json, Value};
 
     use super::*;

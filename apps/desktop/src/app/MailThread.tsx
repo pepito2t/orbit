@@ -42,7 +42,8 @@ import {
 } from "./mail";
 import { chatTime } from "./messaging";
 import { senderPhoto } from "./sender-photos";
-import { openBlock, pushUndo, showError, showToast, updateLayout } from "./state";
+import { pushUndo, showError, showToast, updateLayout } from "./state";
+import { createCard } from "./trello";
 
 /** Replies to the thread's last received message, or its last one. */
 export async function replyToThread(id: string, all: boolean): Promise<void> {
@@ -60,14 +61,14 @@ export async function replyToThread(id: string, all: boolean): Promise<void> {
   }
 }
 
-export async function threadToTask(id: string): Promise<void> {
+/** A Trello card in the default list, its description linking back to the conversation. */
+export async function threadToCard(id: string): Promise<void> {
   try {
-    const task = await commands.mailToTask(id);
-    notifyDataChanged();
-    openBlock(task.id, true);
+    const thread = await commands.getBlock(id);
+    if (!thread) return;
+    await createCard(thread.title, `[${thread.title}](orbit://block/${id})`);
   } catch (failure) {
-    console.error("mail_to_task failed", failure);
-    showToast(t("Couldn't create the task."), "error");
+    showError(failure, t("Couldn't read this thread."));
   }
 }
 
@@ -232,7 +233,7 @@ export function MailThread(props: {
     }
   };
 
-  const toTask = () => threadToTask(props.id);
+  const toCard = () => threadToCard(props.id);
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (isEditable(event.target)) return;
@@ -242,7 +243,7 @@ export function MailThread(props: {
       r: () => reply(false),
       R: () => reply(true),
       s: () => void toggleStar(),
-      t: () => void toTask(),
+      t: () => void toCard(),
       e: () => void archive(),
       z: () => setSnoozing({ id: props.id, snoozed_until: props.snoozedUntil }),
       ...(props.trashed ? {} : { "#": () => void trash(), Backspace: () => void trash() }),
@@ -357,8 +358,8 @@ export function MailThread(props: {
                       {t("Trash")}
                     </DropdownMenu.Item>
                   </Show>
-                  <DropdownMenu.Item class={menuItem} onSelect={() => void toTask()}>
-                    {t("Create task")}
+                  <DropdownMenu.Item class={menuItem} onSelect={() => void toCard()}>
+                    {t("Create Trello card")}
                   </DropdownMenu.Item>
                   <Show when={props.onClose}>
                     {(close) => (

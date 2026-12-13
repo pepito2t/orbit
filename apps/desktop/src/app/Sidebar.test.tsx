@@ -8,6 +8,7 @@ import { repoAddRequest, requestRepoAdd } from "./git";
 import { initialLayout, navigate } from "./layout";
 import { Sidebar } from "./Sidebar";
 import { activeRoute, setSidebarOpen, sidebarOpen, updateLayout } from "./state";
+import { taskBoard } from "./trello";
 
 afterEach(() => {
   clearMocks();
@@ -45,53 +46,33 @@ function mockData(listed: unknown[]) {
         { account_id: "a2", folder: "INBOX", role: "inbox", category: "noise", unread: 1 },
       ];
     }
-    if (command === "block_summaries" || command === "list_task_summaries") {
-      return [
-        {
-          block: block("t1", "task", "Livrer"),
-          status: "todo",
-          priority: null,
-          due: null,
-          remind_at: null,
-          tags: [],
-          assignees: [],
-          favorite: false,
-          in_vault: false,
-        },
-        {
-          block: block("t2", "task", "Fini"),
-          status: "done",
-          priority: null,
-          due: null,
-          remind_at: null,
-          tags: [],
-          assignees: [],
-          favorite: false,
-          in_vault: false,
-        },
-      ];
+    if (command === "trello_status") return { available: true, account: "Ada" };
+    if (command === "trello_boards") {
+      return [{ id: "b1", name: "Launch", workspace: null, workspace_id: null, url: "" }];
     }
     return [];
   });
 }
 
 describe("Sidebar", () => {
-  it("groups Tasks, with its open count and open tasks, and Docs under Notes", async () => {
+  it("groups Tasks, with the Trello boards, and Docs under Notes", async () => {
     const listed: unknown[] = [];
     mockData(listed);
     render(() => <Sidebar module="tasks" />);
-    await screen.findByText("Livrer");
+    await screen.findByText("Launch");
     await screen.findByText("Roadmap");
     expect(screen.getByRole("heading", { name: "Notes" })).toBeTruthy();
     expect(listed).toEqual(["doc"]);
+    expect(screen.queryByText("Livrer")).toBeNull();
     const tasks = screen.getByRole("button", { name: /^Tasks/ });
     expect(tasks.getAttribute("aria-current")).toBe("page");
-    await waitFor(() => expect(tasks.textContent).toBe("Tasks1"));
     expect(screen.getByRole("button", { name: "Docs" }).getAttribute("aria-current")).toBeNull();
-    expect(screen.getByRole("button", { name: "New task" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "New card" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "New doc" })).toBeTruthy();
-    await waitFor(() => expect(screen.getByLabelText("To do")).toBeTruthy());
-    expect(screen.queryByText("Fini")).toBeNull();
+
+    fireEvent.click(screen.getByText("Launch"));
+    expect(taskBoard()).toBe("b1");
+    expect(activeRoute()).toEqual({ type: "module", module: "tasks" });
   });
 
   it("marks Docs as current on the Docs part, under the same Notes sidebar", async () => {
@@ -200,7 +181,7 @@ describe("Sidebar", () => {
             plain_files: [],
           },
         ];
-      if (command === "list_task_summaries" || command === "list_blocks") return [];
+      if (command === "list_blocks") return [];
       return null;
     });
     updateLayout(() => initialLayout());
@@ -236,7 +217,7 @@ describe("Sidebar", () => {
           },
         ];
       if (command === "create_note_folder") calls.push(args);
-      if (command === "list_task_summaries" || command === "list_blocks") return [];
+      if (command === "list_blocks") return [];
       return null;
     });
     updateLayout(() => initialLayout());

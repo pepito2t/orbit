@@ -1,6 +1,9 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)] // Test helpers are not `#[test]` fns.
 
-use orbit_mcp::OrbitServer;
+use std::sync::{Arc, Mutex};
+
+use orbit_core::{KanbanBoard, KanbanCard, KanbanCardChanges, KanbanColumn, KanbanContent};
+use orbit_mcp::{Kanban, KanbanFuture, OrbitServer};
 use orbit_store::Store;
 use rmcp::ServiceExt;
 use serde_json::{json, Value};
@@ -111,38 +114,34 @@ async fn lists_every_tool() {
         names,
         [
             "append_to_doc",
+            "archive_card",
+            "create_card",
             "create_doc",
-            "create_task",
-            "list_tasks",
+            "list_boards",
+            "list_cards",
+            "move_card",
             "read_block",
-            "search_blocks",
-            "update_task"
+            "search_blocks"
         ]
     );
 }
 
 #[tokio::test]
-async fn creates_tasks_and_docs_and_follows_mentions() {
+async fn creates_docs_and_follows_mentions() {
     let mut client = connect().await;
 
-    let task = client
-        .call(
-            "create_task",
-            json!({"title": "Préparer la démo", "priority": "high", "due": "2026-12-12"}),
-        )
+    let target = client
+        .call("create_doc", json!({"title": "Préparer la démo"}))
         .await
         .unwrap();
-    let task_id = task["id"].as_str().unwrap().to_owned();
-    assert_eq!(task["status"], "todo");
-    assert_eq!(task["priority"], "high");
-    assert_eq!(task["due"], "2026-12-12");
+    let target_id = target["id"].as_str().unwrap().to_owned();
 
     let doc = client
         .call(
             "create_doc",
             json!({
                 "title": "Plan de la semaine",
-                "markdown": format!("Lundi : [Préparer la démo](orbit://block/{task_id}).")
+                "markdown": format!("Lundi : [Préparer la démo](orbit://block/{target_id}).")
             }),
         )
         .await
@@ -150,7 +149,7 @@ async fn creates_tasks_and_docs_and_follows_mentions() {
     let doc_id = doc["id"].as_str().unwrap().to_owned();
 
     let read = client
-        .call("read_block", json!({"id": task_id}))
+        .call("read_block", json!({"id": target_id}))
         .await
         .unwrap();
     assert_eq!(read["backlinks"][0]["id"], json!(doc_id));
@@ -160,19 +159,7 @@ async fn creates_tasks_and_docs_and_follows_mentions() {
         .call("search_blocks", json!({"query": "preparer"}))
         .await
         .unwrap();
-    assert_eq!(found[0]["id"], json!(task_id));
-
-    let updated = client
-        .call(
-            "update_task",
-            json!({"id": task_id, "status": "done", "priority": "none"}),
-        )
-        .await
-        .unwrap();
-    assert_eq!(updated["status"], "done");
-    assert!(updated.get("priority").is_none());
-    let open = client.call("list_tasks", json!({})).await.unwrap();
-    assert_eq!(open, json!([]));
+    assert_eq!(found[0]["id"], json!(target_id));
 
     client
         .call(
@@ -191,7 +178,7 @@ async fn creates_tasks_and_docs_and_follows_mentions() {
         .ends_with("Mardi : revue."));
     assert_eq!(
         doc["mentions"][0]["id"],
-        json!(task_id),
+        json!(target_id),
         "earlier mentions survive the append"
     );
 }
@@ -200,23 +187,44 @@ async fn creates_tasks_and_docs_and_follows_mentions() {
 async fn explains_bad_input_instead_of_failing_silently() {
     let mut client = connect().await;
     let error = client
-        .call("create_task", json!({"title": "X", "status": "later"}))
-        .await
-        .unwrap_err();
-    assert!(
-        error.contains("todo, in_progress, done, cancelled"),
-        "{error}"
-    );
-    let error = client
         .call("read_block", json!({"id": "nope"}))
         .await
         .unwrap_err();
     assert!(error.contains("not a block id"), "{error}");
     let error = client
-        .call("create_task", json!({"title": "X", "due": "12.12.2026"}))
+        .call("list_cards", json!({"board": "../members/me"}))
         .await
         .unwrap_err();
-    assert!(error.contains("YYYY-MM-DD"), "{error}");
+    assert!(error.contains("not a Trello board id"), "{error}");
+}
+
+#[tokio::test]
+async fn old_orbit_tasks_are_hidden() {
+    use orbit_core::ports::BlockRepository;
+    use orbit_core::{Block, BlockKind, OffsetDateTime};
+    let store = Store::in_memory().await.unwrap();
+    let task = Block::new(BlockKind::Task, "Budget task", OffsetDateTime::now_utc());
+    store.blocks().insert(&task).await.unwrap();
+    let mut client = connect_to(store).await;
+
+    let recent = client
+        .call("search_blocks", json!({"query": ""}))
+        .await
+        .unwrap();
+    assert_eq!(recent, json!([]));
+    let found = client
+        .call("search_blocks", json!({"query": "budget"}))
+        .await
+        .unwrap();
+    assert_eq!(found, json!([]));
+    let by_kind = client
+        .call("search_blocks", json!({"query": "", "kind": "task"}))
+        .await;
+    assert!(by_kind.unwrap_err().contains("Trello"));
+    let read = client
+        .call("read_block", json!({"id": task.id.to_string()}))
+        .await;
+    assert!(read.unwrap_err().contains("Trello"));
 }
 
 #[tokio::test]
@@ -255,11 +263,8 @@ async fn mail_is_never_shared() {
 async fn in_app_callers_get_the_same_tools_and_checks() {
     let store = orbit_store::Store::in_memory().await.unwrap();
     let tools = orbit_mcp::OrbitServer::tools();
-    assert_eq!(tools.len(), 7);
-    let create = tools
-        .iter()
-        .find(|tool| tool.name == "create_task")
-        .unwrap();
+    assert_eq!(tools.len(), 9);
+    let create = tools.iter().find(|tool| tool.name == "create_doc").unwrap();
     assert!(create.writes);
     assert_eq!(create.schema["type"], "object");
     assert!(
@@ -273,14 +278,14 @@ async fn in_app_callers_get_the_same_tools_and_checks() {
     let server = orbit_mcp::OrbitServer::new(store);
     let made = server
         .call(
-            "create_task",
+            "create_doc",
             serde_json::json!({ "title": "Valider le budget" }),
         )
         .await
         .unwrap();
     assert!(made.contains("Valider le budget"));
     let wrong = server
-        .call("create_task", serde_json::json!({ "titre": 3 }))
+        .call("create_doc", serde_json::json!({ "titre": 3 }))
         .await
         .unwrap_err();
     assert!(wrong.starts_with("invalid input"));
@@ -288,42 +293,156 @@ async fn in_app_callers_get_the_same_tools_and_checks() {
         .call("send_mail", serde_json::json!({}))
         .await
         .is_err());
+    let unplugged = server
+        .call("list_boards", serde_json::json!({}))
+        .await
+        .unwrap_err();
+    assert!(unplugged.contains("not connected"), "{unplugged}");
+}
+
+/// A board service in memory: one board, lists `l1` and `l2`, and the cards made on it.
+#[derive(Default)]
+struct FakeKanban {
+    cards: Mutex<Vec<KanbanCard>>,
+    default_list: Option<String>,
+}
+
+fn ready<'a, T: Send + 'a>(value: Result<T, String>) -> KanbanFuture<'a, T> {
+    Box::pin(async move { value })
+}
+
+impl Kanban for FakeKanban {
+    fn boards(&self) -> KanbanFuture<'_, Vec<KanbanBoard>> {
+        ready(Ok(vec![KanbanBoard {
+            id: "b1".into(),
+            name: "Launch".into(),
+            workspace: None,
+            workspace_id: None,
+            url: "https://trello.com/b/b1".into(),
+        }]))
+    }
+
+    fn content<'a>(&'a self, _board: &'a str) -> KanbanFuture<'a, KanbanContent> {
+        let column = |id: &str, name: &str| KanbanColumn {
+            id: id.into(),
+            name: name.into(),
+        };
+        ready(Ok(KanbanContent {
+            columns: vec![column("l1", "To do"), column("l2", "Done")],
+            cards: self.cards.lock().unwrap().clone(),
+            labels: vec![],
+            members: vec![],
+        }))
+    }
+
+    fn create_card<'a>(
+        &'a self,
+        list: &'a str,
+        title: &'a str,
+        description: Option<&'a str>,
+    ) -> KanbanFuture<'a, KanbanCard> {
+        let mut cards = self.cards.lock().unwrap();
+        let card = KanbanCard {
+            id: format!("c{}", cards.len() + 1),
+            column_id: list.into(),
+            title: format!(
+                "{title}{}",
+                description.map(|d| format!(" / {d}")).unwrap_or_default()
+            ),
+            pos: 1.0,
+            url: "https://trello.com/c/c1".into(),
+            labels: vec![],
+            members: vec![],
+            due: None,
+            due_complete: false,
+            checklist: None,
+        };
+        cards.push(card.clone());
+        ready(Ok(card))
+    }
+
+    fn update_card<'a>(
+        &'a self,
+        card: &'a str,
+        changes: &'a KanbanCardChanges,
+    ) -> KanbanFuture<'a, ()> {
+        let mut cards = self.cards.lock().unwrap();
+        if changes.archived == Some(true) {
+            cards.retain(|entry| entry.id != card);
+        }
+        if let Some(column) = &changes.column_id {
+            for entry in cards.iter_mut().filter(|entry| entry.id == card) {
+                entry.column_id = column.clone();
+            }
+        }
+        ready(Ok(()))
+    }
+
+    fn default_list(&self) -> Option<String> {
+        self.default_list.clone()
+    }
 }
 
 #[tokio::test]
-async fn a_bad_field_leaves_no_half_made_task() {
-    let mut client = connect().await;
-    let error = client
-        .call(
-            "create_task",
-            json!({"title": "Facture", "priority": "high", "due": "12.12.2026"}),
-        )
-        .await
-        .unwrap_err();
-    assert!(error.contains("YYYY-MM-DD"), "{error}");
-    let found = client
-        .call("search_blocks", json!({"query": "facture"}))
-        .await
-        .unwrap();
-    assert_eq!(found, json!([]), "nothing created before the error");
+async fn trello_tools_list_create_move_and_archive_cards() {
+    let store = Store::in_memory().await.unwrap();
+    let kanban = Arc::new(FakeKanban {
+        default_list: Some("l1".into()),
+        ..FakeKanban::default()
+    });
+    let server = OrbitServer::new(store).with_kanban(kanban);
+    let call = |name: &'static str, input: Value| {
+        let server = server.clone();
+        async move {
+            server
+                .call(name, input)
+                .await
+                .map(|text| serde_json::from_str::<Value>(&text).unwrap())
+        }
+    };
 
-    let task = client
-        .call("create_task", json!({"title": "Facture"}))
+    let boards = call("list_boards", json!({})).await.unwrap();
+    assert_eq!(boards[0]["id"], "b1");
+
+    let card = call(
+        "create_card",
+        json!({"title": "Reply to Ana", "description": "[Mail](orbit://block/x)"}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(card["title"], "Reply to Ana / [Mail](orbit://block/x)");
+    call("create_card", json!({"title": "Ship", "list": "l2"}))
         .await
         .unwrap();
-    let error = client
-        .call(
-            "update_task",
-            json!({"id": task["id"], "title": "Renommée", "status": "later"}),
-        )
+
+    let lists = call("list_cards", json!({"board": "b1"})).await.unwrap();
+    assert_eq!(lists[0]["name"], "To do");
+    assert_eq!(lists[0]["cards"][0]["id"], "c1");
+    assert_eq!(lists[1]["cards"][0]["title"], "Ship");
+
+    call("move_card", json!({"card": "c1", "list": "l2"}))
+        .await
+        .unwrap();
+    call("archive_card", json!({"card": "c2"})).await.unwrap();
+    let lists = call("list_cards", json!({"board": "b1"})).await.unwrap();
+    assert_eq!(lists[0]["cards"], json!([]));
+    assert_eq!(lists[1]["cards"][0]["id"], "c1");
+
+    let error = call("create_card", json!({"title": "  "}))
         .await
         .unwrap_err();
-    assert!(error.contains("todo"), "{error}");
-    let read = client
-        .call("read_block", json!({"id": task["id"]}))
+    assert!(error.contains("title"), "{error}");
+}
+
+#[tokio::test]
+async fn a_card_without_a_list_needs_the_default_one() {
+    let store = Store::in_memory().await.unwrap();
+    let server = OrbitServer::new(store).with_kanban(Arc::new(FakeKanban::default()));
+    let error = server
+        .call("create_card", json!({"title": "Reply"}))
         .await
-        .unwrap();
-    assert_eq!(read["title"], "Facture", "not renamed either");
+        .unwrap_err();
+    assert!(error.contains("default list"), "{error}");
 }
 
 #[tokio::test]
@@ -396,7 +515,7 @@ async fn appending_waits_until_a_body_merged_from_another_device_is_rendered() {
     use orbit_core::{Block, BlockKind, OffsetDateTime};
     use orbit_store::sync::{Fields, RemoteRecord};
     let store = Store::in_memory().await.unwrap();
-    let task = Block::new(BlockKind::Task, "Plan", OffsetDateTime::now_utc());
+    let task = Block::new(BlockKind::Doc, "Plan", OffsetDateTime::now_utc());
     store.blocks().insert(&task).await.unwrap();
     let mut data = Fields::new();
     data.insert("snapshot".into(), json!(BASE_LORO));

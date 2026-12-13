@@ -1,25 +1,99 @@
 import { createSignal } from "solid-js";
-import type {
-  KanbanBoard_Serialize,
-  KanbanCard_Serialize,
-  KanbanChecklist,
-  KanbanContent_Serialize,
+import {
+  commands,
+  type KanbanBoard_Serialize,
+  type KanbanCard_Serialize,
+  type KanbanChecklist,
+  type KanbanContent_Serialize,
 } from "../bindings";
+import { t } from "../i18n";
+import { settingAt } from "../settings/settings-file";
+import { navigate } from "./layout";
+import { setOpenedApp, setSettingsOpen, showError, showToast, updateLayout } from "./state";
 import { formatDue } from "./tasks";
 
 const BOARD_KEY = "orbit.tasks.board";
 
-/** The board the kanban shows: `null` for Orbit's own tasks, else a Trello board id. */
+/** The Trello board Tasks shows; `null` until one is picked (Tasks then shows the first). */
 const [taskBoard, setTaskBoardSignal] = createSignal<string | null>(
   localStorage.getItem(BOARD_KEY),
 );
 
 export { taskBoard };
 
-export function setTaskBoard(board: string | null): void {
+export function setTaskBoard(board: string): void {
   setTaskBoardSignal(board);
-  if (board === null) localStorage.removeItem(BOARD_KEY);
-  else localStorage.setItem(BOARD_KEY, board);
+  localStorage.setItem(BOARD_KEY, board);
+}
+
+/** A card to open in its dialog once its board is on screen. */
+const [cardToOpen, setCardToOpen] = createSignal<{ board: string; card: string } | null>(null);
+
+export { cardToOpen, setCardToOpen };
+
+/** Shows `card` of `board` in Tasks, its dialog open. */
+export function openTrelloCard(board: string, card: string): void {
+  setTaskBoard(board);
+  setCardToOpen({ board, card });
+  updateLayout((current) => navigate(current, { type: "module", module: "tasks" }));
+}
+
+export function openTrelloSettings(): void {
+  setOpenedApp("trello");
+  setSettingsOpen(true);
+}
+
+export interface DefaultList {
+  board: string;
+  list: string;
+}
+
+/** Where new cards go, `trello.defaultList` in settings.json (ADR 0071). */
+export function defaultList(): DefaultList | null {
+  const value = settingAt("trello.defaultList");
+  if (typeof value !== "object" || value === null) return null;
+  const { board, list } = value as Record<string, unknown>;
+  return typeof board === "string" && typeof list === "string" && board && list
+    ? { board, list }
+    : null;
+}
+
+function askForDefaultList(): void {
+  showToast(t("Choose the Trello list new cards go to."), "info", {
+    actions: [{ label: t("Choose a list"), run: openTrelloSettings, primary: true }],
+  });
+}
+
+/**
+ * Adds a card to the default list, then offers to open it; `false` when no card was made (no
+ * default list, or Trello refused).
+ */
+export async function createCard(
+  title: string,
+  description: string | null = null,
+): Promise<boolean> {
+  const target = defaultList();
+  if (!target) {
+    askForDefaultList();
+    return false;
+  }
+  try {
+    const board = await commands.trelloBoard(target.board, false);
+    const list = board.columns.find((column) => column.id === target.list);
+    if (!list) {
+      askForDefaultList();
+      return false;
+    }
+    const card = await commands.trelloCreateCard(target.board, target.list, title, description);
+    showToast(t("Card created in {list}", { list: list.name }), "success", {
+      actions: [{ label: t("Open"), run: () => openTrelloCard(target.board, card.id) }],
+      closeAfterMs: 6000,
+    });
+    return true;
+  } catch (failure) {
+    showError(failure, t("Couldn't add the card."));
+    return false;
+  }
 }
 
 const [trelloVersion, setTrelloVersion] = createSignal(0);

@@ -3,9 +3,9 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import type { KanbanCardDetail_Serialize, KanbanContent_Serialize } from "../bindings";
-import { setTaskView, toast } from "./state";
+import { openedApp, setSettingsOpen, settingsOpen, toast } from "./state";
 import { TasksView } from "./TasksView";
-import { setTaskBoard } from "./trello";
+import { openTrelloCard, setTaskBoard } from "./trello";
 
 const BOARDS = [
   {
@@ -74,8 +74,6 @@ function mockTrello(moveFails = false) {
   mockIPC((command, args) => {
     calls.push({ command, args });
     switch (command) {
-      case "list_task_summaries":
-        return [];
       case "trello_status":
         return { available: true, account: "Ada" };
       case "trello_boards":
@@ -114,14 +112,13 @@ function mockTrello(moveFails = false) {
 afterEach(() => {
   clearMocks();
   localStorage.clear();
-  setTaskBoard(null);
-  setTaskView("list");
+  setTaskBoard("b1");
+  setSettingsOpen(false);
 });
 
 describe("Trello on the kanban", () => {
   it("picks a board from the selector, grouped by workspace, and shows its lists", async () => {
     mockTrello();
-    setTaskView("board");
     render(() => <TasksView paneIndex={0} focused={false} />);
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: "Board" }));
@@ -141,7 +138,6 @@ describe("Trello on the kanban", () => {
   it("moves a card at once, and puts it back with a message when Trello refuses", async () => {
     const calls = mockTrello(true);
     setTaskBoard("b1");
-    setTaskView("board");
     render(() => <TasksView paneIndex={0} focused={false} />);
     const board = await screen.findByRole("listbox", { name: "Trello board" });
     await within(board).findByText("Write copy");
@@ -167,23 +163,43 @@ describe("Trello on the kanban", () => {
     expect(toast()?.tone).toBe("error");
   });
 
-  it("keeps Orbit's tasks when Trello isn't connected", async () => {
+  it("shows only Trello: without a connection, a way to connect it", async () => {
+    const calls: string[] = [];
     mockIPC((command) => {
+      calls.push(command);
       if (command === "trello_status") return { available: true, account: null };
-      if (command === "list_task_summaries") return [];
       return null;
     });
-    setTaskBoard("b1");
-    setTaskView("board");
     render(() => <TasksView paneIndex={0} focused={false} />);
-    expect(await screen.findByRole("listbox", { name: "Task board" })).toBeTruthy();
+    await screen.findByText("Your tasks live in Trello.");
     expect(screen.queryByRole("button", { name: "Board" })).toBeNull();
+    await userEvent.setup().click(screen.getByRole("button", { name: "Connect Trello" }));
+    expect(settingsOpen()).toBe(true);
+    expect(openedApp()).toBe("trello");
+    expect(calls).not.toContain("list_task_summaries");
+  });
+
+  it("shows the first board when the remembered one is gone", async () => {
+    const calls = mockTrello();
+    setTaskBoard("gone");
+    render(() => <TasksView paneIndex={0} focused={false} />);
+    await screen.findByRole("listbox", { name: "Trello board" });
+    expect(calls.find((call) => call.command === "trello_board")?.args).toMatchObject({
+      board: "b1",
+    });
+  });
+
+  it("opens a card asked for from elsewhere, once its board shows", async () => {
+    mockTrello();
+    openTrelloCard("b1", "c1");
+    render(() => <TasksView paneIndex={0} focused={false} />);
+    const dialog = await screen.findByRole("dialog");
+    expect(await within(dialog).findByRole("textbox", { name: "Card title" })).toBeTruthy();
   });
 });
 
 async function openBoard() {
   setTaskBoard("b1");
-  setTaskView("board");
   render(() => <TasksView paneIndex={0} focused={false} />);
   const board = await screen.findByRole("listbox", { name: "Trello board" });
   await within(board).findByText("Write copy");

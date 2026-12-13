@@ -84,12 +84,14 @@ export function describeCall(name: string, input: string, target?: string | null
     // Shown raw below.
   }
   switch (name) {
-    case "create_task":
+    case "create_card":
       return typeof args.title === "string"
-        ? t("Create task “{title}”", { title: args.title })
-        : t("Create task");
-    case "update_task":
-      return target ? t("Update task “{title}”", { title: target }) : t("Update a task");
+        ? t("Create Trello card “{title}”", { title: args.title })
+        : t("Create Trello card");
+    case "move_card":
+      return t("Move a Trello card");
+    case "archive_card":
+      return t("Archive a Trello card");
     case "create_doc":
       return typeof args.title === "string"
         ? t("Create doc “{title}”", { title: args.title })
@@ -174,8 +176,10 @@ function toolVerb(tool: string, count: number, input: string): string {
       return t("Searched the workspace");
     case "search_mail":
       return t("Searched the mail");
-    case "list_tasks":
-      return t("Listed the tasks");
+    case "list_boards":
+      return t("Listed the Trello boards");
+    case "list_cards":
+      return t("Read a Trello board");
     case "list_events":
       return t("Read the calendar");
     default:

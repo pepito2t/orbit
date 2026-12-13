@@ -81,8 +81,7 @@ function RailBadge(props: { badge: Badge }): JSX.Element {
 }
 
 export function Rail(props: { activeModule?: ModuleId }): JSX.Element {
-  // Notes carries the tasks badge, so either of its parts counts as seeing it.
-  const badges = useRailBadges(() => (isNotes(props.activeModule) ? "tasks" : props.activeModule));
+  const badges = useRailBadges(() => props.activeModule);
   const telegram = useTelegramStatus();
   const whatsapp = useWhatsAppStatus();
   const [forgeAccounts] = createResource(dataVersion, () => commands.forgeAccounts());

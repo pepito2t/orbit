@@ -23,6 +23,7 @@ import {
 import { Avatar } from "../ui/Avatar";
 import { Dialog } from "../ui/Dialog";
 import { card, iconButton, smallButton } from "../ui/inputs";
+import { BOARD_KEYS } from "../ui/KanbanBoard";
 import { Kbd } from "../ui/Kbd";
 import { LIST_KEYS } from "../ui/List";
 import { OrbitRing } from "../ui/OrbitRing";
@@ -41,7 +42,6 @@ import {
   settingsOpen,
   settingsSection,
 } from "./state";
-import { BOARD_KEYS } from "./TaskBoard";
 
 const SECTIONS = [
   { value: "account", label: "Orbit account", icon: CircleUser },
