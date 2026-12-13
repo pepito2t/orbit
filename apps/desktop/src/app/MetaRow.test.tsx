@@ -41,10 +41,16 @@ describe("MetaRow", () => {
   });
 
   it("names nobody when no one is signed in, nor for blocks edited elsewhere", async () => {
-    mockIPC(() => null);
+    const asked: string[] = [];
+    mockIPC((command) => {
+      asked.push(command);
+      return null;
+    });
     render(() => <MetaRow block={block("doc")} markdown={undefined} vaultName={undefined} />);
     render(() => <MetaRow block={block("issue")} markdown={undefined} vaultName={undefined} />);
-    await waitFor(() => expect(screen.getAllByText(/^Edited/)).toHaveLength(2));
+    await waitFor(() => expect(asked).toEqual(["current_user"]));
+    await Promise.resolve();
+    expect(screen.getAllByText(/^Edited/)).toHaveLength(2);
     expect(screen.queryByText(/^You edited/)).toBeNull();
     expect(screen.queryByRole("button")).toBeNull();
   });
