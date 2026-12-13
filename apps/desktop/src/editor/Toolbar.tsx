@@ -10,6 +10,7 @@ import BetweenVerticalStart from "lucide-solid/icons/between-vertical-start";
 import ChevronDown from "lucide-solid/icons/chevron-down";
 import Image from "lucide-solid/icons/image";
 import PanelTop from "lucide-solid/icons/panel-top";
+import Plus from "lucide-solid/icons/plus";
 import Table2 from "lucide-solid/icons/table-2";
 import AlignCenter from "lucide-solid/icons/text-align-center";
 import AlignRight from "lucide-solid/icons/text-align-end";
@@ -265,6 +266,43 @@ function CodeLanguageMenu(props: {
   );
 }
 
+function InsertMenu(props: { editor: Editor; onImage?: () => void }): JSX.Element {
+  return (
+    <DropdownMenu>
+      <DropdownMenu.Trigger
+        aria-label={t("Insert")}
+        title={t("Insert")}
+        onMouseDown={(event: MouseEvent) => event.preventDefault()}
+        class="inline-flex h-7 shrink-0 items-center gap-1 rounded-key px-2 text-row text-text hover:bg-hover aria-expanded:bg-hover"
+      >
+        <Plus size={15} class="text-muted" />
+        {t("Insert")}
+        <ChevronDown size={13} class="text-muted" />
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content class={menuContent}>
+          <For each={INSERT_ACTIONS}>
+            {(action) => (
+              <DropdownMenu.Item class={menuItem} onSelect={() => action.run(props.editor)}>
+                <Dynamic component={action.icon} size={14} class="text-muted" />
+                {t(action.label)}
+              </DropdownMenu.Item>
+            )}
+          </For>
+          <Show when={props.onImage}>
+            {(onImage) => (
+              <DropdownMenu.Item class={menuItem} onSelect={() => onImage()()}>
+                <Image size={14} class="text-muted" />
+                {t("Image…")}
+              </DropdownMenu.Item>
+            )}
+          </Show>
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu>
+  );
+}
+
 /** Every formatting action as a button, above the doc. */
 export function EditorToolbar(props: { editor: Editor; onImage?: () => void }): JSX.Element {
   const read = useEditorState(props.editor);
@@ -286,21 +324,7 @@ export function EditorToolbar(props: { editor: Editor; onImage?: () => void }): 
       <Divider />
       {group(BLOCK_ACTIONS)}
       <Divider />
-      {group(INSERT_ACTIONS)}
-      <Show when={props.onImage}>
-        {(onImage) => (
-          <button
-            type="button"
-            aria-label={t("Image")}
-            title={t("Image")}
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={() => onImage()()}
-            class={toolButton}
-          >
-            <Image size={15} />
-          </button>
-        )}
-      </Show>
+      <InsertMenu editor={props.editor} onImage={props.onImage} />
       <Show when={read((editor) => editor.isActive("codeBlock"))}>
         <Divider />
         <CodeLanguageMenu editor={props.editor} read={read} />

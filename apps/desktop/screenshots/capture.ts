@@ -168,6 +168,19 @@ const SHOTS: Shot[] = [
     crops: [{ name: "editor", target: (page) => page.locator("main"), margin: 0 }],
   },
   {
+    name: "doc-formats",
+    route: { type: "block", id: "5e1d0c2a-7b3f-4c1e-9a6d-000000000005" },
+    onDemand: true,
+    prepare: async (page) => {
+      const highlighted = page.locator(".ProseMirror mark");
+      await visible(highlighted);
+      // Selecting a word shows the selection bubble over it.
+      await highlighted.dblclick();
+      await visible(page.getByRole("toolbar", { name: "Selection formatting" }));
+    },
+    crops: [{ name: "editor", target: (page) => page.locator("main"), margin: 0 }],
+  },
+  {
     name: "tasks",
     route: { type: "module", module: "tasks" },
     storage: { "orbit.tasks.view": "board" },
