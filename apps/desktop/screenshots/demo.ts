@@ -2267,6 +2267,27 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
   }),
   list_backlinks: (args) => BACKLINKS[String(args.id)] ?? [],
   list_vaults: () => VAULTS,
+  vault_watching: () => true,
+  ssh_hosts: () => ["dev@lumen-server"],
+  test_remote_folder: () => ({
+    folder: {
+      id: "ssh://dev@lumen-server:2222/srv/orbit-dayz",
+      name: "orbit-dayz",
+      host: "dev@lumen-server:2222",
+      path: "/srv/orbit-dayz",
+      repo: "ssh://dev@lumen-server:2222/srv/orbit-dayz",
+    },
+    key: { path: "~/.ssh/id_ed25519", loaded: true },
+  }),
+  remote_folders: () => [
+    {
+      id: "ssh://dev@lumen-server:2222/srv/orbit-dayz",
+      name: "orbit-dayz",
+      host: "dev@lumen-server:2222",
+      path: "/srv/orbit-dayz",
+      repo: "ssh://dev@lumen-server:2222/srv/orbit-dayz",
+    },
+  ],
   vault_trees: () =>
     VAULTS.map((vault) => ({
       vault,

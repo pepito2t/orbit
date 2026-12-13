@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Note folders on a server, over SSH.** Settings › Apps › Markdown vaults › Add remote folder… takes a host, a port and a path, tests the connection with your own SSH config and agent (Orbit stores no key), and shows which key ssh uses. A folder in a git repository also appears in Forges. Its notes come to the Notes sidebar in a next step (ADR 0069). The panel can also reveal the notes folder and stop watching folders for changes.
 - **Bases and sheets inside notes.** `![[Tasks.base]]` or `![[Budget.csv]]` in a note now shows the table, cards or sheet in place, editable, instead of a chip. The file is found as Obsidian finds it: the note's folder first, then the shortest path in the vault (#255).
 - **The notes editor stays fast.** Each editor now parses Markdown on its own, instead of piling syntax rules onto one shared parser with every doc opened, and long notes no longer rescan their whole text at each paragraph (#252).
 - **Saving a vault note keeps how it ends.** The final line break (or its absence) and the front matter stay as the file had them, so Obsidian and git see no stray change (#253).

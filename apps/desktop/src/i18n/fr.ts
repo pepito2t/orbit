@@ -25,6 +25,7 @@ import { FR_NOTIFICATIONS } from "./fr-notifications";
 import { FR_PIPELINES } from "./fr-pipelines";
 import { FR_PROVIDERS } from "./fr-providers";
 import { FR_REDESIGN_AGENT } from "./fr-redesign-agent";
+import { FR_REMOTE_FOLDERS } from "./fr-remote-folders";
 import { FR_REVIEW } from "./fr-review";
 import { FR_RUST } from "./fr-rust";
 import { FR_SETTINGS } from "./fr-settings";
@@ -66,6 +67,7 @@ export const FR: Readonly<Record<string, string>> = {
   ...FR_NOTES_EDITOR,
   ...FR_NOTES_BASES,
   ...FR_NOTES_FILES,
+  ...FR_REMOTE_FOLDERS,
   ...FR_MOUSE,
   ...FR_NOTIFICATIONS,
   ...FR_NOTES_TASKS,

@@ -282,13 +282,9 @@ impl Repo {
                 message: format!("Not an SSH host: {host}"),
             });
         }
-        let start = match path.trim() {
-            "~" | "" => ".",
-            other => other.strip_prefix("~/").unwrap_or(other),
-        };
         let probe = remote_command(
             host,
-            Path::new(start),
+            Path::new(remote_start(path)),
             &["rev-parse", "--show-toplevel"],
             &GIT_ENV,
         );
@@ -592,6 +588,58 @@ fn local_command(at: &Path, args: &[&str], env: &[(&str, &str)]) -> Command {
     command
 }
 
+/// ssh starts in the remote home: `~/x` and relative paths are read from there.
+fn remote_start(path: &str) -> &str {
+    match path.trim() {
+        "~" | "" => ".",
+        other => other.strip_prefix("~/").unwrap_or(other),
+    }
+}
+
+/// A folder on an SSH host, as the shell there resolved it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RemoteFolder {
+    /// Absolute, symlinks resolved.
+    pub root: String,
+    /// The top of the git work tree holding the folder, if it is in one.
+    pub repo_root: Option<String>,
+}
+
+/// Checks that `path` is a folder on `host`, through the user's own `ssh`, and whether git
+/// knows it. A missing folder is `GitError::Failed` with the remote shell's words.
+pub fn probe_remote_folder(host: &str, path: &str) -> Result<RemoteFolder, GitError> {
+    if !valid_host(host) {
+        return Err(GitError::Failed {
+            message: format!("Not an SSH host: {host}"),
+        });
+    }
+    let output = run(ssh(host, &probe_script(remote_start(path))), None, &[])?;
+    parse_probe(&output)
+}
+
+/// No git on the host, or no work tree there, leaves the second line out.
+fn probe_script(start: &str) -> String {
+    format!(
+        "cd -- {} && pwd -P && {{ git rev-parse --show-toplevel 2>/dev/null || true; }}",
+        shell_quote(start)
+    )
+}
+
+fn parse_probe(output: &str) -> Result<RemoteFolder, GitError> {
+    let mut lines = output.lines();
+    let root = lines
+        .next()
+        .filter(|line| line.starts_with('/'))
+        .ok_or_else(|| GitError::Parse(format!("no folder in {output:?}")))?;
+    Ok(RemoteFolder {
+        root: root.to_owned(),
+        repo_root: lines
+            .next()
+            .filter(|line| line.starts_with('/'))
+            .map(str::to_owned),
+    })
+}
+
 /// The same git command, run on `host`. ssh joins its arguments into one line that the
 /// remote shell parses again, so every word is quoted here: nothing the user typed (a path,
 /// a branch, a search) can become shell syntax there.
@@ -629,9 +677,13 @@ fn ssh(host: &str, remote_line: &str) -> Command {
             "ControlPersist=60",
         ]);
     }
+    let (name, port) = split_port(host);
+    if let Some(port) = port {
+        command.args(["-p", port]);
+    }
     command
         .arg("--")
-        .arg(host)
+        .arg(name)
         .arg(remote_line)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -645,14 +697,27 @@ pub fn shell_quote(word: &str) -> String {
     format!("'{}'", word.replace('\'', r"'\''"))
 }
 
-/// An ssh destination: a `~/.ssh/config` alias, `host` or `user@host`. Never an option
-/// (`-oProxyCommand=…`) and nothing a shell or ssh would read as more than a name.
+/// An ssh destination: a `~/.ssh/config` alias, `host` or `user@host`, with an optional
+/// `:port`. Never an option (`-oProxyCommand=…`) and nothing a shell or ssh would read as more
+/// than a name.
 pub fn valid_host(host: &str) -> bool {
-    !host.is_empty()
-        && !host.starts_with('-')
-        && host
+    let (name, port) = split_port(host);
+    !name.is_empty()
+        && !name.starts_with('-')
+        && name
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | '@'))
+        && port.is_none_or(|port| {
+            port.chars().all(|c| c.is_ascii_digit()) && port.parse::<u16>().is_ok_and(|n| n > 0)
+        })
+}
+
+/// `devbox:2222` → (`devbox`, `Some("2222")`); ssh takes the port as `-p`.
+fn split_port(host: &str) -> (&str, Option<&str>) {
+    match host.rsplit_once(':') {
+        Some((name, port)) => (name, Some(port)),
+        None => (host, None),
+    }
 }
 
 fn is_ssh(command: &Command) -> bool {
@@ -905,7 +970,7 @@ u UU N... 100644 100644 100644 100644 a b c conflict.txt\0\
 
     #[test]
     fn hosts_are_names_never_options() {
-        for good in ["devbox", "build@ci.example.org", "my_box-2"] {
+        for good in ["devbox", "build@ci.example.org", "my_box-2", "dev@box:2222"] {
             assert!(valid_host(good), "{good}");
         }
         for bad in [
@@ -914,11 +979,68 @@ u UU N... 100644 100644 100644 100644 a b c conflict.txt\0\
             "a b",
             "h;id",
             "h/x",
-            "h:22",
+            "h:",
+            "h:0",
+            "h:+22",
+            "h:65536",
+            "h:22:1",
+            ":22",
             "$(id)",
         ] {
             assert!(!valid_host(bad), "{bad}");
         }
+    }
+
+    #[test]
+    fn a_port_goes_to_ssh_as_an_option_before_the_host() {
+        let command = ssh("dev@box:2222", "true");
+        let args: Vec<String> = command
+            .get_args()
+            .map(|arg| arg.to_string_lossy().into_owned())
+            .collect();
+        let at = args.iter().position(|arg| arg == "--").unwrap();
+        assert_eq!(&args[at - 2..at], ["-p", "2222"]);
+        assert_eq!(args[at + 1], "dev@box");
+        assert!(!ssh("devbox", "true").get_args().any(|arg| arg == "-p"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_folder_probe_resolves_the_folder_and_finds_its_work_tree() {
+        let base = std::env::temp_dir().join(format!("orbit-probe-{}", std::process::id()));
+        let plain = base.join("it's plain");
+        std::fs::create_dir_all(&plain).unwrap();
+        let output = run(shell(&probe_script(&plain.to_string_lossy())), None, &[]).unwrap();
+        let folder = parse_probe(&output).unwrap();
+        assert_eq!(folder.root, plain.canonicalize().unwrap().to_string_lossy());
+        assert_eq!(folder.repo_root, None);
+
+        let repo = base.join("repo");
+        std::fs::create_dir_all(repo.join("notes")).unwrap();
+        run(
+            shell(&format!(
+                "git init -q {}",
+                shell_quote(&repo.to_string_lossy())
+            )),
+            None,
+            &[],
+        )
+        .unwrap();
+        let output = run(
+            shell(&probe_script(&repo.join("notes").to_string_lossy())),
+            None,
+            &[],
+        )
+        .unwrap();
+        let folder = parse_probe(&output).unwrap();
+        assert_eq!(
+            folder.repo_root.as_deref(),
+            Some(&*repo.canonicalize().unwrap().to_string_lossy())
+        );
+
+        let missing = run(shell(&probe_script("/nowhere/at/all")), None, &[]);
+        assert!(matches!(missing, Err(GitError::Failed { .. })));
+        std::fs::remove_dir_all(base).unwrap();
     }
 
     #[test]

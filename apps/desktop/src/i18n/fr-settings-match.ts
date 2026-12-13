@@ -83,8 +83,6 @@ export const FR_SETTINGS_MATCH: Readonly<Record<string, string>> = {
   "Two-step": "Deux étapes",
   "{count} note": "{count} note",
   "{count} notes": "{count} notes",
-  "Notes stay plain .md files. Folders are read in place: nothing is copied, edits in any editor show up in Orbit.":
-    "Les notes restent de simples fichiers .md. Les dossiers sont lus sur place : rien n'est copié, les modifications faites dans n'importe quel éditeur apparaissent dans Orbit.",
   "{notes} in {folders}": "{notes} dans {folders}",
   or: "ou",
   "Claude, ChatGPT, Gemini or models on this computer":
