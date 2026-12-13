@@ -110,9 +110,12 @@ impl TelegramState {
 
     /// Returns whether the message deserves a notification.
     fn record(&self, incoming: &Incoming) -> bool {
-        lock(&self.inbox)
-            .as_mut()
-            .is_some_and(|inbox| inbox.record(incoming))
+        lock(&self.inbox).as_mut().is_some_and(|inbox| {
+            inbox.record(
+                incoming,
+                orbit_core::OffsetDateTime::now_utc().unix_timestamp(),
+            )
+        })
     }
 }
 

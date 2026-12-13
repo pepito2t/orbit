@@ -16,6 +16,9 @@ use crate::{fallback_name, is_group, Chat, HistoryChat, Message, WhatsAppEvent};
 const CHAT_LIMIT: usize = 200;
 /// A chat's latest messages kept in memory; older ones are read from the disk on demand.
 pub const MESSAGE_LIMIT: usize = 200;
+/// Seconds after which a message reaching Orbit is no news: delivered on reconnect, it was most
+/// likely read on the phone meanwhile.
+pub const NOTIFY_WINDOW: i64 = 120;
 
 /// What the chat list file keeps of a chat: no message.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -351,9 +354,9 @@ impl Inbox {
             return Update::Changed(Some(chat));
         }
         entry.saved.unread += 1;
-        let muted = entry.muted(now);
+        let quiet = entry.muted(now) || notice.at < now - NOTIFY_WINDOW;
         self.prune();
-        if muted {
+        if quiet {
             Update::Changed(Some(chat))
         } else {
             Update::Notify(Box::new(notice))
@@ -550,6 +553,15 @@ mod tests {
         assert!(matches!(update, Update::Notify(ref m) if m.id == "a3"));
         let chats = inbox.chats(NOW);
         assert_eq!((chats[0].id.as_str(), chats[0].unread), (ANA, 3));
+        assert_eq!(inbox.unread(NOW), 3);
+    }
+
+    #[test]
+    fn a_message_delivered_late_counts_but_does_not_notify() {
+        let mut inbox = inbox();
+        let late = message(ANA, "a3", NOW - NOTIFY_WINDOW - 1, false);
+        let update = inbox.apply(WhatsAppEvent::Message(late), NOW);
+        assert_eq!(update, Update::Changed(Some(ANA.into())));
         assert_eq!(inbox.unread(NOW), 3);
     }
 
