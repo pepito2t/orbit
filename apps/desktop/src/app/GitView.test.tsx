@@ -314,10 +314,10 @@ describe("Forges module", () => {
         "true",
       ),
     );
+    fireEvent.click(within(tabs).getByRole("button", { name: "Close orbit" }));
+    await waitFor(() => expect(calls).toContainEqual(["remove_git_repo", { path: "/r/orbit" }]));
     await pick("Add a repo", "Add a local folder…");
     await waitFor(() => expect(calls).toContainEqual(["add_git_repo", { path: null }]));
-    fireEvent.click(screen.getByRole("button", { name: "Close orbit" }));
-    await waitFor(() => expect(calls).toContainEqual(["remove_git_repo", { path: "/r/orbit" }]));
   });
 
   it("removes a repo from Orbit from its sidebar row", async () => {
