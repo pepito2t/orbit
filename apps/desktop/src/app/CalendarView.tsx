@@ -1,9 +1,7 @@
-import { DropdownMenu } from "@kobalte/core/dropdown-menu";
 import CalendarDays from "lucide-solid/icons/calendar-days";
 import ChevronLeft from "lucide-solid/icons/chevron-left";
 import ChevronRight from "lucide-solid/icons/chevron-right";
 import Clock from "lucide-solid/icons/clock";
-import Ellipsis from "lucide-solid/icons/ellipsis";
 import LinkIcon from "lucide-solid/icons/link";
 import ListIcon from "lucide-solid/icons/list";
 import MailQuestion from "lucide-solid/icons/mail-question-mark";
@@ -20,6 +18,7 @@ import {
   For,
   type JSX,
   on,
+  onCleanup,
   Show,
 } from "solid-js";
 import { commands, type EventScope, type EventView } from "../bindings";
@@ -32,8 +31,6 @@ import { Dialog } from "../ui/Dialog";
 import {
   dangerFillButton,
   iconButton,
-  menuContent,
-  menuItem,
   primaryButton,
   secondaryButton,
   smallButton,
@@ -63,6 +60,7 @@ import {
   setCalendarAccount,
   setEditingEvent,
   setInvitationsOnly,
+  setShownWeek,
   timeRange,
 } from "./calendar";
 import { errorMessage } from "./errors";
@@ -72,6 +70,8 @@ import { joinMeeting, startInstantMeeting, videoProvider } from "./meetings";
 import { focusPaneIfIdle, showError, showToast, sidebarOpen } from "./state";
 import { clock } from "./time-groups";
 
+/** The menu key of the week or agenda itself, around the events. */
+const BACKGROUND_KEY = "calendar";
 const VIEW_KEY = "orbit.calendar.view";
 const RESPONSE_LABELS: Record<string, string> = {
   accepted: "Yes",
@@ -125,6 +125,11 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
     );
   };
   const [week, setWeek] = createSignal(weekStart(new Date()));
+  // The sidebar follows the focused pane: with two calendars side by side, the one in use.
+  createEffect(() => {
+    if (props.focused) setShownWeek(view() === "week" ? week() : null);
+  });
+  onCleanup(() => props.focused && setShownWeek(null));
   const shiftedWeek = (step: number) => {
     const next = new Date(week());
     next.setDate(next.getDate() + 7 * step);
@@ -252,7 +257,7 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
     });
   };
   const waitingInvitations = () => ready(counts)?.invitations ?? 0;
-  // The sidebar lists the invitations; the bar shows them only while the sidebar is hidden.
+  // The bar shows the invitations only while the sidebar is hidden; else the right-click menu has them.
   const showInvitationsChip = () =>
     !sidebarOpen() && !invitationsOnly() && waitingInvitations() > 0;
   const needsPermission = () => (ready(accounts) ?? []).length > 0 && enabled().length === 0;
@@ -333,7 +338,34 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
     });
   };
 
+  /** Right-click on the week or agenda outside an event. */
+  const backgroundMenu = (): RowMenuItem[][] => [
+    [
+      ...(enabled().length > 0 ? [{ label: t("New event"), run: create }] : []),
+      ...(waitingInvitations() > 0 && !invitationsOnly()
+        ? [
+            {
+              label: t("Invitations waiting: {count}", { count: waitingInvitations() }),
+              run: () => setInvitationsOnly(true),
+            },
+          ]
+        : []),
+      ...(enabled().some((entry) => entry.provider === "google")
+        ? [{ label: t("New meeting"), run: () => void startInstantMeeting() }]
+        : []),
+      {
+        label: t("Sync now"),
+        run: () =>
+          commands
+            .syncCalendarNow()
+            .then(() => showToast(t("Sync started")))
+            .catch((failure: unknown) => showError(failure, t("Couldn't sync."))),
+      },
+    ],
+  ];
+
   const eventMenu = (key: string): RowMenuItem[][] => {
+    if (key === BACKGROUND_KEY) return backgroundMenu();
     const event = [...items(), ...(ready(soon) ?? [])].find((entry) => keyOf(entry) === key);
     if (!event) return [];
     setSelectedId(key);
@@ -510,40 +542,6 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
               </button>
             </div>
           </div>
-          <DropdownMenu>
-            <DropdownMenu.Trigger
-              aria-label={t("More options")}
-              title={t("More options")}
-              class={`${iconButton} size-7`}
-            >
-              <Ellipsis size={15} />
-            </DropdownMenu.Trigger>
-            <DropdownMenu.Portal>
-              <DropdownMenu.Content class={menuContent}>
-                <Show when={enabled().length > 0}>
-                  <DropdownMenu.Item class={menuItem} onSelect={create}>
-                    {t("New event")}
-                  </DropdownMenu.Item>
-                </Show>
-                <Show when={enabled().some((entry) => entry.provider === "google")}>
-                  <DropdownMenu.Item class={menuItem} onSelect={() => void startInstantMeeting()}>
-                    {t("New meeting")}
-                  </DropdownMenu.Item>
-                </Show>
-                <DropdownMenu.Item
-                  class={menuItem}
-                  onSelect={() =>
-                    commands
-                      .syncCalendarNow()
-                      .then(() => showToast(t("Sync started")))
-                      .catch((failure: unknown) => showError(failure, t("Couldn't sync.")))
-                  }
-                >
-                  {t("Sync now")}
-                </DropdownMenu.Item>
-              </DropdownMenu.Content>
-            </DropdownMenu.Portal>
-          </DropdownMenu>
         </div>
         <Show when={(ready(soon) ?? []).length > 0 || showInvitationsChip()}>
           <div class="flex flex-wrap items-center gap-1.5 border-b border-border px-3 py-2">
@@ -574,84 +572,92 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
           )}
         </For>
         <RowMenu class="flex min-h-0 flex-1 flex-col" itemsFor={eventMenu}>
-          <Show when={view() === "week"}>
-            <CalendarWeek
-              events={ready(events) ?? []}
-              start={week()}
-              selectedKey={selectedId()}
-              keyOf={keyOf}
-              onSelect={showDetail}
-              onOpen={edit}
-              onCreate={(day, time) =>
-                setEditingEvent({ day, time, accountId: activeAccount() ?? undefined })
-              }
-            />
-          </Show>
-          <div class="min-h-0 flex-1" classList={{ hidden: view() === "week" }}>
-            <List
-              items={items()}
-              {...loadState(events, refetchEvents)}
-              label={t("Agenda")}
-              rowHeight={48}
-              followSelection
-              selectedIndex={selected()}
-              onSelect={(index) => {
-                const event = items()[index];
-                setSelectedId(event ? keyOf(event) : null);
-              }}
-              onOpen={(index) => {
-                const event = items()[index];
-                if (event) showDetail(event);
-              }}
-              sectionOf={(event) => listDay(event, localDay(new Date()))}
-              renderSection={(day) => <AgendaDay day={day} />}
-              empty={
-                <Show when={events.state === "ready" && accounts.state === "ready"}>
-                  <div
-                    tabIndex={-1}
-                    data-autofocus
-                    class="flex h-full flex-col items-center justify-center gap-2 p-6 text-center text-muted outline-none"
-                  >
-                    <Show
-                      when={(ready(accounts) ?? []).length > 0 && !needsPermission()}
-                      fallback={
-                        <>
-                          <p>
-                            {needsPermission()
-                              ? t("Reconnect your Google account to allow calendar access.")
-                              : t("Connect a calendar to see your agenda.")}
-                          </p>
-                          <button
-                            type="button"
-                            onClick={() => openApps("calendar")}
-                            class={secondaryButton}
-                          >
-                            {t("Open Calendar in Apps")}
-                          </button>
-                        </>
-                      }
+          <div data-row-key={BACKGROUND_KEY} class="contents">
+            <Show when={view() === "week"}>
+              <CalendarWeek
+                events={ready(events) ?? []}
+                start={week()}
+                selectedKey={selectedId()}
+                keyOf={keyOf}
+                onSelect={showDetail}
+                onOpen={edit}
+                onCreate={(day, time) =>
+                  setEditingEvent({ day, time, accountId: activeAccount() ?? undefined })
+                }
+              />
+            </Show>
+            <div class="min-h-0 flex-1" classList={{ hidden: view() === "week" }}>
+              <List
+                items={items()}
+                {...loadState(events, refetchEvents)}
+                label={t("Agenda")}
+                rowHeight={48}
+                followSelection
+                selectedIndex={selected()}
+                onSelect={(index) => {
+                  const event = items()[index];
+                  setSelectedId(event ? keyOf(event) : null);
+                }}
+                onOpen={(index) => {
+                  const event = items()[index];
+                  if (event) showDetail(event);
+                }}
+                sectionOf={(event) => listDay(event, localDay(new Date()))}
+                renderSection={(day) => <AgendaDay day={day} />}
+                empty={
+                  <Show when={events.state === "ready" && accounts.state === "ready"}>
+                    <div
+                      tabIndex={-1}
+                      data-autofocus
+                      class="flex h-full flex-col items-center justify-center gap-2 p-6 text-center text-muted outline-none"
                     >
-                      <p>
-                        {invitationsOnly()
-                          ? t("No invitation waiting for an answer.")
-                          : t("Nothing planned for the next {count} days.", { count: DAYS_AHEAD })}
-                      </p>
-                      <button
-                        type="button"
-                        title={t("New event")}
-                        onClick={create}
-                        class={smallButton}
+                      <Show
+                        when={(ready(accounts) ?? []).length > 0 && !needsPermission()}
+                        fallback={
+                          <>
+                            <p>
+                              {needsPermission()
+                                ? t("Reconnect your Google account to allow calendar access.")
+                                : t("Connect a calendar to see your agenda.")}
+                            </p>
+                            <button
+                              type="button"
+                              onClick={() => openApps("calendar")}
+                              class={secondaryButton}
+                            >
+                              {t("Open Calendar in Apps")}
+                            </button>
+                          </>
+                        }
                       >
-                        <Plus size={12} /> {t("New event")}
-                      </button>
-                    </Show>
-                  </div>
-                </Show>
-              }
-              renderRow={(event) => (
-                <EventRow event={event} rowKey={keyOf(event)} onClick={() => setDetailOpen(true)} />
-              )}
-            />
+                        <p>
+                          {invitationsOnly()
+                            ? t("No invitation waiting for an answer.")
+                            : t("Nothing planned for the next {count} days.", {
+                                count: DAYS_AHEAD,
+                              })}
+                        </p>
+                        <button
+                          type="button"
+                          title={t("New event")}
+                          onClick={create}
+                          class={smallButton}
+                        >
+                          <Plus size={12} /> {t("New event")}
+                        </button>
+                      </Show>
+                    </div>
+                  </Show>
+                }
+                renderRow={(event) => (
+                  <EventRow
+                    event={event}
+                    rowKey={keyOf(event)}
+                    onClick={() => setDetailOpen(true)}
+                  />
+                )}
+              />
+            </div>
           </div>
         </RowMenu>
       </section>

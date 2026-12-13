@@ -2,7 +2,6 @@ import { DropdownMenu } from "@kobalte/core/dropdown-menu";
 import ChevronDown from "lucide-solid/icons/chevron-down";
 import ChevronLeft from "lucide-solid/icons/chevron-left";
 import ChevronRight from "lucide-solid/icons/chevron-right";
-import MailQuestion from "lucide-solid/icons/mail-question-mark";
 import {
   createEffect,
   createMemo,
@@ -28,7 +27,6 @@ import {
   addMonths,
   busyDays,
   calendarAccount,
-  invitationsOnly,
   localDay,
   monthGrid,
   parseDay,
@@ -36,7 +34,7 @@ import {
   pickedDay,
   setCalendarAccount,
   setEditingEvent,
-  setInvitationsOnly,
+  shownWeek,
 } from "./calendar";
 import { focusPaneElement, setSidebarOpen, showError, showToast } from "./state";
 
@@ -44,9 +42,7 @@ import { focusPaneElement, setSidebarOpen, showError, showToast } from "./state"
 export const CALENDAR_LIST_LABEL = "Calendars";
 export const MINI_MONTH_LABEL = "Go to a date";
 
-type Entry =
-  | { kind: "calendar"; key: string; calendar: CalendarView }
-  | { kind: "invitations"; key: string; count: number };
+type Entry = { kind: "calendar"; key: string; calendar: CalendarView };
 
 const [focusWanted, setFocusWanted] = createSignal<string | null>(null);
 
@@ -75,30 +71,18 @@ const filterAccount = (accountId: string) =>
 
 /**
  * The Calendar sidebar: a mini month to jump to a day, then every calendar with a hollow square in
- * its own color, and the invitations waiting for an answer.
+ * its own color.
  */
 export function CalendarSidebar(): JSX.Element {
   const [accounts] = createResource(dataVersion, () => commands.calendarAccounts());
   const [calendars] = createResource(dataVersion, () => commands.calendars(null));
-  const [counts] = createResource(dataVersion, () => commands.badgeCounts(localDay(new Date())));
   const [selectedKey, setSelectedKey] = createSignal<string | null>(null);
 
-  const entries = createMemo<Entry[]>(() => {
-    const list: Entry[] = (ready(calendars) ?? []).map((calendar) => ({
-      kind: "calendar",
-      key: calendar.id,
-      calendar,
-    }));
-    // Last, so its row coming and going never moves a calendar under the pointer.
-    const count = ready(counts)?.invitations ?? 0;
-    if (count > 0) list.push({ kind: "invitations", key: "invitations", count });
-    return list;
-  });
-  const selected = () =>
-    Math.max(
-      0,
-      entries().findIndex((entry) => entry.key === selectedKey()),
-    );
+  const entries = createMemo<Entry[]>(() =>
+    (ready(calendars) ?? []).map((calendar) => ({ kind: "calendar", key: calendar.id, calendar })),
+  );
+  // No row is selected at rest; the first key press starts on the first calendar.
+  const selected = () => entries().findIndex((entry) => entry.key === selectedKey());
 
   // The list only exists once its rows have loaded: focus waits for them.
   createEffect(() => {
@@ -113,14 +97,8 @@ export function CalendarSidebar(): JSX.Element {
   const someHidden = () => (ready(calendars) ?? []).some((calendar) => !calendar.selected);
   const multiAccount = () => new Set((ready(calendars) ?? []).map((c) => c.account_id)).size > 1;
 
-  const act = (entry: Entry) => {
-    if (entry.kind === "invitations") setInvitationsOnly(!invitationsOnly());
-    else toggleShown(entry.calendar);
-  };
-  const open = (index: number) => {
-    if (entries()[index]?.kind === "invitations") setInvitationsOnly(true);
-    focusPaneElement();
-  };
+  const act = (entry: Entry) => toggleShown(entry.calendar);
+  const open = () => focusPaneElement();
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.metaKey || event.ctrlKey || event.altKey) return;
@@ -151,7 +129,7 @@ export function CalendarSidebar(): JSX.Element {
       <MiniMonth />
       <SectionHeader plain title={t("Calendars")} class="mt-1 h-5 px-1" />
       {/* biome-ignore lint/a11y/noStaticElementInteractions: keys bubble up from the list inside */}
-      <div class="-mx-2 min-h-0 flex-1" onKeyDown={onKeyDown}>
+      <div class="-mx-2 -mt-4 min-h-0 flex-1" onKeyDown={onKeyDown}>
         <List
           items={entries()}
           label={t(CALENDAR_LIST_LABEL)}
@@ -244,19 +222,6 @@ function SidebarRow(props: {
       onClick={(event) => props.onAct(event.altKey)}
     >
       <Switch>
-        <Match when={props.entry.kind === "invitations" && props.entry}>
-          {(entry) => (
-            <>
-              <MailQuestion size={14} class="shrink-0 text-muted" />
-              <span class="truncate" classList={{ "text-accent": invitationsOnly() }}>
-                {t("Invitations")}
-              </span>
-              <span class="ml-auto shrink-0 font-mono text-mono text-muted tabular-nums">
-                {entry().count}
-              </span>
-            </>
-          )}
-        </Match>
         <Match when={props.entry.kind === "calendar" && props.entry}>
           {(entry) => (
             <>
@@ -315,6 +280,8 @@ function MiniMonth(): JSX.Element {
   );
   const dots = createMemo(() => busyDays(ready(events) ?? [], first(), last()));
   const today = () => localDay(new Date());
+  const inShownWeek = (day: string) =>
+    weekStart(parseDay(day)).getTime() === shownWeek()?.getTime();
   const synced = (day: string) => weekIsSynced(weekStart(parseDay(day)), new Date());
   const title = () =>
     new Intl.DateTimeFormat(intlLocale(), { month: "long", year: "numeric" }).format(
@@ -422,6 +389,7 @@ function MiniMonth(): JSX.Element {
                           classList={{
                             "bg-accent font-semibold text-accent-contrast": day === today(),
                             "hover:bg-hover": day !== today(),
+                            "font-semibold": inShownWeek(day),
                             "opacity-40": !synced(day),
                             "bg-selected": day === pickedDay() && day !== today(),
                             "group-focus:ring-1 group-focus:ring-accent": day === cursor(),

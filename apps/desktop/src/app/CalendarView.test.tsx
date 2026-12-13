@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { EventView } from "../bindings";
 import { expectResizable } from "../ui/expect-resizable";
 import { CalendarView } from "./CalendarView";
-import { editingEvent, setEditingEvent, setInvitationsOnly } from "./calendar";
+import { editingEvent, invitationsOnly, setEditingEvent, setInvitationsOnly } from "./calendar";
 import { setSidebarOpen, toast } from "./state";
 
 afterEach(() => {
@@ -147,11 +147,13 @@ describe("CalendarView", () => {
     );
   });
 
-  it("New event in the toolbar menu opens the editor", async () => {
+  it("New event in the right-click menu of the agenda opens the editor", async () => {
     mockCalendar();
-    render(() => <CalendarView paneIndex={0} focused={false} />);
+    const { container } = render(() => <CalendarView paneIndex={0} focused={false} />);
     const user = userEvent.setup();
-    await user.click(await screen.findByRole("button", { name: "More options" }));
+    await screen.findByRole("listbox", { name: "Agenda" });
+    const background = container.querySelector("[data-row-key='calendar'] > div:last-child");
+    await user.pointer({ keys: "[MouseRight]", target: background as HTMLElement });
     await user.click(await screen.findByRole("menuitem", { name: "New event" }));
     expect(editingEvent()).not.toBeNull();
   });
@@ -383,7 +385,7 @@ describe("CalendarView", () => {
     );
 
     const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: "More options" }));
+    await user.pointer({ keys: "[MouseRight]", target: list });
     await user.click(await screen.findByRole("menuitem", { name: "New meeting" }));
     await waitFor(() => expect(toast()?.message).toMatch(/Meeting (link copied|ready)/));
   });
@@ -415,7 +417,7 @@ describe("CalendarView", () => {
       }
       return null;
     });
-    // The sidebar lists the invitations; the bar shows them only while it is hidden.
+    // The bar shows the invitations only while the sidebar is hidden.
     setSidebarOpen(false);
     render(() => <CalendarView paneIndex={0} focused={false} />);
     const user = userEvent.setup();
@@ -440,6 +442,16 @@ describe("CalendarView", () => {
     );
     await user.click(screen.getByRole("button", { name: /^Invitations/ }));
     expect(await screen.findByRole("button", { name: "Invitations waiting: 1" })).toBeTruthy();
+
+    // With the sidebar shown, the right-click menu of the calendar has them.
+    setSidebarOpen(true);
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: /^Invitations waiting/ })).toBeNull(),
+    );
+    const background = document.querySelector("[data-row-key='calendar']")?.firstElementChild;
+    await user.pointer({ keys: "[MouseRight]", target: background as HTMLElement });
+    await user.click(await screen.findByRole("menuitem", { name: "Invitations waiting: 1" }));
+    expect(invitationsOnly()).toBe(true);
   });
 
   it("shows the event behind the badge's dot and opens it, even outside the loaded account", async () => {
