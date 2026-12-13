@@ -11,8 +11,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
-use orbit_core::ports::LinkRepository;
-use orbit_core::{Block, BlockKind, Link, OffsetDateTime, Uuid};
+use orbit_core::{OffsetDateTime, Uuid};
 use orbit_mail::{
     build_message, check_smtp, connect, normalize_subject, parse_message, send, thread_key,
     Address, Credential, MailError, Outgoing, OutgoingFile, MAX_ATTACHMENTS_BYTES,
@@ -21,7 +20,7 @@ use orbit_store::mail::{
     Endpoint, IncomingMail, MailAccount, MailAddress, MailAttachment, MailFolder, Place,
     StoredMail, ROLE_ARCHIVE, ROLE_DRAFTS, ROLE_INBOX, ROLE_JUNK, ROLE_SENT, ROLE_TRASH,
 };
-use orbit_store::{workspace, Store};
+use orbit_store::Store;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, State};
 use tokio::sync::Notify;
@@ -1277,28 +1276,6 @@ async fn file_sent_mail(
         )
         .await?;
     Ok(stored.map(|ingested| ingested.thread_id))
-}
-
-/// Creates a task linked to the conversation, so the mail stays one click away.
-#[tauri::command]
-#[specta::specta]
-pub async fn mail_to_task(store: State<'_, Store>, id: Uuid) -> Result<Block, CommandError> {
-    let thread = workspace::existing(&store, id).await?;
-    if thread.kind != BlockKind::MailThread {
-        return Err(CommandError::invalid("This block isn't a conversation."));
-    }
-    let task = workspace::create_block(&store, BlockKind::Task, &thread.title).await?;
-    store
-        .links()
-        .upsert(&Link::new(
-            task.id,
-            thread.id,
-            "Created from this mail",
-            OffsetDateTime::now_utc(),
-        )?)
-        .await?;
-    mark_seen(&store).await;
-    Ok(task)
 }
 
 #[cfg(test)]

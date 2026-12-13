@@ -33,7 +33,7 @@ const view: ChatView = {
   pending: [
     {
       id: "t2",
-      name: "create_task",
+      name: "create_card",
       input: '{\n  "title": "Valider le budget"\n}',
       target: null,
       before: null,
@@ -52,7 +52,7 @@ describe("AgentChat", () => {
     });
     render(() => <AgentChat id="c1" />);
     const card = await screen.findByRole("alertdialog", { name: "Action to confirm" });
-    expect(card.textContent).toContain("Create task “Valider le budget”");
+    expect(card.textContent).toContain("Create Trello card “Valider le budget”");
     // Model text is text: no element is created from it.
     expect(document.querySelector("img")).toBeNull();
     expect(screen.getByText(/Deux tâches/).textContent).toContain("<img");
@@ -118,7 +118,7 @@ describe("AgentChat", () => {
           pending: [],
           entries: [
             view.entries[0],
-            tool("list_tasks", '[{"title":"Not a document read"}]'),
+            tool("list_boards", '[{"name":"Not a document read"}]'),
             tool("mcp__orbit__read_block", '{"id":"a","kind":"doc","title":"Plan","markdown":"…'),
             tool("read_block", '{"id":"b","title":"Deck \\"v2\\""}'),
             view.entries[1],
@@ -128,7 +128,7 @@ describe("AgentChat", () => {
       return null;
     });
     render(() => <AgentChat id="c1" />);
-    const card = await screen.findByText("Listed the tasks · Read 2 documents");
+    const card = await screen.findByText("Listed the Trello boards · Read 2 documents");
     expect(card.closest("summary")?.textContent).toContain('Plan · Deck "v2"');
   });
 
@@ -146,7 +146,7 @@ describe("AgentChat", () => {
     setLanguage("fr");
     render(() => <AgentChat id="c1" />);
     const card = await screen.findByRole("alertdialog", { name: "Action à confirmer" });
-    expect(card.textContent).toContain("Créer la tâche « Valider le budget »");
+    expect(card.textContent).toContain("Créer la carte Trello « Valider le budget »");
     expect(describeCall("create_doc", "{}")).toBe("Créer un doc");
     setLanguage("en");
     expect(describeCall("create_doc", "{}")).toBe("Create doc");
@@ -190,11 +190,9 @@ describe("AgentChat", () => {
   });
 
   it("names the block a change targets", () => {
-    expect(describeCall("update_task", '{"id":"x"}', "Valider le budget")).toBe(
-      "Update task “Valider le budget”",
-    );
     expect(describeCall("append_to_doc", '{"id":"x"}', "Plan")).toBe("Add text to “Plan”");
-    expect(describeCall("update_task", '{"id":"x"}', null)).toBe("Update a task");
+    expect(describeCall("append_to_doc", '{"id":"x"}', null)).toBe("Add text to a doc");
+    expect(describeCall("move_card", '{"card":"c1","list":"l2"}')).toBe("Move a Trello card");
   });
 
   it("answers again or branches from an answer once the agent is done", async () => {

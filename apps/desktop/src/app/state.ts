@@ -186,18 +186,6 @@ export function setSidebarOpen(open: boolean): void {
   if (focusInside) queueMicrotask(() => focusPaneElement());
 }
 
-export type TaskView = "list" | "board";
-const TASK_VIEW_KEY = "orbit.tasks.view";
-const [taskView, setTaskViewSignal] = createSignal<TaskView>(
-  localStorage.getItem(TASK_VIEW_KEY) === "board" ? "board" : "list",
-);
-
-export { taskView };
-export function setTaskView(view: TaskView): void {
-  setTaskViewSignal(view);
-  localStorage.setItem(TASK_VIEW_KEY, view);
-}
-
 function paneElement(index: number): HTMLElement | null {
   return document.querySelector<HTMLElement>(`[data-pane-index="${index}"]`);
 }

@@ -3,7 +3,6 @@ import { moduleTitle, subViewLabel } from "./breadcrumb";
 import { setForgeAccount } from "./forges";
 import { setGitPlace, setGitRepo, showRepo } from "./git";
 import { setMailPlace } from "./mail";
-import { setTaskView } from "./state";
 
 describe("subViewLabel", () => {
   it("names the mailbox, or the folder", () => {
@@ -13,11 +12,8 @@ describe("subViewLabel", () => {
     expect(subViewLabel("mail")).toBe("Receipts");
   });
 
-  it("names the task view", () => {
-    setTaskView("board");
+  it("names the Trello kanban", () => {
     expect(subViewLabel("tasks")).toBe("Kanban");
-    setTaskView("list");
-    expect(subViewLabel("tasks")).toBe("List");
   });
 
   it("names the forge inbox, the only place left without a repo", () => {

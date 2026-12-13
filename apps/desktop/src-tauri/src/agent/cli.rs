@@ -592,7 +592,7 @@ JSON
         assert!(allowed
             .split(',')
             .all(|tool| tool.starts_with("mcp__orbit__")));
-        assert!(allowed.contains("mcp__orbit__create_task"));
+        assert!(allowed.contains("mcp__orbit__create_doc"));
         assert!(
             !allowed.contains("search_mail"),
             "mail stays out without the user's yes"
@@ -628,7 +628,7 @@ JSON
         let (app, store, chat) = setup(false).await;
         let tools = app_tools(&app, &store, chat, false, Arc::new(Notify::new()));
         let cut = r#"cat <<'JSON'
-{"type":"assistant","message":{"content":[{"type":"tool_use","id":"toolu_9","name":"mcp__orbit__create_task","input":{"title":"Budget"}}]}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"toolu_9","name":"mcp__orbit__create_doc","input":{"title":"Budget"}}]}}
 JSON
 "#;
         let cli = cli(&dir, fake_claude(&dir, cut));
@@ -773,10 +773,10 @@ JSON
         }
     }
 
-    async fn tasks(store: &Store) -> usize {
+    async fn docs(store: &Store) -> usize {
         store
             .blocks()
-            .list(Some(orbit_core::BlockKind::Task), 100)
+            .list(Some(orbit_core::BlockKind::Doc), 100)
             .await
             .unwrap()
             .len()
@@ -792,7 +792,7 @@ JSON
     ) -> (bool, ToolReply) {
         let (sender, answered) = tokio::sync::oneshot::channel();
         let request = ToolRequest::Call {
-            name: "create_task".into(),
+            name: "create_doc".into(),
             input: json!({ "title": title }),
             reply: sender,
         };
@@ -815,11 +815,11 @@ JSON
         let (stops, answered) = decide(&tools, "Refused task", false, &mut reply).await;
         assert!(stops && reply.refused, "a refusal stops the turn");
         assert!(answered.error);
-        assert_eq!(tasks(&store).await, 0);
+        assert_eq!(docs(&store).await, 0);
 
         let (sender, answered) = tokio::sync::oneshot::channel();
         let later = ToolRequest::Call {
-            name: "create_task".into(),
+            name: "create_doc".into(),
             input: json!({ "title": "Later" }),
             reply: sender,
         };
@@ -834,7 +834,7 @@ JSON
         let (stops, answered) = decide(&tools, "Approved task", true, &mut reply).await;
         assert!(!stops && !reply.refused);
         assert!(!answered.error, "{}", answered.text);
-        assert_eq!(tasks(&store).await, 1);
+        assert_eq!(docs(&store).await, 1);
 
         let (sender, listed) = tokio::sync::oneshot::channel();
         answer(&tools, ToolRequest::List(sender), &mut reply).await;
@@ -859,7 +859,7 @@ JSON
         running(&app, chat, cancel);
         let (sender, gave_up) = tokio::sync::oneshot::channel();
         let request = ToolRequest::Call {
-            name: "create_task".into(),
+            name: "create_doc".into(),
             input: json!({ "title": "Too late" }),
             reply: sender,
         };
@@ -882,7 +882,7 @@ JSON
         assert!(!stops);
         assert!(pending(&tools).is_empty(), "the card is gone");
         assert!(app.state::<AgentState>().answer(chat, &card, true).is_err());
-        assert_eq!(tasks(&store).await, 0);
+        assert_eq!(docs(&store).await, 0);
     }
 
     /// The relay's address and token, from the config the fake CLI was given.
@@ -908,8 +908,8 @@ JSON
     /// Two writes announced, then the fake waits as for their results, which never come.
     const TWO_WRITES: &str = r#"echo $$ > "$(dirname "$0")/pid"
 cat <<'JSON'
-{"type":"assistant","message":{"content":[{"type":"tool_use","id":"toolu_a","name":"mcp__orbit__create_task","input":{"title":"A"}}]}}
-{"type":"assistant","message":{"content":[{"type":"tool_use","id":"toolu_b","name":"mcp__orbit__create_task","input":{"title":"B"}}]}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"toolu_a","name":"mcp__orbit__create_doc","input":{"title":"A"}}]}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"toolu_b","name":"mcp__orbit__create_doc","input":{"title":"B"}}]}}
 JSON
 sleep 30
 "#;
@@ -947,14 +947,14 @@ sleep 30
         let user = async {
             let (address, token) = relay_of(&dir).await;
             let (approved, ()) = tokio::join!(
-                tools::call(&address, &token, "create_task", json!({ "title": "A" })),
+                tools::call(&address, &token, "create_doc", json!({ "title": "A" })),
                 async {
                     user_answers(&tools, true).await;
                 }
             );
             assert!(!approved.error, "{}", approved.text);
             let (refused, _) = tokio::join!(
-                tools::call(&address, &token, "create_task", json!({ "title": "B" })),
+                tools::call(&address, &token, "create_doc", json!({ "title": "B" })),
                 user_answers(&tools, false)
             );
             assert!(refused.error);
@@ -966,7 +966,7 @@ sleep 30
         .expect("the refusal stopped the CLI");
         assert_eq!(outcome.unwrap(), Outcome::Refused);
         assert!(gone(&dir).await, "the fake CLI was stopped");
-        assert_eq!(tasks(&store).await, 1);
+        assert_eq!(docs(&store).await, 1);
         let shown = super::super::entries(&history, &[]);
         let calls: Vec<_> = shown.iter().filter(|entry| entry.role == "tool").collect();
         assert_eq!(calls.len(), 2, "{shown:?}");

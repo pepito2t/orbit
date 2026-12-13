@@ -31,7 +31,6 @@ import {
 import { HomeDashboard } from "./HomeDashboard";
 import { BlockPreview } from "./ModuleView";
 import { focusPaneIfIdle, openBlock, pushUndo, showToast } from "./state";
-import { statusMeta } from "./tasks";
 import { shortTime, timeGroup } from "./time-groups";
 
 const READ_STATES: { value: ReadState; label: string }[] = [
@@ -55,7 +54,7 @@ const READ_STATES: { value: ReadState; label: string }[] = [
   },
 ];
 const FOCUS_KEY = "orbit.home.focus";
-const KIND_FILTERS: BlockKind[] = ["doc", "task", "mail_thread", "person", "agent_chat"];
+const KIND_FILTERS: BlockKind[] = ["doc", "mail_thread", "person", "agent_chat"];
 const SHORT_LABELS: Partial<Record<BlockKind, string>> = { mail_thread: "Mail" };
 const FEED_ROW_HEIGHT = 46;
 const SECTION_TINTS: Tint[] = ["accent", "forge", "file", "agent"];
@@ -63,16 +62,10 @@ const SECTION_TINTS: Tint[] = ["accent", "forge", "file", "agent"];
 const kindLabel = (kind: BlockKind) => t(SHORT_LABELS[kind] ?? KIND_META[kind].label);
 const sectionOf = (item: FeedItem) => timeGroup(new Date(item.summary.block.updated_at));
 
-/** A feed row's second line: what it is, a task's status, its first tag. */
+/** A feed row's second line: what it is, its first tag. */
 function feedDetail(item: FeedItem): string {
-  const { block, status, tags } = item.summary;
-  return [
-    kindLabel(block.kind),
-    block.kind === "task" ? statusMeta(status).label : null,
-    tags[0]?.name,
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  const { block, tags } = item.summary;
+  return [kindLabel(block.kind), tags[0]?.name].filter(Boolean).join(" · ");
 }
 
 interface HomeViewProps {
@@ -143,21 +136,12 @@ export function HomeView(props: HomeViewProps): JSX.Element {
   };
 
   const complete = async (item: FeedItem) => {
-    const { block, status } = item.summary;
+    const { block } = item.summary;
     const next = items()[selected() + 1] ?? items()[selected() - 1];
     setSelectedId(next?.summary.block.id ?? null);
     setHiddenState(block.id, true);
     try {
-      if (block.kind === "task") {
-        await commands.setTaskStatus(block.id, "done");
-        pushUndo({
-          label: t("Task done"),
-          undo: async () => {
-            await commands.setTaskStatus(block.id, status ?? "todo");
-            setHiddenState(block.id, false);
-          },
-        });
-      } else if (block.kind === "mail_thread") {
+      if (block.kind === "mail_thread") {
         // Also moves the mail to Archive on the server.
         await commands.archiveMailThread(block.id, true);
         pushUndo({
@@ -219,7 +203,7 @@ export function HomeView(props: HomeViewProps): JSX.Element {
       ],
       [
         {
-          label: item.summary.block.kind === "task" ? t("Mark as done") : t("Archive"),
+          label: t("Archive"),
           run: () => void complete(item),
         },
       ],

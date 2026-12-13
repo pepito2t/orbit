@@ -84,11 +84,13 @@ export function ClaudeSettings(): JSX.Element {
             each={[
               "search_blocks",
               "read_block",
-              "list_tasks",
-              "create_task",
-              "update_task",
               "create_doc",
               "append_to_doc",
+              "list_boards",
+              "list_cards",
+              "create_card",
+              "move_card",
+              "archive_card",
             ]}
           >
             {(tool) => <li>{tool}</li>}

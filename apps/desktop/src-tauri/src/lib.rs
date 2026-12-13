@@ -169,11 +169,8 @@ fn specta_builder() -> Builder<tauri::Wry> {
             storage::export_data,
             tray::set_tray_attention,
             windows::set_glass,
-            notifications::notify_task_due,
             notifications::send_test_notification,
             notifications::set_utc_offset,
-            notifications::notify_due_today,
-            notifications::notify_task_reminder,
             notifications::post_notification,
             notifications::badges::badge_counts,
             mail::mail_accounts,
@@ -196,7 +193,6 @@ fn specta_builder() -> Builder<tauri::Wry> {
             mail::outbox::scheduled_mail,
             mail::outbox::send_scheduled_now,
             mail::outbox::scheduled_mail_files,
-            mail::mail_to_task,
             mail::star_mail_thread,
             mail::trash_mail_thread,
             mail::untrash_mail_thread,
@@ -275,7 +271,6 @@ fn specta_builder() -> Builder<tauri::Wry> {
             forge_pipelines::forge_pipelines,
             forge_pipelines::forge_pipeline_jobs,
             forge_pipelines::forge_job_log,
-            forge::forge_item_to_task,
             links::open_external,
             links::open_chat_app,
             git::git_repos,
@@ -437,7 +432,13 @@ pub fn run_mcp(args: &[String]) -> i32 {
             return 1;
         }
     };
-    match runtime.block_on(orbit_mcp::serve_stdio(std::path::Path::new(db_path))) {
+    let db_path = std::path::Path::new(db_path);
+    let secrets = mail::secrets::from_env();
+    let kanban = trello::stored_client(secrets.as_ref()).map(|client| {
+        let settings = db_path.with_file_name("settings.json");
+        trello::tools_kanban(client, settings)
+    });
+    match runtime.block_on(orbit_mcp::serve_stdio(db_path, kanban)) {
         Ok(()) => 0,
         Err(error) => {
             tracing::error!("{error}");

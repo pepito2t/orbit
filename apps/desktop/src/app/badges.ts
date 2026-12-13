@@ -2,7 +2,6 @@ import { createEffect, createResource, createSignal, onCleanup, onMount } from "
 import { type BadgeCounts, type BadgeStyle, commands } from "../bindings";
 import { agentVersion, panelOpen } from "./agents";
 import { dataVersion, ready } from "./blocks";
-import { localDay } from "./calendar";
 import { codeVersion } from "./code";
 import type { ModuleId } from "./layout";
 import { notificationsVersion } from "./state";
@@ -15,7 +14,6 @@ export type Badge = { value: number | null; danger: boolean };
 const STYLE_KEYS = {
   mail: "mail",
   calendar: "calendar",
-  tasks: "tasks",
   forges: "forges",
   agents: "agent",
 } as const satisfies Partial<Record<ModuleId | "agents", string>>;
@@ -30,10 +28,6 @@ export function waiting(counts: BadgeCounts, module: BadgedModule): Badge | null
     case "calendar":
       if (counts.event_soon) return { value: null, danger: false };
       return counts.invitations > 0 ? { value: counts.invitations, danger: false } : null;
-    case "tasks": {
-      const due = counts.tasks_overdue + counts.tasks_today;
-      return due > 0 ? { value: due, danger: counts.tasks_overdue > 0 } : null;
-    }
     case "forges":
       return counts.forges > 0 ? { value: counts.forges, danger: false } : null;
     case "agents":
@@ -84,7 +78,7 @@ export function useRailBadges(activeModule: () => ModuleId | undefined): RailBad
   });
   const [counts] = createResource(
     () => [notificationsVersion(), dataVersion(), agentVersion(), codeVersion(), tick()],
-    () => commands.badgeCounts(localDay(new Date())),
+    () => commands.badgeCounts(),
   );
   const [settings] = createResource(notificationsVersion, () => commands.notificationSettings());
   const [seen, setSeen] = createSignal<Partial<Record<BadgedModule, number>>>({});

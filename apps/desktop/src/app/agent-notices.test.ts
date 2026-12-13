@@ -29,7 +29,7 @@ describe("agent notifications", () => {
       text: null,
       call: {
         id: "call-1",
-        name: "create_task",
+        name: "create_card",
         input: '{"title":"Ship"}',
         target: null,
         before: null,
@@ -44,7 +44,7 @@ describe("agent notifications", () => {
     expect(notices[0]).toMatchObject({
       kind: "agent.confirm",
       dedupe_key: "agent:confirm:chat-1:call-1",
-      body: "Create task “Ship”",
+      body: "Create Trello card “Ship”",
       data: { chat: "chat-1" },
     });
     expect(notices[1]).toMatchObject({

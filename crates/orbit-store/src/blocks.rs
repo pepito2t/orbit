@@ -87,12 +87,12 @@ pub(crate) async fn backfill_search_titles(pool: &SqlitePool) -> Result<(), Stor
 }
 
 impl SqliteBlocks {
-    /// Most recent blocks other than mail, for clients that must never see mail (MCP).
+    /// Most recent blocks other than mail and retired tasks (ADR 0071), for MCP clients.
     pub async fn recent_without_mail(&self, limit: u32) -> Result<Vec<Block>, StoreError> {
         let rows: Vec<BlockRow> = sqlx::query_as(
             "SELECT id, kind, title, created_at, updated_at, archived_at, done_at
              FROM blocks
-             WHERE archived_at IS NULL AND kind NOT IN ('mail', 'mail_thread', 'agent_chat', 'code_session')
+             WHERE archived_at IS NULL AND kind NOT IN ('mail', 'mail_thread', 'agent_chat', 'code_session', 'task')
              ORDER BY updated_at DESC, id DESC
              LIMIT ?",
         )
@@ -102,7 +102,8 @@ impl SqliteBlocks {
         rows.into_iter().map(BlockRow::into_block).collect()
     }
 
-    /// Title matches other than mail, agent chats and code sessions, optionally of one kind (MCP).
+    /// Title matches other than mail, agent chats, code sessions and retired tasks, optionally of
+    /// one kind (MCP).
     pub async fn search_title_without_mail(
         &self,
         query: &str,
@@ -114,7 +115,7 @@ impl SqliteBlocks {
             "SELECT id, kind, title, created_at, updated_at, archived_at, done_at
              FROM blocks
              WHERE archived_at IS NULL AND search_title LIKE ? ESCAPE '\\'
-               AND kind NOT IN ('mail', 'mail_thread', 'agent_chat', 'code_session')
+               AND kind NOT IN ('mail', 'mail_thread', 'agent_chat', 'code_session', 'task')
                AND (? IS NULL OR kind = ?)
              ORDER BY updated_at DESC, id DESC
              LIMIT ?",

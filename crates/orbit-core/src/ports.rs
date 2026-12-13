@@ -154,11 +154,12 @@ pub trait KanbanSource {
         column: &str,
         pos: f64,
     ) -> impl Future<Output = Result<(), Self::Error>> + Send;
-    /// Adds a card at the bottom of `column`.
+    /// Adds a card at the bottom of `column`; `description` is Markdown.
     fn create_card(
         &self,
         column: &str,
         title: &str,
+        description: Option<&str>,
     ) -> impl Future<Output = Result<KanbanCard, Self::Error>> + Send;
     fn set_due_complete(
         &self,

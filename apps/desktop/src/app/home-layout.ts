@@ -1,12 +1,4 @@
-export type CardId =
-  | "today"
-  | "mail"
-  | "tasks"
-  | "forges"
-  | "activity"
-  | "drive"
-  | "agents"
-  | "notes";
+export type CardId = "today" | "mail" | "forges" | "activity" | "drive" | "agents" | "notes";
 
 /** Two stacks, a narrow one and a wide one, each read top to bottom. */
 export interface HomeLayout {
@@ -20,13 +12,14 @@ export type Column = "left" | "right";
 const STORAGE_KEY = "orbit.home.layout";
 const VERSION = 3;
 
-/** The designed Home: agenda, tasks and files on the left; mail and the feed on the right. */
+/** The designed Home: agenda and files on the left; mail and the feed on the right. */
 export const DEFAULT_LAYOUT: Readonly<HomeLayout> = {
-  left: ["today", "tasks", "drive", "forges", "agents", "notes"],
+  left: ["today", "drive", "forges", "agents", "notes"],
   right: ["mail", "activity"],
   hidden: ["forges", "agents", "notes"],
 };
 
+/** A saved layout's retired tasks card (ADR 0071) is dropped like any unknown id. */
 const CARD_IDS = [...DEFAULT_LAYOUT.left, ...DEFAULT_LAYOUT.right];
 const isCard = (value: unknown): value is CardId => CARD_IDS.includes(value as CardId);
 

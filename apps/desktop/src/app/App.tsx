@@ -50,7 +50,7 @@ import { openGitAt } from "./git";
 import { MailCompose } from "./MailCompose";
 import { MailSnoozeDialog } from "./MailSnoozeDialog";
 import { moduleForKind } from "./modules";
-import { useNotificationEvents, useReminders } from "./Notifications";
+import { useClockSync, useNotificationEvents } from "./Notifications";
 import { PaneView } from "./PaneView";
 import { Rail } from "./Rail";
 import { RequestChangesDialog } from "./RequestChangesDialog";
@@ -86,7 +86,7 @@ export function App(): JSX.Element {
   // User-chosen shortcuts apply everywhere: keymap, palette, tooltips.
   const commands = createMemo(() => withOverrides(appCommands()));
   const keymap = createKeymap(commands);
-  useReminders();
+  useClockSync();
   useNotificationEvents();
   useAgentNotices();
   useNativeAppearance();

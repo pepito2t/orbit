@@ -30,7 +30,7 @@ describe("notifications", () => {
     expect(next?.history[next.index]).toEqual({ type: "module", module: "forges" });
   });
 
-  it("offers each kind's actions: a reminder is joined, a task is done or moved to tomorrow", async () => {
+  it("offers each kind's actions: a reminder is joined", async () => {
     const calls: [string, unknown][] = [];
     mockIPC((command, args) => {
       calls.push([command, args]);
@@ -47,18 +47,9 @@ describe("notifications", () => {
     expect(reminder.map((action) => action.label)).toEqual(["Join"]);
     reminder[0]?.run();
 
-    const overdue = notificationActions(notice({ block_id: "task-2" }));
-    expect(overdue.map((action) => action.label)).toEqual(["Done", "Tomorrow"]);
-    overdue[0]?.run();
-
     await expect
       .poll(() => calls)
-      .toEqual(
-        expect.arrayContaining([
-          ["join_meeting", { url: "https://meet.example/abc" }],
-          ["set_task_status", { id: "task-2", status: "done" }],
-        ]),
-      );
+      .toEqual(expect.arrayContaining([["join_meeting", { url: "https://meet.example/abc" }]]));
   });
 
   it("lets a review request be approved or answered with changes from its toast", () => {

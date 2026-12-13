@@ -55,17 +55,18 @@ describe("SearchView", () => {
       filter: { kinds: [], sources: [], tags: [], all_tags: false },
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "Task" }));
-    await waitFor(() => expect(calls.at(-1)).toMatchObject({ filter: { kinds: ["task"] } }));
+    expect(screen.queryByRole("button", { name: "Task" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Doc" }));
+    await waitFor(() => expect(calls.at(-1)).toMatchObject({ filter: { kinds: ["doc"] } }));
     // Mail is indexed as threads: the filter must ask for that kind.
     fireEvent.click(screen.getByRole("button", { name: "Mail thread" }));
     await waitFor(() =>
-      expect(calls.at(-1)).toMatchObject({ filter: { kinds: ["task", "mail_thread"] } }),
+      expect(calls.at(-1)).toMatchObject({ filter: { kinds: ["doc", "mail_thread"] } }),
     );
     fireEvent.click(screen.getByRole("button", { name: "Mail thread" }));
     fireEvent.click(screen.getByRole("button", { name: "WhatsApp" }));
     await waitFor(() =>
-      expect(calls.at(-1)).toMatchObject({ filter: { kinds: ["task"], sources: ["whatsapp"] } }),
+      expect(calls.at(-1)).toMatchObject({ filter: { kinds: ["doc"], sources: ["whatsapp"] } }),
     );
 
     fireEvent.keyDown(input, { key: "ArrowDown" });

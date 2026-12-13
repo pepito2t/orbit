@@ -10,7 +10,13 @@ import { Avatar } from "../ui/Avatar";
 import { NO_TEXT_ASSIST } from "../ui/inputs";
 import { dataVersion, notifyDataChanged, ready } from "./blocks";
 import { showError } from "./state";
-import { knownAssignees } from "./task-order";
+import type { BlockSummary } from "./summaries";
+
+/** Every name given to a task, alphabetical. */
+export function knownAssignees(tasks: readonly BlockSummary[]): string[] {
+  const names = new Set(tasks.flatMap((task) => task.assignees));
+  return [...names].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
+}
 
 /** Overlapping avatars of the people a task is assigned to. */
 export function AssigneeStack(props: { names: readonly string[]; size?: number }): JSX.Element {

@@ -7,7 +7,7 @@ import type { ModuleId } from "./layout";
 import { MAILBOX_LABELS, placeOfPane } from "./mail";
 import { isMessages, MESSENGER_LABELS } from "./messages";
 import { moduleMeta } from "./modules";
-import { layout, taskView } from "./state";
+import { layout } from "./state";
 
 const GIT_PLACE_LABELS: Partial<Record<GitPlace["kind"], string>> = {
   changes: "Changes",
@@ -43,7 +43,7 @@ export function moduleTitle(module: ModuleId): string {
   return moduleMeta(module).label;
 }
 
-/** The part of a module the title bar names after it: "Mail / Inbox", "Tasks / List". */
+/** The part of a module the title bar names after it: "Mail / Inbox", "Tasks / Kanban". */
 export function subViewLabel(
   module: ModuleId,
   forgeAccounts: readonly SwitchableAccount[] = [],
@@ -52,7 +52,7 @@ export function subViewLabel(
     const place = placeOfPane(layout.focused);
     return place.mailbox === "folder" ? (place.folder ?? null) : t(MAILBOX_LABELS[place.mailbox]);
   }
-  if (module === "tasks") return taskView() === "board" ? t("Kanban") : t("List");
+  if (module === "tasks") return t("Kanban");
   if (module === "forges") return forgeSubView(shownPlace(), forgeAccounts);
   if (isMessages(module)) return MESSENGER_LABELS[module];
   return null;

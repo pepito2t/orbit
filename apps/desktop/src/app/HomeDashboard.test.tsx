@@ -45,11 +45,11 @@ const block = (id: string, kind: Block_Serialize["kind"], title: string): Block_
   done_at: null,
 });
 
-const task = (id: string, title: string, due: string | null): BlockSummary_Serialize => ({
-  block: block(id, "task", title),
-  status: "todo",
-  priority: "high",
-  due,
+const summary = (id: string, title: string): BlockSummary_Serialize => ({
+  block: block(id, "doc", title),
+  status: null,
+  priority: null,
+  due: null,
   remind_at: null,
   tags: [],
   assignees: [],
@@ -136,7 +136,6 @@ interface World {
   connected: boolean;
   events?: EventView_Serialize[];
   threads?: ThreadView[];
-  tasks?: BlockSummary_Serialize[];
   pulls?: ForgeItemView_Serialize[];
   chats?: Block_Serialize[];
   files?: string[];
@@ -151,8 +150,8 @@ function mockWorld(world: World) {
     switch (command) {
       case "home_feed":
         return [
-          { summary: task("f1", "First in feed", null), unread: false },
-          { summary: task("f2", "Second in feed", null), unread: false },
+          { summary: summary("f1", "First in feed"), unread: false },
+          { summary: summary("f2", "Second in feed"), unread: false },
         ];
       case "calendar_accounts":
       case "mail_accounts":
@@ -173,8 +172,6 @@ function mockWorld(world: World) {
         ];
       case "mail_threads":
         return world.threads ?? [];
-      case "list_task_summaries":
-        return world.tasks ?? [];
       case "forge_inbox":
         return world.pulls ?? [];
       case "drive_files":
@@ -215,7 +212,7 @@ const showEveryCard = () =>
     "orbit.home.layout",
     JSON.stringify({
       version: 3,
-      left: ["today", "tasks", "drive", "forges", "agents", "notes"],
+      left: ["today", "drive", "forges", "agents", "notes"],
       right: ["mail", "activity"],
       hidden: [],
     }),
@@ -231,11 +228,6 @@ describe("Home dashboard", () => {
         event("e0", "Done earlier", -120, -60),
       ],
       threads: [thread("m1", "Priya Shah", "Launch date")],
-      tasks: [
-        task("t1", "Overdue thing", addDays(today, -1)),
-        task("t2", "Ship today", today),
-        task("t3", "Later", addDays(today, 7)),
-      ],
       pulls: [
         pull("p1", "Review me", {}),
         pull("p2", "My red PR", { involvement: "authored", ci: "failure" }),
@@ -257,12 +249,6 @@ describe("Home dashboard", () => {
     expect(within(mail).getByText("Inbox · 1 unread")).toBeTruthy();
     expect(within(mail).getByText("Launch date")).toBeTruthy();
 
-    const tasks = await card("Due today");
-    await within(tasks).findByText("Overdue thing");
-    expect(within(tasks).getByText("Ship today")).toBeTruthy();
-    // Something is due: what comes later stays in Tasks.
-    expect(within(tasks).queryByText("Later")).toBeNull();
-
     const forges = await card("Forges");
     await within(forges).findByText("Review me");
     expect(within(forges).getByText("My red PR")).toBeTruthy();
@@ -273,8 +259,9 @@ describe("Home dashboard", () => {
     await within(agents).findByText("Plan the week");
     expect(within(agents).getByText("New conversation")).toBeTruthy();
     expect(screen.queryByText("Connect mail and calendar…")).toBeNull();
-    // Two tasks due, one unread mail, one review asked of you.
-    expect(screen.getByText("4 things need you")).toBeTruthy();
+    // One unread mail, one review asked of you; no tasks card any more (ADR 0071).
+    expect(screen.getByText("2 things need you")).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Due today" })).toBeNull();
 
     fireEvent.click(within(agents).getByText("Plan the week"));
     expect(panelOpen()).toBe(true);
@@ -290,31 +277,16 @@ describe("Home dashboard", () => {
     render(() => <HomeView paneIndex={0} focused={false} />);
     await within(await card("Today")).findByText("Nothing else today");
     await within(await card("Inbox")).findByText("Inbox zero");
-    await within(await card("Due today")).findByText("No open tasks");
     await within(await card("Forges")).findByText("Nothing waiting for you.");
     await within(await card("Drive")).findByText("No files yet.");
     expect(screen.queryByText(/needs? you/)).toBeNull();
-  });
-
-  it("lists open tasks without a due date when nothing is due today", async () => {
-    mockWorld({
-      connected: true,
-      tasks: [task("t1", "Someday", null), task("t2", "Next week", addDays(today, 7))],
-    });
-    render(() => <HomeView paneIndex={0} focused={false} />);
-    const tasks = await card("Due today");
-    await within(tasks).findByText("Nothing due today");
-    expect(within(tasks).getByText("Next week")).toBeTruthy();
-    expect(within(tasks).getByText("Someday")).toBeTruthy();
-    const titles = [...tasks.querySelectorAll("button span.flex-1")].map((el) => el.textContent);
-    expect(titles).toEqual(["Next week", "Someday"]);
   });
 
   it("hides apps that aren't connected and offers one link to connect", async () => {
     mockWorld({ connected: false });
     render(() => <HomeView paneIndex={0} focused={false} />);
     await screen.findByText("Connect mail and calendar…");
-    await card("Due today");
+    await card("What changed");
     for (const name of ["Today", "Inbox", "Forges", "Drive"]) {
       expect(screen.queryByRole("region", { name })).toBeNull();
     }
@@ -339,7 +311,7 @@ describe("Home dashboard", () => {
   });
 
   it("leaves j/k/e/f to the feed, which has focus by default", async () => {
-    mockWorld({ connected: true, tasks: [task("t2", "Due today", today)] });
+    mockWorld({ connected: true });
     render(() => <HomeView paneIndex={0} focused={false} />);
     const list = await screen.findByRole("listbox", { name: "Home" });
     await within(list).findByText("Second in feed");
@@ -390,7 +362,7 @@ describe("Home dashboard", () => {
     mockWorld({ connected: true, files: ["Roadmap"] });
     render(() => <HomeView paneIndex={0} focused={false} />);
     await within(await card("Drive")).findByText("Roadmap");
-    expect(column(0)).toEqual(["Today", "Due today", "Drive"]);
+    expect(column(0)).toEqual(["Today", "Drive"]);
     expect(column(1)).toEqual(["Inbox", "What changed"]);
     expect(screen.queryByRole("button", { name: "Add card" })).toBeNull();
 
@@ -399,14 +371,14 @@ describe("Home dashboard", () => {
     await user.pointer({ keys: "[MouseRight]", target: header });
     await user.click(await screen.findByRole("menuitem", { name: "Show Forges" }));
     await card("Forges");
-    expect(column(0)).toEqual(["Today", "Due today", "Drive", "Forges"]);
+    expect(column(0)).toEqual(["Today", "Drive", "Forges"]);
   });
 
   it("keeps Add card on screen once every card is hidden", async () => {
-    const all = ["today", "tasks", "drive", "forges", "agents", "notes", "mail", "activity"];
+    const all = ["today", "drive", "forges", "agents", "notes", "mail", "activity"];
     localStorage.setItem(
       "orbit.home.layout",
-      JSON.stringify({ version: 3, left: all.slice(0, 6), right: all.slice(6), hidden: all }),
+      JSON.stringify({ version: 3, left: all.slice(0, 5), right: all.slice(5), hidden: all }),
     );
     mockWorld({ connected: true });
     render(() => <HomeView paneIndex={0} focused={false} />);
@@ -416,7 +388,7 @@ describe("Home dashboard", () => {
     await card("Drive");
   });
 
-  it("shows a saved grid's cards in the designed columns, the extra ones under Drive", async () => {
+  it("shows a saved grid's cards in the designed columns, without the retired tasks card", async () => {
     // The grid an existing user kept: every card on screen.
     localStorage.setItem(
       "orbit.home.layout",
@@ -430,7 +402,7 @@ describe("Home dashboard", () => {
     mockWorld({ connected: true });
     render(() => <HomeView paneIndex={0} focused={false} />);
     for (const name of ["Drive", "Recent docs", "Agents", "Forges"]) await card(name);
-    expect(column(0)).toEqual(["Today", "Due today", "Drive", "Forges", "Agents", "Recent docs"]);
+    expect(column(0)).toEqual(["Today", "Drive", "Forges", "Agents", "Recent docs"]);
     expect(column(1)).toEqual(["Inbox", "What changed"]);
   });
 
@@ -446,20 +418,20 @@ describe("Home dashboard", () => {
     };
 
     await rightClick("Drive", "Move up");
-    expect(column(0)).toEqual(["Today", "Drive", "Due today"]);
+    expect(column(0)).toEqual(["Drive", "Today"]);
     await rightClick("Today", "Move to the right column");
     expect(column(1)).toEqual(["Inbox", "Today", "What changed"]);
-    await rightClick("Due today", "Hide");
-    await waitFor(() => expect(screen.queryByRole("region", { name: "Due today" })).toBeNull());
+    await rightClick("Inbox", "Hide");
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Inbox" })).toBeNull());
 
     unmount();
     render(() => <HomeView paneIndex={0} focused={false} />);
     await card("Drive");
     expect(column(0)).toEqual(["Drive"]);
-    expect(column(1)).toEqual(["Inbox", "Today", "What changed"]);
+    expect(column(1)).toEqual(["Today", "What changed"]);
 
     await rightClick("Drive", "Reset layout");
     expect(localStorage.getItem("orbit.home.layout")).toBeNull();
-    await waitFor(() => expect(column(0)).toEqual(["Today", "Due today", "Drive"]));
+    await waitFor(() => expect(column(0)).toEqual(["Today", "Drive"]));
   });
 });

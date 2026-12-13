@@ -3,6 +3,7 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import type { ForgeItemView } from "../bindings";
+import { writeSetting } from "../settings/settings-file";
 import { expectResizable } from "../ui/expect-resizable";
 import { ForgeView } from "./ForgeView";
 import { type GitPlace, gitPlace, setGitPlace } from "./git";
@@ -31,8 +32,9 @@ const item: ForgeItemView = {
 };
 
 describe("ForgeView", () => {
-  it("shows reviews first, opens in the browser with o and makes a task with t", async () => {
+  it("shows reviews first, opens in the browser with o and makes a Trello card with t", async () => {
     const calls: unknown[] = [];
+    writeSetting("trello.defaultList", { board: "b1", list: "l1" });
     mockIPC((command, args) => {
       if (command === "forge_accounts") {
         return [
@@ -51,17 +53,10 @@ describe("ForgeView", () => {
       }
       if (command === "forge_inbox") return [item];
       if (command === "open_external") calls.push(["open", (args as { url: string }).url]);
-      if (command === "forge_item_to_task") {
-        calls.push("task");
-        return {
-          id: "t1",
-          kind: "task",
-          title: "x",
-          created_at: "",
-          updated_at: "",
-          archived_at: null,
-          done_at: null,
-        };
+      if (command === "trello_board") return { columns: [{ id: "l1", name: "Inbox" }], cards: [] };
+      if (command === "trello_create_card") {
+        calls.push(["card", args]);
+        return { id: "c1" };
       }
       return null;
     });
@@ -74,7 +69,12 @@ describe("ForgeView", () => {
     fireEvent.keyDown(list, { key: "o" });
     await waitFor(() => expect(calls).toContainEqual(["open", item.url]));
     fireEvent.keyDown(list, { key: "t" });
-    await waitFor(() => expect(calls).toContain("task"));
+    await waitFor(() =>
+      expect(calls).toContainEqual([
+        "card",
+        { board: "b1", column: "l1", title: item.title, description: item.url },
+      ]),
+    );
   });
 
   it("shows the author's picture on the row", async () => {

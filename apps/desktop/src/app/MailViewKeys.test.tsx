@@ -3,6 +3,7 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { MailAccountView, MailView as Message, ThreadView } from "../bindings";
+import { writeSetting } from "../settings/settings-file";
 import { initialLayout } from "./layout";
 import { MailSidebar } from "./MailSidebar";
 import { MailView } from "./MailView";
@@ -92,10 +93,13 @@ async function setup(options: { sidebar?: boolean } = {}) {
     if (command === "mail_folders") return [];
     if (command === "mail_threads") return [thread("t1", "Budget Q1"), thread("t2", "Promo")];
     if (command === "mail_thread") return [message((args as { id: string }).id)];
-    if (command === "mail_to_task") return { id: "task1" };
+    if (command === "get_block") return { id: (args as { id: string }).id, title: "Budget Q1" };
+    if (command === "trello_board") return { columns: [{ id: "l1", name: "Inbox" }], cards: [] };
+    if (command === "trello_create_card") return { id: "c1" };
     if (command === "mail_unread_counts") return [];
     return null;
   });
+  writeSetting("trello.defaultList", { board: "b1", list: "l1" });
   const user = userEvent.setup();
   render(() => (
     <>
@@ -152,8 +156,14 @@ const THREAD_KEYS: [string, string, (calls: Call[], id: string) => void][] = [
   ],
   [
     "t",
-    "turns it into a task",
-    (calls, id) => expect(called(calls, "mail_to_task")[0]?.args.id).toBe(id),
+    "turns it into a Trello card in the default list, linking back",
+    (calls, id) =>
+      expect(called(calls, "trello_create_card")[0]?.args).toEqual({
+        board: "b1",
+        column: "l1",
+        title: "Budget Q1",
+        description: `[Budget Q1](orbit://block/${id})`,
+      }),
   ],
   ["r", "replies", (_, id) => expect(composing()).toMatchObject({ replyTo: `${id}-m1`, cc: "" })],
   [
@@ -340,7 +350,7 @@ describe("Mail row menu", () => {
       "Move to…",
       "Mark as spam",
       "Move sender to Other",
-      "Create task",
+      "Create Trello card",
     ]);
   });
 

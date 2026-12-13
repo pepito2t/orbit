@@ -263,8 +263,8 @@ pub async fn serve_stdio(address: String) -> Result<(), CodeError> {
 mod tests {
     #[test]
     fn names_round_trip_and_foreign_ones_stay() {
-        assert_eq!(super::full_name("create_task"), "mcp__orbit__create_task");
-        assert_eq!(super::short_name("mcp__orbit__create_task"), "create_task");
+        assert_eq!(super::full_name("create_card"), "mcp__orbit__create_card");
+        assert_eq!(super::short_name("mcp__orbit__create_card"), "create_card");
         assert_eq!(super::short_name("Bash"), "Bash");
         assert_eq!(super::short_name("mcp__other__x"), "mcp__other__x");
     }

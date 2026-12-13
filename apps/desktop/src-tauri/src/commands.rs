@@ -20,6 +20,11 @@ pub fn startup_error(app: AppHandle) -> Option<String> {
 // shortcut: lists return at most 10 000 blocks (the virtual list's target); add paging past that.
 const MAX_LIMIT: u32 = 10_000;
 
+/// Orbit's own tasks stay in the database, out of lists, search and the feed (ADR 0071).
+pub(crate) fn shown(kind: BlockKind) -> bool {
+    kind != BlockKind::Task
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn list_blocks(
@@ -27,7 +32,9 @@ pub async fn list_blocks(
     kind: Option<BlockKind>,
     limit: u32,
 ) -> Result<Vec<Block>, CommandError> {
-    Ok(store.blocks().list(kind, limit.min(MAX_LIMIT)).await?)
+    let mut blocks = store.blocks().list(kind, limit.min(MAX_LIMIT)).await?;
+    blocks.retain(|block| shown(block.kind));
+    Ok(blocks)
 }
 
 #[tauri::command]
@@ -37,10 +44,12 @@ pub async fn search_blocks(
     query: String,
     limit: u32,
 ) -> Result<Vec<Block>, CommandError> {
-    Ok(store
+    let mut blocks = store
         .blocks()
         .search_title(&query, limit.min(MAX_LIMIT))
-        .await?)
+        .await?;
+    blocks.retain(|block| shown(block.kind));
+    Ok(blocks)
 }
 
 #[tauri::command]
@@ -306,6 +315,7 @@ pub async fn home_feed(
     Ok(workspace::home_feed(&store, filter, &kinds, FEED_LIMIT)
         .await?
         .into_iter()
+        .filter(|(summary, _)| shown(summary.block.kind))
         .map(|(summary, unread)| FeedItem { summary, unread })
         .collect())
 }

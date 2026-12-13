@@ -2,7 +2,8 @@
 //! the keychain, boards cached in memory, and the edits made from the board and a card's dialog.
 
 use std::collections::HashMap;
-use std::sync::{Mutex, MutexGuard};
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use orbit_core::ports::KanbanSource;
@@ -12,6 +13,7 @@ use orbit_core::{
 };
 use orbit_trello::{Trello, TrelloError, API};
 use serde::Serialize;
+use serde_json::Value;
 use tauri::{AppHandle, State};
 use tauri_plugin_opener::OpenerExt;
 use tokio::net::TcpListener;
@@ -113,6 +115,17 @@ impl TrelloState {
         Ok(Some(session))
     }
 
+    /// The client for the agent's Trello tools, `None` while Trello isn't connected.
+    pub(crate) fn tools_client(&self, secrets: &dyn Secrets) -> Option<Trello> {
+        match self.session(secrets) {
+            Ok(session) => session.map(|session| session.client),
+            Err(error) => {
+                tracing::warn!(?error, "Trello tools left out");
+                None
+            }
+        }
+    }
+
     fn client(&self, secrets: &dyn Secrets) -> Result<Trello, CommandError> {
         self.session(secrets)?
             .map(|session| session.client)
@@ -128,6 +141,48 @@ impl TrelloState {
             None => boards.clear(),
         }
     }
+}
+
+/// The list new cards go to (`trello.defaultList.list` in settings.json, ADR 0071).
+pub(crate) fn default_list(settings: &Value) -> Option<String> {
+    settings
+        .pointer("/trello/defaultList/list")
+        .and_then(Value::as_str)
+        .filter(|list| checked_id(list).is_ok())
+        .map(str::to_owned)
+}
+
+/// What the Trello tools of the agent and MCP clients reach; the default list is read from the
+/// settings file at each new card, so a change in Settings applies at once.
+pub(crate) fn tools_kanban(client: Trello, settings: PathBuf) -> Arc<dyn orbit_mcp::Kanban> {
+    Arc::new(orbit_mcp::KanbanPort {
+        source: client,
+        default_list: Box::new(move || match std::fs::read_to_string(&settings) {
+            Ok(text) => crate::settings_file::parse(&text)
+                .map_err(|error| tracing::warn!(%error, "settings.json does not read"))
+                .ok()
+                .and_then(|settings| default_list(&settings)),
+            Err(error) => {
+                tracing::warn!(%error, "cannot read settings.json");
+                None
+            }
+        }),
+    })
+}
+
+/// The signed-in client from the keychain, for `--mcp`, which runs without the app's state.
+pub(crate) fn stored_client(secrets: &dyn Secrets) -> Option<Trello> {
+    let key = api_key()?;
+    let token = match secrets.get(TOKEN_KEY) {
+        Ok(token) => token?,
+        Err(error) => {
+            tracing::warn!(%error, "Trello token not read");
+            return None;
+        }
+    };
+    Trello::new(API, key, &token)
+        .map_err(|error| tracing::warn!(%error, "Trello client not made"))
+        .ok()
 }
 
 #[derive(Debug, Serialize, specta::Type)]
@@ -415,15 +470,16 @@ pub async fn trello_create_card(
     board: String,
     column: String,
     title: String,
+    description: Option<String>,
 ) -> Result<KanbanCard, CommandError> {
-    let title = title.trim();
-    if title.is_empty() {
-        return Err(CommandError::invalid("A card needs a title."));
-    }
+    let title = required(&title, "A card needs a title.")?;
     let column = checked_id(&column)?;
     state.forget_board(Some(&board));
     let client = state.client(secrets.0.as_ref())?;
-    client.create_card(column, title).await.map_err(failed)
+    client
+        .create_card(column, title, description.as_deref())
+        .await
+        .map_err(failed)
 }
 
 #[tauri::command]
@@ -649,6 +705,16 @@ mod tests {
         assert!(checked_id("").is_err());
         assert!(checked_id("../members/me").is_err());
         assert!(checked_id("a?b=c").is_err());
+    }
+
+    #[test]
+    fn the_default_list_is_read_from_the_settings() {
+        let settings =
+            serde_json::json!({ "trello": { "defaultList": { "board": "b1", "list": "l1" } } });
+        assert_eq!(default_list(&settings).as_deref(), Some("l1"));
+        assert_eq!(default_list(&serde_json::json!({})), None);
+        let odd = serde_json::json!({ "trello": { "defaultList": { "list": "../x" } } });
+        assert_eq!(default_list(&odd), None);
     }
 
     #[test]

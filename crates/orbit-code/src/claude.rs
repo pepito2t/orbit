@@ -430,7 +430,7 @@ mod tests {
     fn no_assistant_argument_carries_a_line_break() {
         let args = assistant_argv(
             Path::new("/data/a.json"),
-            &["mcp__orbit__create_task".to_owned()],
+            &["mcp__orbit__create_card".to_owned()],
             "You are Orbit.\r\nRules:\n- read first",
             Some("sonnet"),
         );

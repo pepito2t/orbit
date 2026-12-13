@@ -470,6 +470,14 @@ fn detail_from(raw: RawCardDetail) -> KanbanCardDetail {
 
 /// The body of `PUT /cards/{id}` for `changes`; Trello takes id sets comma-separated and a
 /// `null` due to remove it.
+fn card_body(column: &str, title: &str, description: Option<&str>) -> Value {
+    let mut body = json!({ "idList": column, "name": title, "pos": "bottom" });
+    if let Some(description) = description.filter(|text| !text.trim().is_empty()) {
+        body["desc"] = json!(description);
+    }
+    body
+}
+
 fn card_changes_body(changes: &KanbanCardChanges) -> Value {
     let mut body = Map::new();
     if let Some(title) = &changes.title {
@@ -575,21 +583,15 @@ impl KanbanSource for Trello {
         Ok(())
     }
 
-    async fn create_card(&self, column: &str, title: &str) -> Result<KanbanCard, TrelloError> {
-        let url = format!("{}/cards", self.base);
-        let response = self
-            .send(|| {
-                self.http.post(&url).query(&[
-                    ("idList", column),
-                    ("name", title),
-                    ("pos", "bottom"),
-                ])
-            })
-            .await?;
-        let card: RawCard = response
-            .json()
-            .await
-            .map_err(|error| TrelloError::Protocol(error.to_string()))?;
+    async fn create_card(
+        &self,
+        column: &str,
+        title: &str,
+        description: Option<&str>,
+    ) -> Result<KanbanCard, TrelloError> {
+        let body = card_body(column, title, description);
+        let response = self.write(Method::POST, "/cards", &body).await?;
+        let card: RawCard = parsed(response).await?;
         Ok(card_from(card, &HashMap::new()))
     }
 
@@ -828,6 +830,15 @@ mod tests {
         );
         assert_eq!(detail.comments[1].author, None);
         assert_eq!(detail.attachments[0].url, "https://example.com/brief.pdf");
+    }
+
+    #[test]
+    fn a_new_card_carries_its_description_when_it_has_one() {
+        let body = card_body("l1", "Reply", Some("From [mail](orbit://block/x)"));
+        assert_eq!(body["idList"], "l1");
+        assert_eq!(body["desc"], "From [mail](orbit://block/x)");
+        assert!(card_body("l1", "Reply", Some("  ")).get("desc").is_none());
+        assert!(card_body("l1", "Reply", None).get("desc").is_none());
     }
 
     #[test]
