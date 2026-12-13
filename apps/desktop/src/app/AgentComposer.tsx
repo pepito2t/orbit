@@ -459,7 +459,7 @@ export function AgentComposer(props: {
               </button>
             </Show>
             <span class="shrink-0" aria-hidden="true">
-              <Shortcut keys="mod+enter" />
+              <Shortcut keys="mod+enter" plain />
             </span>
             <Show
               when={props.busy && props.onStop}

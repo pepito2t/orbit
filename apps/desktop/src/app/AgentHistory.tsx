@@ -1,4 +1,7 @@
+import Code from "lucide-solid/icons/code";
+import MessageSquare from "lucide-solid/icons/message-square";
 import { createSignal, type JSX, type Resource, Show } from "solid-js";
+import { Dynamic } from "solid-js/web";
 import { type Block_Serialize, commands } from "../bindings";
 import { t } from "../i18n";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
@@ -6,7 +9,7 @@ import { field, primaryButton } from "../ui/inputs";
 import { List } from "../ui/List";
 import { RowMenu } from "../ui/RowMenu";
 import { forgetChat } from "./agents";
-import { BlockIcon, displayTitle, loadState, notifyDataChanged, ready } from "./blocks";
+import { displayTitle, loadState, notifyDataChanged, ready } from "./blocks";
 import { errorMessage } from "./errors";
 import { showToast } from "./state";
 import { chatGroup, shortTime } from "./time-groups";
@@ -105,47 +108,48 @@ export function AgentHistory(props: {
           renderRow={(entry) => (
             <div
               data-row-key={entry.id}
-              class="flex h-full w-full min-w-0 items-start gap-2 py-1.5"
+              class="flex h-full w-full min-w-0 flex-col justify-center gap-0.5"
             >
-              <span class="mt-0.5">
-                <BlockIcon kind={entry.kind} size={14} />
-              </span>
-              <Show
-                when={renaming() === entry.id}
-                fallback={
-                  <span class="flex min-w-0 flex-col">
-                    <span class="truncate text-row text-text">{displayTitle(entry)}</span>
-                    <span class="truncate text-meta text-muted">
-                      {shortTime(new Date(entry.updated_at))}
-                      <Show when={props.counts?.[entry.id]}>
-                        {(count) =>
-                          ` · ${count() === 1 ? t("1 message") : t("{count} messages", { count: count() })}`
-                        }
-                      </Show>
-                    </span>
-                  </span>
-                }
-              >
-                <input
-                  ref={(input) =>
-                    requestAnimationFrame(() => {
-                      input.focus();
-                      input.select();
-                    })
-                  }
-                  aria-label={t("Title")}
-                  value={entry.title}
-                  class={`${field} h-6 w-full text-row`}
-                  onClick={(event) => event.stopPropagation()}
-                  onKeyDown={(event) => {
-                    // The list's own keys (j, k, Enter…) must not fire while typing.
-                    event.stopPropagation();
-                    if (event.key === "Enter") void rename(entry, event.currentTarget.value);
-                    if (event.key === "Escape") setRenaming(null);
-                  }}
-                  onBlur={(event) => void rename(entry, event.currentTarget.value)}
+              <span class="flex min-w-0 items-center gap-2">
+                <Dynamic
+                  component={entry.kind === "code_session" ? Code : MessageSquare}
+                  size={14}
+                  class="shrink-0 text-muted [[data-selected]_&]:text-accent"
+                  aria-hidden="true"
                 />
-              </Show>
+                <Show
+                  when={renaming() === entry.id}
+                  fallback={<span class="truncate text-row text-text">{displayTitle(entry)}</span>}
+                >
+                  <input
+                    ref={(input) =>
+                      requestAnimationFrame(() => {
+                        input.focus();
+                        input.select();
+                      })
+                    }
+                    aria-label={t("Title")}
+                    value={entry.title}
+                    class={`${field} h-6 w-full text-row`}
+                    onClick={(event) => event.stopPropagation()}
+                    onKeyDown={(event) => {
+                      // The list's own keys (j, k, Enter…) must not fire while typing.
+                      event.stopPropagation();
+                      if (event.key === "Enter") void rename(entry, event.currentTarget.value);
+                      if (event.key === "Escape") setRenaming(null);
+                    }}
+                    onBlur={(event) => void rename(entry, event.currentTarget.value)}
+                  />
+                </Show>
+              </span>
+              <span class="truncate text-meta text-muted">
+                {shortTime(new Date(entry.updated_at))}
+                <Show when={props.counts?.[entry.id]}>
+                  {(count) =>
+                    ` · ${count() === 1 ? t("1 message") : t("{count} messages", { count: count() })}`
+                  }
+                </Show>
+              </span>
             </div>
           )}
         />

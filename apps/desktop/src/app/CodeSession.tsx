@@ -1,5 +1,6 @@
+import { DropdownMenu } from "@kobalte/core/dropdown-menu";
 import ArrowUp from "lucide-solid/icons/arrow-up";
-import ChevronRight from "lucide-solid/icons/chevron-right";
+import Ellipsis from "lucide-solid/icons/ellipsis";
 import FileDiff from "lucide-solid/icons/file-diff";
 import TriangleAlert from "lucide-solid/icons/triangle-exclamation-point";
 import Wrench from "lucide-solid/icons/wrench";
@@ -15,8 +16,10 @@ import {
 } from "solid-js";
 import { commands, type Item, type Mode, type PendingCall } from "../bindings";
 import { t } from "../i18n";
+import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { ErrorState, SkeletonText, Spinner } from "../ui/Feedback";
-import { card, NO_TEXT_ASSIST, smallButton } from "../ui/inputs";
+import { card, iconButton, menuContent, menuItem, NO_TEXT_ASSIST, smallButton } from "../ui/inputs";
+import { OrbitRing } from "../ui/OrbitRing";
 import { Shortcut } from "../ui/Shortcut";
 import { ready } from "./blocks";
 import { repoName } from "./CodeChildren";
@@ -26,7 +29,8 @@ import { errorMessage } from "./errors";
 import { openGitAt } from "./git";
 import { showToast } from "./state";
 
-const chip = "inline-flex h-5.5 items-center gap-1 rounded-full border px-2 text-meta";
+const chip =
+  "inline-flex h-5.5 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2 text-meta";
 
 /** The permission mode, with a warning when nothing is asked. */
 export function ModeChip(props: { mode: Mode }): JSX.Element {
@@ -70,7 +74,7 @@ export function PromptBox(props: {
         {...NO_TEXT_ASSIST}
         aria-label={t("Message to the coding agent")}
         placeholder={props.placeholder}
-        rows={3}
+        rows={1}
         autofocus={props.autofocus}
         value={text()}
         onInput={(event) => setText(event.currentTarget.value)}
@@ -80,11 +84,11 @@ export function PromptBox(props: {
             void send();
           }
         }}
-        class="block min-w-0 flex-1 resize-y bg-transparent px-1 py-0.5 text-body text-text placeholder:text-muted focus:outline-none"
+        class="block max-h-60 min-w-0 flex-1 resize-none bg-transparent px-1 py-0.5 text-body text-text [field-sizing:content] placeholder:text-muted focus:outline-none"
       />
       <div class="flex shrink-0 items-center gap-1.5">
         <span aria-hidden="true">
-          <Shortcut keys="mod+enter" />
+          <Shortcut keys="mod+enter" plain />
         </span>
         <button
           type="button"
@@ -109,12 +113,14 @@ export function CodeSession(props: {
   /** "Review changes"; by default the Git client opens on the session's folder. */
   onReview?: (folder: string) => void;
   onDeleted?: () => void;
+  /** A full-width bar with the session's title, as in the Agent module. */
+  titled?: boolean;
 }): JSX.Element {
   const [session, { refetch }] = createResource(
     () => ({ id: props.id, version: codeVersion() }),
     ({ id }) => commands.codeSession(id),
   );
-  const [deleting, setDeleting] = createSignal(false);
+  const [deleting, setDeleting] = createSignal<"session" | "copy" | null>(null);
   const live = () => codeStreams()[props.id] ?? "";
 
   const answer = async (call: PendingCall, approve: boolean) => {
@@ -136,7 +142,7 @@ export function CodeSession(props: {
   const remove = async (removeWorktree: boolean) => {
     try {
       await commands.deleteCodeSession(props.id, removeWorktree);
-      setDeleting(false);
+      setDeleting(null);
       props.onDeleted?.();
     } catch (failure) {
       showToast(errorMessage(failure, t("Couldn't delete the session.")), "error");
@@ -168,8 +174,77 @@ export function CodeSession(props: {
       class="flex h-full min-h-0 flex-1 flex-col"
       onKeyDown={onKeyDown}
     >
-      <div ref={scroller} onScroll={onScroll} class="min-h-0 flex-1 overflow-y-auto pb-3">
-        <div class="flex flex-col gap-4">
+      <Show when={ready(session)}>
+        {(view) => (
+          <header
+            class="flex shrink-0 items-center gap-2"
+            classList={{
+              "-mx-4 min-h-13 border-b border-border px-4 py-2.5": props.titled,
+              "pb-3": !props.titled,
+            }}
+          >
+            <Show when={props.titled}>
+              <OrbitRing size={18} tint="agent" />
+              <h1 class="min-w-0 truncate font-semibold text-body">{view().title}</h1>
+            </Show>
+            <span
+              class="min-w-0 truncate rounded-full border border-border bg-elev-2 px-2 py-0.5 text-meta text-muted"
+              title={view().folder}
+            >
+              {[AGENT_NAMES[view().agent], repoName(view().repo), view().branch]
+                .filter(Boolean)
+                .join(" · ")}
+            </span>
+            <ModeChip mode={view().mode} />
+            <span class="flex-1" />
+            <DropdownMenu>
+              <DropdownMenu.Trigger
+                aria-label={t("More actions")}
+                title={t("More actions")}
+                class={`${iconButton} size-7`}
+              >
+                <Ellipsis size={15} />
+              </DropdownMenu.Trigger>
+              <DropdownMenu.Portal>
+                <DropdownMenu.Content class={menuContent}>
+                  <DropdownMenu.Item
+                    class={`${menuItem} text-danger`}
+                    onSelect={() => setDeleting("session")}
+                  >
+                    {t("Delete session")}
+                  </DropdownMenu.Item>
+                  <Show when={view().branch}>
+                    <DropdownMenu.Item
+                      class={`${menuItem} text-danger`}
+                      onSelect={() => setDeleting("copy")}
+                    >
+                      {t("Delete and remove the separate copy")}
+                    </DropdownMenu.Item>
+                  </Show>
+                </DropdownMenu.Content>
+              </DropdownMenu.Portal>
+            </DropdownMenu>
+            <ConfirmDialog
+              open={deleting() !== null}
+              title={t("Delete this session?")}
+              message={
+                deleting() === "copy"
+                  ? t("The {branch} branch is kept.", { branch: view().branch ?? "" })
+                  : undefined
+              }
+              confirmLabel={t("Delete")}
+              danger
+              onConfirm={() => void remove(deleting() === "copy")}
+              onCancel={() => setDeleting(null)}
+            />
+          </header>
+        )}
+      </Show>
+      <div ref={scroller} onScroll={onScroll} class="min-h-0 flex-1 overflow-y-auto">
+        <div
+          class="mx-auto flex w-full max-w-2xl flex-col gap-4 pb-6"
+          classList={{ "pt-4": props.titled }}
+        >
           <Show when={session.state === "pending"}>
             <SkeletonText label={t("Code session")} />
           </Show>
@@ -182,15 +257,6 @@ export function CodeSession(props: {
           <Show when={ready(session)}>
             {(view) => (
               <>
-                <div class="flex flex-wrap items-center gap-1.5 text-meta text-muted">
-                  <span class="font-semibold text-text">{AGENT_NAMES[view().agent]}</span>
-                  <span>·</span>
-                  <span class="truncate" title={view().folder}>
-                    {repoName(view().repo)}
-                    {view().branch ? ` · ${view().branch}` : ""}
-                  </span>
-                  <ModeChip mode={view().mode} />
-                </div>
                 <div class={`flex flex-col gap-1 ${card} p-3 text-meta`}>
                   <div class="flex items-center gap-2">
                     <span class="flex-1 font-semibold text-row text-text">{t("Edited files")}</span>
@@ -240,44 +306,6 @@ export function CodeSession(props: {
                     </button>
                   </div>
                 </Show>
-                <div class="flex flex-wrap items-center gap-2 text-meta text-muted">
-                  <Show
-                    when={deleting()}
-                    fallback={
-                      <button
-                        type="button"
-                        onClick={() => setDeleting(true)}
-                        class="rounded-key px-1.5 py-0.5 hover:bg-hover hover:text-text"
-                      >
-                        {t("Delete session")}
-                      </button>
-                    }
-                  >
-                    <span>{t("Delete this session?")}</span>
-                    <button type="button" onClick={() => void remove(false)} class={smallButton}>
-                      {t("Delete")}
-                    </button>
-                    <Show when={view().branch}>
-                      {(branch) => (
-                        <button
-                          type="button"
-                          onClick={() => void remove(true)}
-                          title={t("The {branch} branch is kept.", { branch: branch() })}
-                          class="rounded-key border border-danger/60 px-2 py-0.5 text-danger hover:bg-danger-soft"
-                        >
-                          {t("Delete and remove the separate copy")}
-                        </button>
-                      )}
-                    </Show>
-                    <button
-                      type="button"
-                      onClick={() => setDeleting(false)}
-                      class="rounded-key px-1.5 py-0.5 hover:bg-hover hover:text-text"
-                    >
-                      {t("Cancel")}
-                    </button>
-                  </Show>
-                </div>
               </>
             )}
           </Show>
@@ -285,7 +313,7 @@ export function CodeSession(props: {
       </div>
       <Show when={ready(session)}>
         {(view) => (
-          <div class="shrink-0">
+          <div class="mx-auto w-full max-w-2xl shrink-0 pb-3">
             <PromptBox placeholder={t("Reply…")} busy={view().running} onSend={send} />
           </div>
         )}
@@ -324,24 +352,24 @@ function SessionItem(props: { item: Item }): JSX.Element {
       <Match when={props.item.type === "tool" && props.item}>
         {(item) => (
           <li>
-            <details class="group/tool rounded-tile border border-border bg-elev-2 text-meta text-muted">
-              <summary
-                class="flex cursor-default items-center gap-2 px-3 py-2"
-                classList={{ "text-danger": item().error }}
-              >
-                <Wrench size={13} class="shrink-0 text-faint" aria-hidden="true" />
-                <span class="min-w-0 flex-1 truncate">
-                  <span class="font-medium" classList={{ "text-text": !item().error }}>
-                    {item().name}
-                  </span>{" "}
-                  <span class="font-mono">{inputLine(item().input)}</span>
-                  <Show when={item().output === null}> …</Show>
-                </span>
-                <ChevronRight
-                  size={13}
-                  class="shrink-0 text-faint group-open/tool:rotate-90"
+            <details class="rounded-card border border-border bg-elev-2 text-meta text-muted">
+              <summary class="flex cursor-default items-start gap-2.5 px-3 py-2.5">
+                <Wrench
+                  size={14}
+                  class="mt-0.5 shrink-0"
+                  classList={{ "text-danger": item().error, "text-muted": !item().error }}
                   aria-hidden="true"
                 />
+                <span class="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <span
+                    class="font-semibold text-row"
+                    classList={{ "text-danger": item().error, "text-text": !item().error }}
+                  >
+                    {item().name}
+                    <Show when={item().output === null}> …</Show>
+                  </span>
+                  <span class="truncate font-mono text-muted">{inputLine(item().input)}</span>
+                </span>
               </summary>
               <pre class="max-h-48 overflow-auto whitespace-pre-wrap border-t border-border px-3 py-2 font-mono text-code">
                 {item().input}

@@ -470,6 +470,18 @@ const SHOTS: Shot[] = [
     },
   },
   {
+    name: "agent-module-code",
+    route: { type: "module", module: "agent" },
+    onDemand: true,
+    prepare: async (page) => {
+      await page
+        .getByRole("listbox", { name: "Conversations" })
+        .getByText("Fix the sync conflict on rename")
+        .click();
+      await visible(page.getByRole("region", { name: "Code session" }).getByText("Edited files"));
+    },
+  },
+  {
     name: "agent-module-typing",
     route: { type: "module", module: "agent" },
     onDemand: true,
