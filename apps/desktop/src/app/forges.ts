@@ -52,6 +52,23 @@ export function inInbox(item: ForgeItemView, filter: InboxFilter): boolean {
   return !filter.repos || filter.repos.some((path) => path.toLowerCase() === repo);
 }
 
+/** The first `perAccount` items of each account, in order; what is left, and from how many accounts. */
+export function firstPerAccount(
+  items: readonly ForgeItemView[],
+  perAccount: number,
+): { shown: ForgeItemView[]; hidden: number; hiddenAccounts: number } {
+  const seen = new Map<string, number>();
+  const shown: ForgeItemView[] = [];
+  const hiddenFrom = new Set<string>();
+  for (const item of items) {
+    const count = seen.get(item.account_id) ?? 0;
+    seen.set(item.account_id, count + 1);
+    if (count < perAccount) shown.push(item);
+    else hiddenFrom.add(item.account_id);
+  }
+  return { shown, hidden: items.length - shown.length, hiddenAccounts: hiddenFrom.size };
+}
+
 /** Each account's repos in the inbox, with how many items each has there, busiest first. */
 export function reposByAccount(
   items: readonly ForgeItemView[],
