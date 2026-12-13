@@ -138,16 +138,15 @@ export function MailInlineReply(props: { threadId: string; messages: MailView[] 
     });
   };
 
+  // The mail goes out as plain text: a bare address, which mail clients make clickable.
   const insertLink = () => {
-    const start = box?.selectionStart ?? text().length;
-    const end = box?.selectionEnd ?? start;
-    const label = text().slice(start, end) || t("link");
-    const url = "https://";
-    setText(`${text().slice(0, start)}[${label}](${url})${text().slice(end)}`);
-    const urlStart = start + label.length + 3;
+    const at = box?.selectionEnd ?? text().length;
+    const before = text().slice(0, at);
+    const url = `${before === "" || /\s$/.test(before) ? "" : " "}https://`;
+    setText(before + url + text().slice(at));
     queueMicrotask(() => {
       box?.focus();
-      box?.setSelectionRange(urlStart, urlStart + url.length);
+      box?.setSelectionRange(at + url.length, at + url.length);
     });
   };
 

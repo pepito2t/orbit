@@ -19,7 +19,6 @@ import {
 import {
   commands,
   type MailAccountView,
-  type Mailbox,
   type MailCategory,
   type MailTarget,
   type ThreadView,
@@ -53,6 +52,7 @@ import {
   placeKey,
   placeOfPane,
   placeTarget,
+  SIDEBAR_BOXES,
   setComposing,
   setPlaceOfPane,
   setSidebarFocusWanted,
@@ -82,8 +82,6 @@ const readerFits = (paneWidth: number): boolean => {
   const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
   return paneWidth >= LIST_MIN_REM * rem + DETAIL_WIDTH.min;
 };
-
-const NUMBER_KEYS: Record<string, Mailbox> = { "1": "signal", "2": "noise", "3": "archive" };
 
 /** `key` is the typed character. */
 interface ThreadAction {
@@ -123,10 +121,9 @@ export function MailView(props: MailViewProps): JSX.Element {
   const title = () => {
     const current = place();
     if (current.mailbox === "folder") {
-      const folder = (ready(folders) ?? []).find(
-        (entry) => entry.account_id === current.account && entry.name === current.folder,
-      );
-      return folder ? folderLabel(folder) : (current.folder ?? "");
+      const own = (ready(folders) ?? []).filter((entry) => entry.account_id === current.account);
+      const folder = own.find((entry) => entry.name === current.folder);
+      return folder ? folderLabel(folder, own) : (current.folder ?? "");
     }
     const key = placeKey(current);
     return t(entries().find((entry) => entry.key === key)?.label ?? MAILBOX_LABELS[box()]);
@@ -515,7 +512,7 @@ export function MailView(props: MailViewProps): JSX.Element {
       threadActions(thread)
         .flat()
         .find((entry) => entry.key === pressed);
-    const numbered = NUMBER_KEYS[event.key];
+    const numbered = /^[1-9]$/.test(event.key) ? SIDEBAR_BOXES[Number(event.key) - 1] : undefined;
     if (action) {
       action.run();
     } else if (numbered) {
@@ -911,73 +908,75 @@ function ThreadRow(props: {
   const unread = () => props.thread.unread > 0;
   const senderName = () => props.thread.people[0] ?? props.thread.sender ?? t("Me");
   return (
-    <div class="flex w-full min-w-0 flex-col gap-0.5 py-2.5">
-      <div class="flex min-w-0 items-center gap-1.5">
-        <Show when={!props.withAvatar}>
-          <Show when={unread()} fallback={<span aria-hidden="true" class="size-1.5 shrink-0" />}>
-            <span
+    <div class="flex w-full min-w-0 items-start gap-2.5 py-2.5">
+      <Show when={!props.withAvatar}>
+        <Show when={unread()} fallback={<span aria-hidden="true" class="mt-4 size-1.5 shrink-0" />}>
+          <span
+            role="img"
+            aria-label={t("Unread")}
+            class="mt-4 size-1.5 shrink-0 rounded-full bg-accent"
+          />
+        </Show>
+      </Show>
+      <Avatar
+        name={senderName()}
+        colorKey={props.thread.sender ?? senderName()}
+        src={senderPhoto(props.thread.sender)}
+        size={36}
+      />
+      <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+        <div class="flex min-w-0 items-center gap-1.5">
+          <span class="truncate" classList={{ "font-semibold": unread() }}>
+            {props.thread.people.join(", ") || t("Me")}
+          </span>
+          <Show when={props.starred}>
+            <Star
+              size={12}
               role="img"
-              aria-label={t("Unread")}
-              class="size-1.5 shrink-0 rounded-full bg-accent"
+              aria-label={t("Star")}
+              class="shrink-0 fill-current text-warning"
             />
           </Show>
-        </Show>
-        <Avatar
-          name={senderName()}
-          colorKey={props.thread.sender ?? senderName()}
-          src={senderPhoto(props.thread.sender)}
-          size={16}
-        />
-        <span class="truncate" classList={{ "font-semibold": unread() }}>
-          {props.thread.people.join(", ") || t("Me")}
-        </span>
-        <Show when={props.starred}>
-          <Star
-            size={12}
-            role="img"
-            aria-label={t("Star")}
-            class="shrink-0 fill-current text-warning"
-          />
-        </Show>
-        <span
-          class="ml-auto shrink-0 pl-2 font-mono text-mono"
-          classList={{
-            "text-accent": unread(),
-            "text-muted": !unread(),
-          }}
-        >
-          {props.thread.snoozed_until
-            ? formatWhen(props.thread.snoozed_until)
-            : chatTime(new Date(props.thread.last_at))}
-        </span>
-      </div>
-      <span class="truncate" classList={{ "font-semibold": unread() }}>
-        {props.thread.subject}
-      </span>
-      <div class="flex min-w-0 items-start gap-2">
-        <span
-          class="min-w-0 flex-1 text-meta text-muted"
-          classList={{ "line-clamp-2": !props.withAvatar, truncate: props.withAvatar }}
-        >
-          {props.thread.snippet}
-        </span>
-        <Show when={!props.withAvatar}>
-          <Labels labels={props.thread.labels} />
-        </Show>
-        <Show when={props.thread.has_attachments}>
-          <Paperclip
-            size={13}
-            role="img"
-            aria-label={t("Has attachments")}
-            class="mt-0.5 shrink-0 text-muted"
-          />
-        </Show>
-      </div>
-      <Show when={props.withAvatar && props.thread.labels.length > 0}>
-        <div class="flex min-w-0 gap-1 pt-0.5">
-          <Labels labels={props.thread.labels} />
+          <span
+            class="ml-auto shrink-0 pl-2 font-mono text-mono"
+            classList={{
+              "text-accent": unread(),
+              "text-muted": !unread(),
+            }}
+          >
+            {props.thread.snoozed_until
+              ? formatWhen(props.thread.snoozed_until)
+              : chatTime(new Date(props.thread.last_at))}
+          </span>
         </div>
-      </Show>
+        <span class="truncate" classList={{ "font-semibold": unread() }}>
+          {props.thread.subject}
+        </span>
+        <div class="flex min-w-0 items-start gap-2">
+          <span
+            class="min-w-0 flex-1 text-meta text-muted"
+            classList={{ "line-clamp-2": !props.withAvatar, truncate: props.withAvatar }}
+          >
+            {props.thread.snippet}
+          </span>
+          <Show when={!props.withAvatar}>
+            <Labels labels={props.thread.labels} />
+          </Show>
+          <Show when={props.thread.has_attachments}>
+            <Paperclip
+              size={13}
+              role="img"
+              aria-label={t("Has attachments")}
+              class="mt-0.5 shrink-0 text-muted"
+            />
+          </Show>
+        </div>
+        <Show when={props.withAvatar && props.thread.labels.length > 0}>
+          <div class="flex min-w-0 gap-1 pt-0.5">
+            <Labels labels={props.thread.labels} />
+          </div>
+        </Show>
+      </div>
     </div>
   );
 }

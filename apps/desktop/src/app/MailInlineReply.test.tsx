@@ -80,13 +80,14 @@ describe("MailInlineReply", () => {
     expect(composing()).toMatchObject({ text: "Draft", replyTo: "m1" });
   });
 
-  it("wraps the selection in a link and selects its address", async () => {
+  it("adds a bare address after the selection, since the mail is plain text", async () => {
     setup();
     const box = (await screen.findByRole("textbox", { name: "Reply" })) as HTMLTextAreaElement;
     fireEvent.input(box, { target: { value: "See the docs" } });
     box.setSelectionRange(8, 12);
     fireEvent.click(screen.getByRole("button", { name: "Insert a link" }));
-    expect(box.value).toBe("See the [docs](https://)");
+    expect(box.value).toBe("See the docs https://");
+    await waitFor(() => expect(box.selectionStart).toBe(21));
   });
 
   it("puts the picked emoji where the cursor is", async () => {

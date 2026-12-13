@@ -19,6 +19,7 @@ import { commands, type DriveAccountView, type DriveProblem } from "../bindings"
 import { t } from "../i18n";
 import { scaledPixels } from "../theme/appearance";
 import { Avatar } from "../ui/Avatar";
+import { FoldButton } from "../ui/FoldButton";
 import { List } from "../ui/List";
 import { SectionHeader } from "../ui/SectionHeader";
 import { dataVersion, ready } from "./blocks";
@@ -38,6 +39,7 @@ import {
   storageSize,
 } from "./drive";
 import { GoogleButton } from "./MailAccounts";
+import { persistedSet } from "./persisted-set";
 import { focusPaneElement, showError, showToast } from "./state";
 
 type Place = "mydrive" | DriveSectionName;
@@ -52,13 +54,16 @@ const PLACES: { place: Place; label: string; icon: Icon }[] = [
 type Icon = (props: { size?: number; class?: string }) => JSX.Element;
 
 type Entry =
-  | { kind: "problem"; key: string; problem: DriveProblem }
-  | { kind: "folder"; key: string; folder: DriveFolder; account?: DriveAccountView };
+  | { kind: "account"; key: string; account: DriveAccountView; collapsed: boolean }
+  | { kind: "problem"; key: string; problem: DriveProblem; nested: boolean }
+  | { kind: "folder"; key: string; folder: DriveFolder; nested: boolean };
 
 const ROW_HEIGHT = 28;
 const ACCOUNT_ROW_HEIGHT = 32;
 
 const folderKey = (accountId: string, id: string) => `${accountId}:${id}`;
+
+const [collapsedAccounts, toggleAccount] = persistedSet("orbit.drive.collapsed-accounts");
 
 // Top folders already read, kept for the session; asked again after a reconnect.
 const [subfolders, setSubfolders] = createSignal<ReadonlyMap<string, DriveFolder[]>>(new Map());
@@ -104,7 +109,10 @@ function currentPlace(): Place | null {
   return folders.length === 0 && !driveSearch() ? driveSection() : null;
 }
 
-/** The Drive sidebar: My Drive, Shared, Recent and Starred, then the top folders, then storage. */
+/**
+ * The Drive sidebar: My Drive, Shared, Recent and Starred, then the top folders (under each
+ * account when there are several), then storage.
+ */
 export function DriveSidebar(): JSX.Element {
   const [accounts] = createResource(dataVersion, () => commands.driveAccounts());
   const enabled = () => (ready(accounts) ?? []).filter((account) => account.enabled);
@@ -123,23 +131,24 @@ export function DriveSidebar(): JSX.Element {
       if (!untrack(subfolders).has(account.account_id)) void loadTopFolders(account.account_id);
   });
 
+  const several = () => enabled().length > 1;
   const entries = createMemo<Entry[]>(() => {
     const list: Entry[] = [];
-    const several = scoped().length > 1;
-    for (const account of scoped()) {
+    const nested = several();
+    for (const account of enabled()) {
       const id = account.account_id;
+      const collapsed = collapsedAccounts().has(id);
+      if (nested) list.push({ kind: "account", key: `${id}:account`, account, collapsed });
+      if (collapsed && nested) continue;
       const problem = problems().get(id);
-      if (problem) list.push({ kind: "problem", key: `${id}:problem`, problem });
+      if (problem) list.push({ kind: "problem", key: `${id}:problem`, problem, nested });
       for (const folder of subfolders().get(id) ?? [])
-        list.push({
-          kind: "folder",
-          key: folderKey(id, folder.id),
-          folder,
-          account: several ? account : undefined,
-        });
+        list.push({ kind: "folder", key: folderKey(id, folder.id), folder, nested });
     }
     return list;
   });
+  const rowHeightOf = (entry: Entry) =>
+    entry.kind === "account" ? ACCOUNT_ROW_HEIGHT : ROW_HEIGHT;
 
   const openPlace = (place: Place) => {
     if (place === "mydrive") {
@@ -161,7 +170,6 @@ export function DriveSidebar(): JSX.Element {
     setFolderCursor(null);
   });
   const selectedFolder = () => entries().findIndex((entry) => entry.key === folderCursor());
-  const [accountCursor, setAccountCursor] = createSignal<number | null>(null);
   /** The view shows this account only; picked again, every account. */
   const pickAccount = (id: string) => {
     setDriveFolders([]);
@@ -201,61 +209,24 @@ export function DriveSidebar(): JSX.Element {
           )}
         />
       </div>
-      <Show when={enabled().length > 1}>
-        <SectionHeader plain title={t("Accounts")} class="h-5 px-1" />
-        <div
-          class="-mx-2 -mt-4 shrink-0"
-          style={{ height: `${scaledPixels(ACCOUNT_ROW_HEIGHT) * enabled().length}px` }}
-        >
-          <List
-            items={enabled()}
-            label={t("Drive accounts")}
-            rowHeight={ACCOUNT_ROW_HEIGHT}
-            selectedIndex={accountCursor() ?? -1}
-            onSelect={setAccountCursor}
-            onOpen={(index) => {
-              const account = enabled()[index];
-              if (account) pickAccount(account.account_id);
-            }}
-            renderRow={(account) => (
-              // biome-ignore lint/a11y/useKeyWithClickEvents: the list owns the keys (Enter)
-              // biome-ignore lint/a11y/noStaticElementInteractions: the row is a listbox option
-              <div
-                class="flex h-full w-full min-w-0 items-center gap-2 text-row"
-                title={account.email}
-                onClick={() => pickAccount(account.account_id)}
-              >
-                <Avatar name={account.name || account.email} src={account.avatar} size={20} />
-                <span class="flex min-w-0 flex-col leading-tight">
-                  <span
-                    class="truncate"
-                    classList={{
-                      "font-semibold text-accent": driveAccount() === account.account_id,
-                    }}
-                  >
-                    {account.name || account.email}
-                  </span>
-                  <span class="truncate text-[0.6875rem] text-muted">{account.email}</span>
-                </span>
-              </div>
-            )}
-          />
-        </div>
-      </Show>
       <Show when={entries().length > 0}>
-        <SectionHeader plain title={t("Folders")} class="h-5 px-1" />
+        <SectionHeader plain title={several() ? t("Accounts") : t("Folders")} class="h-5 px-1" />
         <div
           class="-mx-2 -mt-4 min-h-0 shrink"
-          style={{ height: `${scaledPixels(ROW_HEIGHT) * entries().length}px` }}
+          style={{
+            height: `${entries().reduce((sum, entry) => sum + scaledPixels(rowHeightOf(entry)), 0)}px`,
+          }}
         >
           <List
             items={entries()}
             label={t("Drive folders")}
             rowHeight={ROW_HEIGHT}
+            rowHeightOf={rowHeightOf}
             selectedIndex={selectedFolder()}
             onSelect={(index) => setFolderCursor(entries()[index]?.key ?? null)}
             onOpen={(index) => {
               const entry = entries()[index];
+              if (entry?.kind === "account") pickAccount(entry.account.account_id);
               if (entry?.kind !== "folder") return;
               openFolder(entry.folder);
               focusPaneElement();
@@ -263,7 +234,11 @@ export function DriveSidebar(): JSX.Element {
             renderRow={(entry) => (
               <SidebarRow
                 entry={entry}
-                onGo={() => entry.kind === "folder" && openFolder(entry.folder)}
+                picked={entry.kind === "account" && driveAccount() === entry.account.account_id}
+                onGo={() => {
+                  if (entry.kind === "folder") openFolder(entry.folder);
+                  if (entry.kind === "account") pickAccount(entry.account.account_id);
+                }}
               />
             )}
           />
@@ -317,12 +292,40 @@ function StorageMeter(props: { accountId: string | undefined }): JSX.Element {
   );
 }
 
-function SidebarRow(props: { entry: Entry; onGo: () => void }): JSX.Element {
+function SidebarRow(props: { entry: Entry; picked: boolean; onGo: () => void }): JSX.Element {
   return (
     // biome-ignore lint/a11y/useKeyWithClickEvents: the list owns the keys (Enter)
     // biome-ignore lint/a11y/noStaticElementInteractions: the row is a listbox option
-    <div class="flex h-full w-full min-w-0 items-center gap-2 text-row" onClick={props.onGo}>
+    <div
+      class="flex h-full w-full min-w-0 items-center gap-2 text-row"
+      classList={{ "pl-4": props.entry.kind !== "account" && props.entry.nested }}
+      onClick={props.onGo}
+    >
       <Switch>
+        <Match when={props.entry.kind === "account" && props.entry}>
+          {(entry) => (
+            <>
+              <Avatar
+                name={entry().account.name || entry().account.email}
+                src={entry().account.avatar}
+                size={20}
+              />
+              <span
+                class="flex min-w-0 flex-1 flex-col leading-tight"
+                title={entry().account.email}
+              >
+                <span class="truncate" classList={{ "font-semibold text-accent": props.picked }}>
+                  {entry().account.name || entry().account.email}
+                </span>
+                <span class="truncate text-[0.6875rem] text-muted">{entry().account.email}</span>
+              </span>
+              <FoldButton
+                collapsed={entry().collapsed}
+                onToggle={() => toggleAccount(entry().account.account_id)}
+              />
+            </>
+          )}
+        </Match>
         <Match when={props.entry.kind === "problem" && props.entry}>
           {(entry) => (
             <>
@@ -350,17 +353,6 @@ function SidebarRow(props: { entry: Entry; onGo: () => void }): JSX.Element {
               <span class="min-w-0 flex-1 truncate" title={entry().folder.name}>
                 {entry().folder.name}
               </span>
-              <Show when={entry().account}>
-                {(account) => (
-                  <span title={account().email} class="shrink-0">
-                    <Avatar
-                      name={account().name || account().email}
-                      src={account().avatar}
-                      size={14}
-                    />
-                  </span>
-                )}
-              </Show>
             </>
           )}
         </Match>

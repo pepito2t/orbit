@@ -2,6 +2,7 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MailAccountView, MailFolderRole, MailFolderView, MailView } from "../bindings";
 import {
+  folderLabel,
   loadThreads,
   type MailEntry,
   mailEntries,
@@ -84,7 +85,7 @@ describe("mailEntries", () => {
   const keys = (accounts: MailAccountView[]) =>
     mailEntries(accounts, [], new Set()).map((entry) => entry.key);
 
-  it("lists the boxes, then one flat row per account with mail", () => {
+  it("lists the boxes, then one row per account with mail", () => {
     expect(keys([account("a"), account("b"), account("cal", false)])).toEqual([
       "all:inbox",
       "all:snoozed",
@@ -140,12 +141,15 @@ describe("mailEntries", () => {
     folder("a", "Clients"),
   ];
 
-  it("puts the user's own folders of every account after the accounts, as a tree", () => {
+  it("puts each account's own folders under its row, as a tree", () => {
     const counts = [
       { account_id: "a", folder: "INBOX", role: "inbox" as const, category: null, unread: 3 },
       { account_id: "a", folder: "srv:Projects/Orbit", role: null, category: null, unread: 5 },
     ];
-    const entries = mailEntries([account("a"), account("b")], counts, new Set(), FOLDERS);
+    const entries = mailEntries([account("a"), account("b")], counts, new Set(), [
+      ...FOLDERS,
+      folder("b", "Receipts"),
+    ]);
     expect(rows(entries)).toEqual([
       "Inbox 3",
       "Snoozed",
@@ -154,13 +158,18 @@ describe("mailEntries", () => {
       "Archive (mailbox)",
       "Trash",
       "a:inbox",
-      "b:inbox",
       "Clients",
       "Projects",
       "  Orbit 5",
-      "+Travel",
-      "  2026",
+      "Travel/2026",
+      "b:inbox",
+      "Receipts",
     ]);
+    const accountRow = entries.find((entry) => entry.key === "a:inbox");
+    expect(accountRow?.kind === "account" && accountRow.fold).toEqual({
+      key: "a",
+      collapsed: false,
+    });
     const orbit = entries.find((entry) => entry.kind === "mailbox" && entry.label === "Orbit");
     expect(orbit?.kind === "mailbox" && orbit.place).toEqual({
       account: "a",
@@ -170,13 +179,41 @@ describe("mailEntries", () => {
   });
 
   it("folds a parent folder", () => {
-    const collapsed = new Set(["folder:a:Projects", "folder:a:Travel"]);
+    const collapsed = new Set(["folder:a:Projects"]);
     expect(rows(mailEntries([account("a")], [], collapsed, FOLDERS)).slice(6)).toEqual([
       "a:inbox",
       "Clients",
       "Projects",
-      "+Travel",
+      "Travel/2026",
     ]);
+  });
+
+  it("folds an account's folders under its row", () => {
+    const accounts = [account("a"), account("b")];
+    const all = [...FOLDERS, folder("b", "Receipts")];
+    expect(rows(mailEntries(accounts, [], new Set(["a"]), all)).slice(6)).toEqual([
+      "a:inbox",
+      "b:inbox",
+      "Receipts",
+    ]);
+  });
+
+  it("splits a folder name only where a listed parent ends", () => {
+    const crew = [
+      folder("a", "<crew/>"),
+      folder("a", "<crew/>/Hackathon"),
+      folder("a", "Clients"),
+      folder("a", "Clients/ACME"),
+    ];
+    expect(rows(mailEntries([account("a")], [], new Set(), crew)).slice(6)).toEqual([
+      "a:inbox",
+      "<crew/>",
+      "  Hackathon",
+      "Clients",
+      "  ACME",
+    ]);
+    expect(folderLabel(crew[1] as MailFolderView, crew)).toBe("Hackathon");
+    expect(folderLabel(crew[0] as MailFolderView, crew)).toBe("<crew/>");
   });
 });
 

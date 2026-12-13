@@ -95,10 +95,28 @@ describe("DriveSidebar", () => {
     );
   });
 
+  it("puts each account's folders under it, folded with the account", async () => {
+    mockDrive({
+      "e1:root": [folder("e1", "proj", "Projects")],
+      "e2:root": [folder("e2", "brand", "Brand")],
+    });
+    render(() => <DriveSidebar />);
+    const list = await screen.findByRole("listbox", { name: "Drive folders" });
+    await waitFor(() => expect(list.textContent).toContain("Brand"));
+    const text = list.textContent ?? "";
+    expect(text.indexOf("e1@gmail.com")).toBeLessThan(text.indexOf("Projects"));
+    expect(text.indexOf("Projects")).toBeLessThan(text.indexOf("e2@gmail.com"));
+    expect(text.indexOf("e2@gmail.com")).toBeLessThan(text.indexOf("Brand"));
+
+    fireEvent.click(within(list).getAllByRole("button", { name: "Collapse" })[0] as HTMLElement);
+    await waitFor(() => expect(list.textContent).not.toContain("Projects"));
+    expect(list.textContent).toContain("Brand");
+  });
+
   it("lists the accounts when there are several; one picked shows only its files", async () => {
     mockDrive({ "d1:root": [], "d2:root": [] });
     render(() => <DriveSidebar />);
-    const accounts = await screen.findByRole("listbox", { name: "Drive accounts" });
+    const accounts = await screen.findByRole("listbox", { name: "Drive folders" });
     await waitFor(() => expect(accounts.textContent).toContain("d2@gmail.com"));
     fireEvent.click(within(accounts).getAllByText("d2@gmail.com")[0] as HTMLElement);
     expect(driveAccount()).toBe("d2");

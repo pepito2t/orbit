@@ -1,6 +1,4 @@
 import Archive from "lucide-solid/icons/archive";
-import ChevronDown from "lucide-solid/icons/chevron-down";
-import ChevronRight from "lucide-solid/icons/chevron-right";
 import Clock from "lucide-solid/icons/clock";
 import Folder from "lucide-solid/icons/folder";
 import Inbox from "lucide-solid/icons/inbox";
@@ -23,6 +21,7 @@ import {
 import { commands, type Mailbox } from "../bindings";
 import { t } from "../i18n";
 import { Avatar } from "../ui/Avatar";
+import { FoldButton } from "../ui/FoldButton";
 import { primaryButton } from "../ui/inputs";
 import { List } from "../ui/List";
 import { dataVersion, ready } from "./blocks";
@@ -65,25 +64,13 @@ const FOLD_KEYS: Record<string, boolean> = {
   l: false,
 };
 
-/** What a row folds, if anything. */
-function foldOf(entry: MailEntry): Fold | undefined {
-  return entry.kind === "account" ? undefined : entry.fold;
-}
-
 function sectionOf(entry: MailEntry): string | undefined {
-  if (entry.kind === "account") return t("Accounts");
-  return entry.kind === "mailbox" && entry.all ? undefined : t("Labels");
-}
-
-function SectionHeading(props: { label: string }): JSX.Element {
-  return (
-    <div class="flex items-end px-4 pt-2 pb-1 text-label text-muted uppercase">{props.label}</div>
-  );
+  return entry.kind === "mailbox" && entry.all ? undefined : t("Accounts");
 }
 
 /**
- * The Mail sidebar, for the focused split: every account's boxes together, then one row per
- * account (its inbox), then the user's own folders under Labels.
+ * The Mail sidebar, for the focused split: every account's boxes together, then each account
+ * (its inbox) with its own folders under it.
  */
 export function MailSidebar(): JSX.Element {
   const [accounts] = createResource(dataVersion, () => commands.mailAccounts());
@@ -99,7 +86,6 @@ export function MailSidebar(): JSX.Element {
       drafts: ready(drafts)?.length ?? 0,
     }),
   );
-  const hasLabels = () => entries().some((entry) => sectionOf(entry) === t("Labels"));
   // An account or folder-group row holds the cursor without changing what the list shows.
   const [cursorRow, setCursorRow] = createSignal<string | null>(null);
   const selected = () => {
@@ -130,8 +116,7 @@ export function MailSidebar(): JSX.Element {
   const open = (index: number) => {
     const entry = entries()[index];
     if (!entry) return;
-    const fold = foldOf(entry);
-    if (fold) toggleCollapsed(fold.key);
+    if (entry.fold && entry.kind !== "account") toggleCollapsed(entry.fold.key);
     else focusPaneElement();
   };
 
@@ -139,7 +124,7 @@ export function MailSidebar(): JSX.Element {
     const collapse = FOLD_KEYS[event.key];
     if (collapse === undefined || event.metaKey || event.ctrlKey || event.altKey) return;
     const entry = entries()[selected()];
-    const fold = entry && foldOf(entry);
+    const fold = entry?.fold;
     if (!fold) return;
     event.preventDefault();
     setCollapsed(fold.key, collapse);
@@ -165,11 +150,6 @@ export function MailSidebar(): JSX.Element {
           onSelect={select}
           onOpen={open}
           sectionOf={sectionOf}
-          footer={
-            <Show when={!hasLabels()}>
-              <SectionHeading label={t("Labels")} />
-            </Show>
-          }
           renderRow={(entry) => (
             // biome-ignore lint/a11y: the listbox owns keys; a clicked mailbox hands them to its threads
             <div
@@ -193,11 +173,15 @@ function SidebarRow(props: { entry: MailEntry }): JSX.Element {
           {(entry) => (
             <>
               <Avatar name={entry().account.name} src={entry().account.avatar} size={20} />
-              <span class="flex min-w-0 flex-col leading-tight" title={entry().account.email}>
+              <span
+                class="flex min-w-0 flex-1 flex-col leading-tight"
+                title={entry().account.email}
+              >
                 <span class="truncate">{entry().account.name || entry().account.email}</span>
                 <span class="truncate text-[0.6875rem] text-muted">{entry().account.email}</span>
               </span>
               <Count value={entry().unread} />
+              <Show when={entry().fold}>{(fold) => <MailFold fold={fold()} />}</Show>
             </>
           )}
         </Match>
@@ -235,25 +219,14 @@ function SidebarRow(props: { entry: MailEntry }): JSX.Element {
 function Indent(props: { depth: number; fold?: Fold }): JSX.Element {
   return (
     <span class="flex shrink-0 justify-end" style={{ width: `${(props.depth + 1) * 0.75}rem` }}>
-      <Show when={props.fold}>
-        {(fold) => (
-          <button
-            type="button"
-            tabIndex={-1}
-            aria-label={fold().collapsed ? t("Expand") : t("Collapse")}
-            onClick={(event) => {
-              event.stopPropagation();
-              toggleCollapsed(fold().key);
-            }}
-            class="flex size-3 items-center justify-center text-muted hover:text-text"
-          >
-            <Show when={fold().collapsed} fallback={<ChevronDown size={12} />}>
-              <ChevronRight size={12} />
-            </Show>
-          </button>
-        )}
-      </Show>
+      <Show when={props.fold}>{(fold) => <MailFold fold={fold()} />}</Show>
     </span>
+  );
+}
+
+function MailFold(props: { fold: Fold }): JSX.Element {
+  return (
+    <FoldButton collapsed={props.fold.collapsed} onToggle={() => toggleCollapsed(props.fold.key)} />
   );
 }
 
