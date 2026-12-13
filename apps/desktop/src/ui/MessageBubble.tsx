@@ -29,7 +29,7 @@ export function MessageBubble(props: {
       <div
         title={props.title}
         data-mine={props.mine ? "" : undefined}
-        class="flex max-w-full flex-col gap-1 rounded-card px-3 py-1.5 text-body"
+        class="flex max-w-full flex-col gap-1 rounded-card px-3 py-2 text-body"
         classList={{
           "bg-accent text-accent-contrast": props.mine,
           "border border-border bg-elev-2 text-text": !props.mine,
