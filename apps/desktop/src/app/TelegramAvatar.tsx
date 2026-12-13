@@ -12,6 +12,7 @@ export function TelegramAvatar(props: { chat: TelegramChat; size: number }): JSX
       name={props.chat.name}
       src={photo.latest}
       size={props.size}
+      square
       tint={chatTint(String(props.chat.id ?? props.chat.name))}
     />
   );

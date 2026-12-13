@@ -271,14 +271,14 @@ function AudioPlayer(props: { message: ThreadMessage; load: LoadMedia }): JSX.El
         title={playing() ? t("Pause") : t("Play")}
         disabled={loading()}
         onClick={() => void toggle()}
-        class="flex size-5 shrink-0 items-center justify-center rounded-full disabled:opacity-50"
+        class="flex size-6 shrink-0 items-center justify-center rounded-full disabled:opacity-50"
         classList={{
           "bg-accent text-accent-contrast hover:bg-accent-hover": !props.message.outgoing,
           "bg-accent-contrast text-accent": props.message.outgoing,
         }}
       >
-        <Show when={playing()} fallback={<Play size={10} />}>
-          <Pause size={10} />
+        <Show when={playing()} fallback={<Play size={12} />}>
+          <Pause size={12} />
         </Show>
       </button>
       <span
