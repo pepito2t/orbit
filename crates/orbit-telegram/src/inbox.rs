@@ -40,6 +40,8 @@ impl Inbox {
                 photo: None,
                 read_outbox: 0,
                 members: None,
+                username: None,
+                phone: None,
                 presence: None,
             },
         };
@@ -122,6 +124,8 @@ mod tests {
             photo: None,
             read_outbox: 0,
             members: None,
+            username: None,
+            phone: None,
             presence: None,
         }
     }

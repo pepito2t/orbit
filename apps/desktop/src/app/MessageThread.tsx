@@ -13,6 +13,7 @@ import MapPin from "lucide-solid/icons/map-pin";
 import Mic from "lucide-solid/icons/mic";
 import PanelLeftOpen from "lucide-solid/icons/panel-left-open";
 import Paperclip from "lucide-solid/icons/paperclip";
+import Phone from "lucide-solid/icons/phone";
 import Search from "lucide-solid/icons/search";
 import Send from "lucide-solid/icons/send";
 import Sticker from "lucide-solid/icons/sticker";
@@ -975,6 +976,8 @@ export function ChatPane(props: {
   members?: number | null;
   /** More entries for the "···" menu, after Search and the sidebar. */
   actions?: readonly ChatAction[];
+  /** The official app that opens this chat, where calls are made; no call buttons without it. */
+  callApp?: { name: string; open: () => Promise<unknown> } | null;
   bubbleStyle?: BubbleStyle;
   messages: readonly ThreadMessage[] | undefined;
   error: unknown;
@@ -1060,6 +1063,40 @@ export function ChatPane(props: {
         >
           <Search size={15} />
         </button>
+        <Show when={props.callApp}>
+          {(app) => {
+            const call = () =>
+              void app()
+                .open()
+                .catch((failure: unknown) =>
+                  showError(failure, t("Couldn't open {app}.", { app: app().name })),
+                );
+            return (
+              <>
+                <button
+                  type="button"
+                  aria-label={t("Call in {app}", { app: app().name })}
+                  title={t("Opens the chat in {app}, to call from there", { app: app().name })}
+                  onClick={call}
+                  class={`${iconButton} size-7 shrink-0`}
+                >
+                  <Phone size={15} />
+                </button>
+                <button
+                  type="button"
+                  aria-label={t("Video call in {app}", { app: app().name })}
+                  title={t("Opens the chat in {app}, to start a video call from there", {
+                    app: app().name,
+                  })}
+                  onClick={call}
+                  class={`${iconButton} size-7 shrink-0`}
+                >
+                  <Video size={15} />
+                </button>
+              </>
+            );
+          }}
+        </Show>
         <DropdownMenu>
           <DropdownMenu.Trigger
             aria-label={t("More options")}

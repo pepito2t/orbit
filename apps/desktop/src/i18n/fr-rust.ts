@@ -177,4 +177,6 @@ export const FR_RUST: Readonly<Record<string, string>> = {
   "Type a phone number with its country code, like +41 79 123 45 67.":
     "Tape un numéro de téléphone avec l'indicatif du pays, par exemple +41 79 123 45 67.",
   "This number isn't on WhatsApp.": "Ce numéro n'est pas sur WhatsApp.",
+  "This chat can't be opened.": "Cette discussion ne peut pas être ouverte.",
+  "Couldn't open the app. Is it installed?": "Impossible d'ouvrir l'app. Est-elle installée ?",
 };

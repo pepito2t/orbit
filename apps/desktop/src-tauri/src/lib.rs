@@ -254,6 +254,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             forge_pipelines::forge_job_log,
             forge::forge_item_to_task,
             links::open_external,
+            links::open_chat_app,
             git::git_repos,
             git::add_git_repo,
             git::add_remote_git_repo,

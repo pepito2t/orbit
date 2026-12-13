@@ -933,6 +933,8 @@ mod tests {
                         read_outbox: 0,
                         presence: None,
                         members: None,
+                        username: None,
+                        phone: None,
                     }),
                 )
             })
@@ -1120,6 +1122,8 @@ mod tests {
             photo: Some(i64::MAX.to_string()),
             read_outbox: 0,
             members: None,
+            username: None,
+            phone: None,
             presence: None,
         };
         let json = serde_json::to_value(&chat).unwrap();

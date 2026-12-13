@@ -22,7 +22,7 @@ import { smallButton } from "../ui/inputs";
 import { openApps } from "./AppsSettings";
 import { ready } from "./blocks";
 import { ChatPane, ChatPlaceholder, useWindowFocused } from "./MessageThread";
-import { presenceLabel } from "./messaging";
+import { callApp, presenceLabel, whatsappChatLink } from "./messaging";
 import { focusPaneIfIdle, showError } from "./state";
 import { WhatsAppAvatar } from "./WhatsAppAvatar";
 import {
@@ -157,6 +157,7 @@ function WhatsAppChatPane(props: { chat: WhatsAppChat }): JSX.Element {
       typing={whatsappTypingLabel(props.chat)}
       typist={whatsappTypist(props.chat)}
       members={props.chat.members}
+      callApp={callApp("WhatsApp", whatsappChatLink(id()))}
       actions={[
         { label: t("Mark as read"), run: markRead, disabled: props.chat.unread === 0 },
         { label: t("Account settings…"), run: () => openApps("whatsapp") },

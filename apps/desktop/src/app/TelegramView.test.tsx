@@ -45,6 +45,7 @@ const CHATS: TelegramChat[] = [
     photo: null,
     read_outbox: 1,
     presence: { online: false, last_seen: null },
+    username: "ana_lima",
   },
   {
     id: -1001,
@@ -153,6 +154,21 @@ describe("TelegramView", () => {
     const chat = await screen.findByRole("region", { name: "Ana Lima" });
     expect(await within(chat).findByText("last seen recently")).toBeTruthy();
     expect(await within(chat).findByRole("img", { name: "Message read" })).toBeTruthy();
+  });
+
+  it("hands a call to the Telegram app on a person's chat, and offers none in a group", async () => {
+    const calls = mockTelegram();
+    renderModule();
+    fireEvent.click(await screen.findByText("Ana Lima"));
+    const chat = await screen.findByRole("region", { name: "Ana Lima" });
+    fireEvent.click(within(chat).getByRole("button", { name: "Video call in Telegram" }));
+    await waitFor(() =>
+      expect(calls).toContainEqual(["open_chat_app", { link: { telegram_username: "ana_lima" } }]),
+    );
+
+    fireEvent.click(await screen.findByText("Climbing club"));
+    const group = await screen.findByRole("region", { name: "Climbing club" });
+    expect(within(group).queryByRole("button", { name: "Call in Telegram" })).toBeNull();
   });
 
   it("searches the chat and jumps to a result already in the thread", async () => {

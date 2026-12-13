@@ -1,7 +1,24 @@
-import type { TelegramMedia } from "../bindings";
+import { type ChatLink, commands, type TelegramChat, type TelegramMedia } from "../bindings";
 import { intlLocale, t } from "../i18n";
 import { at } from "./telegram";
 import { clock, relativeTime } from "./time-groups";
+
+/** The official app that opens a one-to-one chat, where its calls are made; null without a link. */
+export const callApp = (name: string, link: ChatLink | null) =>
+  link ? { name, open: () => commands.openChatApp(link) } : null;
+
+/** A WhatsApp chat's phone number, from its id; a group or a contact known by LID has none. */
+export function whatsappChatLink(chatId: string): ChatLink | null {
+  const [user, server] = chatId.split("@");
+  return server === "s.whatsapp.net" && user ? { whatsapp_phone: user } : null;
+}
+
+/** A Telegram person's username, else their phone number when they share it. */
+export function telegramChatLink(chat: TelegramChat): ChatLink | null {
+  if (chat.username) return { telegram_username: chat.username };
+  if (chat.phone) return { telegram_phone: chat.phone };
+  return null;
+}
 
 /** The card a link's sender made for it; the thumbnail is a base64 JPEG. */
 export interface LinkPreview {
