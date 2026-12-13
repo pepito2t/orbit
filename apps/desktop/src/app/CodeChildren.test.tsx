@@ -23,7 +23,7 @@ const child: CodeSessionView = {
   branch: "orbit/corrige-abc123",
   items: [{ type: "file_edit", path: "src/parse.rs" }],
   running: true,
-  pending: [{ id: "call-1", name: "command", input: "cargo test", target: null }],
+  pending: [{ id: "call-1", name: "command", input: "cargo test", target: null, before: null }],
   orchestrator_id: "o1",
 };
 

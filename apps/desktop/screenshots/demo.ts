@@ -1006,7 +1006,9 @@ const CODE_SESSION: CodeSessionView_Serialize = {
     },
   ],
   running: true,
-  pending: [{ id: "code-call-1", name: "Bash", input: "pnpm test src/sync", target: null }],
+  pending: [
+    { id: "code-call-1", name: "Bash", input: "pnpm test src/sync", target: null, before: null },
+  ],
   orchestrator_id: null,
 };
 
@@ -1385,13 +1387,24 @@ const CHAT: ChatView_Serialize = {
   pending: [
     {
       id: "call-1",
-      name: "create_task",
+      name: "update_task",
       input: JSON.stringify(
-        { title: "Prepare saved replies", priority: "high", due: due(3) },
+        {
+          id: uuid(17),
+          title: "Prepare saved replies for the beta",
+          priority: "high",
+          due: due(3),
+        },
         null,
         2,
       ),
-      target: null,
+      target: "Prepare saved replies",
+      before: JSON.stringify({
+        title: "Prepare saved replies",
+        status: "todo",
+        priority: "medium",
+        due: null,
+      }),
     },
   ],
 };

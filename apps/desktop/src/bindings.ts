@@ -2345,6 +2345,11 @@ export type PendingCall_Deserialize = {
 	input: string,
 	/**  Title of the block the call changes (update_task, append_to_doc). */
 	target?: string | null,
+	/**
+	 *  The task's current fields as a JSON object, keyed like `input` (update_task), so the
+	 *  card shows what each change replaces.
+	 */
+	before?: string | null,
 };
 
 export type PendingCall_Serialize = {
@@ -2355,6 +2360,11 @@ export type PendingCall_Serialize = {
 	input: string,
 	/**  Title of the block the call changes (update_task, append_to_doc). */
 	target: string | null,
+	/**
+	 *  The task's current fields as a JSON object, keyed like `input` (update_task), so the
+	 *  card shows what each change replaces.
+	 */
+	before: string | null,
 };
 
 export type PersonView = PersonView_Serialize | PersonView_Deserialize;

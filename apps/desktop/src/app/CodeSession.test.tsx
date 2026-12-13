@@ -37,7 +37,7 @@ const session: CodeSessionView = {
     { type: "error", text: "Stopped.", detail: null },
   ],
   running: true,
-  pending: [{ id: "call-1", name: "Bash", input: "pnpm test", target: null }],
+  pending: [{ id: "call-1", name: "Bash", input: "pnpm test", target: null, before: null }],
   orchestrator_id: null,
 };
 
