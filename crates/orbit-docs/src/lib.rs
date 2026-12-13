@@ -11,7 +11,7 @@ pub use attachments::{
 };
 pub use files::{
     is_evicted, looks_unavailable, modified_ms, scan_files, scan_markdown_files,
-    scan_readable_files, write_atomic, ScannedFile,
+    scan_readable_files, skips_folder, write_atomic, ScannedFile,
 };
 pub use links::{extract_links, LinkTarget, MarkdownLink};
 pub use notes::{
