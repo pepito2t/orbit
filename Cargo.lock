@@ -4813,6 +4813,7 @@ dependencies = [
 name = "orbit-trello"
 version = "0.9.2"
 dependencies = [
+ "axum",
  "orbit-core",
  "reqwest",
  "serde",

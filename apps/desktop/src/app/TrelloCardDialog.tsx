@@ -64,19 +64,33 @@ export function TrelloCardDialog(props: {
     props.onCardChange(card);
   };
 
-  /** Shows `next` at once, then sends `write`; goes back and says so if Trello refuses it. */
+  /** Reads the card again; a failed read shows as the dialog's error state. */
+  const reload = async () => {
+    try {
+      const fresh = await refetch();
+      if (fresh) show(fresh);
+    } catch (error) {
+      console.warn("card reload failed", error);
+    }
+  };
+
+  /**
+   * Shows `next` at once, then sends `write`; if Trello refuses it, says so and reads the card
+   * again rather than restoring a snapshot a later change may have outdated.
+   */
   const apply = async (
     next: KanbanCardDetail_Serialize,
     write: () => Promise<unknown>,
     failure = t("Couldn't update the card."),
-  ) => {
-    const before = detail.latest;
+  ): Promise<boolean> => {
     show(next);
     try {
       await write();
+      return true;
     } catch (error) {
-      if (before) show(before);
       showError(error, failure);
+      void reload();
+      return false;
     }
   };
 
@@ -86,7 +100,7 @@ export function TrelloCardDialog(props: {
     changes: KanbanCardChanges_Deserialize,
     extra: Partial<KanbanCardDetail_Serialize> = {},
   ) =>
-    void apply({ ...current, ...extra, card: { ...current.card, ...card } }, () =>
+    apply({ ...current, ...extra, card: { ...current.card, ...card } }, () =>
       commands.trelloUpdateCard(props.board, current.card.id, changes),
     );
 
@@ -446,7 +460,10 @@ function CardTitle(props: { title: string; onSave: (title: string) => void }): J
   );
 }
 
-function Description(props: { text: string; onSave: (text: string) => void }): JSX.Element {
+function Description(props: {
+  text: string;
+  onSave: (text: string) => Promise<boolean>;
+}): JSX.Element {
   const [editing, setEditing] = createSignal<string | null>(null);
   return (
     <div class={section}>
@@ -483,6 +500,10 @@ function Description(props: { text: string; onSave: (text: string) => void }): J
           rows={6}
           value={editing() ?? ""}
           onInput={(event) => setEditing(event.currentTarget.value)}
+          // Native, not delegated: the dialog listens for Escape on document, which a delegated handler can't stop.
+          on:keydown={(event) => {
+            if (event.key === "Escape" && editing() !== props.text) event.stopPropagation();
+          }}
           class={`${field} h-auto resize-y py-1.5 font-mono text-mono`}
         />
         <div class="flex justify-end gap-2">
@@ -491,10 +512,9 @@ function Description(props: { text: string; onSave: (text: string) => void }): J
           </button>
           <button
             type="button"
-            onClick={() => {
+            onClick={async () => {
               const text = editing() ?? "";
-              setEditing(null);
-              if (text !== props.text) props.onSave(text);
+              if (text === props.text || (await props.onSave(text))) setEditing(null);
             }}
             class={primaryButton}
           >

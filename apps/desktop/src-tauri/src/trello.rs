@@ -3,6 +3,7 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
@@ -43,6 +44,8 @@ fn api_key() -> Option<&'static str> {
 pub struct TrelloState {
     session: Mutex<Option<Session>>,
     boards: Mutex<HashMap<String, (Instant, KanbanContent)>>,
+    /// Bumped by every write, so a fetch that started before one does not cache what it read.
+    writes: AtomicU64,
     cancel: Notify,
 }
 
@@ -134,11 +137,20 @@ impl TrelloState {
 
     fn forget_board(&self, board: Option<&str>) {
         let mut boards = lock(&self.boards);
+        self.writes.fetch_add(1, Ordering::SeqCst);
         match board {
             Some(board) => {
                 boards.remove(board);
             }
             None => boards.clear(),
+        }
+    }
+
+    /// Caches `content` unless a write happened since `writes_before` was read.
+    fn remember(&self, board: String, writes_before: u64, content: KanbanContent) {
+        let mut boards = lock(&self.boards);
+        if self.writes.load(Ordering::SeqCst) == writes_before {
+            boards.insert(board, (Instant::now(), content));
         }
     }
 }
@@ -432,8 +444,9 @@ pub async fn trello_board(
         }
     }
     let client = state.client(secrets.0.as_ref())?;
+    let writes_before = state.writes.load(Ordering::SeqCst);
     let content = client.content(&board).await.map_err(failed)?;
-    lock(&state.boards).insert(board, (Instant::now(), content.clone()));
+    state.remember(board, writes_before, content.clone());
     Ok(content)
 }
 
@@ -458,7 +471,9 @@ pub async fn trello_move_card(
     let pos = pos_at(&positions, index as usize);
     state.forget_board(Some(&board));
     let client = state.client(secrets.0.as_ref())?;
-    client.move_card(card, column, pos).await.map_err(failed)?;
+    let result = client.move_card(card, column, pos).await;
+    state.forget_board(Some(&board));
+    result.map_err(failed)?;
     Ok(pos)
 }
 
@@ -476,10 +491,11 @@ pub async fn trello_create_card(
     let column = checked_id(&column)?;
     state.forget_board(Some(&board));
     let client = state.client(secrets.0.as_ref())?;
-    client
+    let result = client
         .create_card(column, title, description.as_deref())
-        .await
-        .map_err(failed)
+        .await;
+    state.forget_board(Some(&board));
+    result.map_err(failed)
 }
 
 #[tauri::command]
@@ -494,10 +510,9 @@ pub async fn trello_set_due_complete(
     let card = checked_id(&card)?;
     state.forget_board(Some(&board));
     let client = state.client(secrets.0.as_ref())?;
-    client
-        .set_due_complete(card, complete)
-        .await
-        .map_err(failed)
+    let result = client.set_due_complete(card, complete).await;
+    state.forget_board(Some(&board));
+    result.map_err(failed)
 }
 
 #[tauri::command]
@@ -526,7 +541,9 @@ pub async fn trello_create_list(
     let board = checked_id(&board)?;
     state.forget_board(Some(board));
     let client = state.client(secrets.0.as_ref())?;
-    client.create_column(board, name).await.map_err(failed)
+    let result = client.create_column(board, name).await;
+    state.forget_board(Some(board));
+    result.map_err(failed)
 }
 
 #[tauri::command]
@@ -542,7 +559,9 @@ pub async fn trello_rename_list(
     let list = checked_id(&list)?;
     state.forget_board(Some(&board));
     let client = state.client(secrets.0.as_ref())?;
-    client.rename_column(list, name).await.map_err(failed)
+    let result = client.rename_column(list, name).await;
+    state.forget_board(Some(&board));
+    result.map_err(failed)
 }
 
 #[tauri::command]
@@ -556,7 +575,9 @@ pub async fn trello_archive_list(
     let list = checked_id(&list)?;
     state.forget_board(Some(&board));
     let client = state.client(secrets.0.as_ref())?;
-    client.archive_column(list).await.map_err(failed)
+    let result = client.archive_column(list).await;
+    state.forget_board(Some(&board));
+    result.map_err(failed)
 }
 
 /// A card with its description, checklists, comments and attachments.
@@ -587,7 +608,9 @@ pub async fn trello_update_card(
     }
     state.forget_board(Some(&board));
     let client = state.client(secrets.0.as_ref())?;
-    client.update_card(card, &changes).await.map_err(failed)
+    let result = client.update_card(card, &changes).await;
+    state.forget_board(Some(&board));
+    result.map_err(failed)
 }
 
 #[tauri::command]
@@ -603,7 +626,9 @@ pub async fn trello_add_checklist(
     let card = checked_id(&card)?;
     state.forget_board(Some(&board));
     let client = state.client(secrets.0.as_ref())?;
-    client.add_checklist(card, name).await.map_err(failed)
+    let result = client.add_checklist(card, name).await;
+    state.forget_board(Some(&board));
+    result.map_err(failed)
 }
 
 #[tauri::command]
@@ -617,7 +642,9 @@ pub async fn trello_delete_checklist(
     let checklist = checked_id(&checklist)?;
     state.forget_board(Some(&board));
     let client = state.client(secrets.0.as_ref())?;
-    client.delete_checklist(checklist).await.map_err(failed)
+    let result = client.delete_checklist(checklist).await;
+    state.forget_board(Some(&board));
+    result.map_err(failed)
 }
 
 #[tauri::command]
@@ -633,7 +660,9 @@ pub async fn trello_add_check_item(
     let checklist = checked_id(&checklist)?;
     state.forget_board(Some(&board));
     let client = state.client(secrets.0.as_ref())?;
-    client.add_check_item(checklist, name).await.map_err(failed)
+    let result = client.add_check_item(checklist, name).await;
+    state.forget_board(Some(&board));
+    result.map_err(failed)
 }
 
 /// Renames and/or checks an item; `None` leaves that part as it is.
@@ -656,10 +685,9 @@ pub async fn trello_update_check_item(
         .transpose()?;
     state.forget_board(Some(&board));
     let client = state.client(secrets.0.as_ref())?;
-    client
-        .update_check_item(card, item, name, checked)
-        .await
-        .map_err(failed)
+    let result = client.update_check_item(card, item, name, checked).await;
+    state.forget_board(Some(&board));
+    result.map_err(failed)
 }
 
 #[tauri::command]
@@ -675,10 +703,9 @@ pub async fn trello_delete_check_item(
     let item = checked_id(&item)?;
     state.forget_board(Some(&board));
     let client = state.client(secrets.0.as_ref())?;
-    client
-        .delete_check_item(checklist, item)
-        .await
-        .map_err(failed)
+    let result = client.delete_check_item(checklist, item).await;
+    state.forget_board(Some(&board));
+    result.map_err(failed)
 }
 
 #[tauri::command]
@@ -715,6 +742,37 @@ mod tests {
         assert_eq!(default_list(&serde_json::json!({})), None);
         let odd = serde_json::json!({ "trello": { "defaultList": { "list": "../x" } } });
         assert_eq!(default_list(&odd), None);
+    }
+
+    #[test]
+    fn a_fetch_overtaken_by_a_write_is_not_cached() {
+        let state = TrelloState::default();
+        let before = state.writes.load(Ordering::SeqCst);
+        state.forget_board(Some("b1"));
+        state.remember(
+            "b1".into(),
+            before,
+            KanbanContent {
+                columns: vec![],
+                cards: vec![],
+                labels: vec![],
+                members: vec![],
+            },
+        );
+        assert!(lock(&state.boards).is_empty());
+
+        let after = state.writes.load(Ordering::SeqCst);
+        state.remember(
+            "b1".into(),
+            after,
+            KanbanContent {
+                columns: vec![],
+                cards: vec![],
+                labels: vec![],
+                members: vec![],
+            },
+        );
+        assert!(lock(&state.boards).contains_key("b1"));
     }
 
     #[test]

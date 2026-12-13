@@ -48,7 +48,10 @@ function mockData(listed: unknown[]) {
     }
     if (command === "trello_status") return { available: true, account: "Ada" };
     if (command === "trello_boards") {
-      return [{ id: "b1", name: "Launch", workspace: null, workspace_id: null, url: "" }];
+      return [
+        { id: "b1", name: "Launch", workspace: null, workspace_id: null, url: "" },
+        { id: "b2", name: "Ops", workspace: "Acme", workspace_id: "o1", url: "" },
+      ];
     }
     return [];
   });
@@ -61,6 +64,10 @@ describe("Sidebar", () => {
     render(() => <Sidebar module="tasks" />);
     await screen.findByText("Launch");
     await screen.findByText("Roadmap");
+    expect(
+      within(screen.getByRole("region", { name: "Personal boards" })).getByText("Launch"),
+    ).toBeTruthy();
+    expect(within(screen.getByRole("region", { name: "Acme" })).getByText("Ops")).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Notes" })).toBeTruthy();
     expect(listed).toEqual(["doc"]);
     expect(screen.queryByText("Livrer")).toBeNull();

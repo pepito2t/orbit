@@ -2626,6 +2626,13 @@ const TRELLO_BOARDS: KanbanBoard_Serialize[] = [
     url: "https://trello.com/b/tb2",
   },
   {
+    id: "tb4",
+    name: "Client onboarding",
+    workspace: "Northwind Studio",
+    workspace_id: "w2",
+    url: "https://trello.com/b/tb4",
+  },
+  {
     id: "tb3",
     name: "Home projects",
     workspace: null,

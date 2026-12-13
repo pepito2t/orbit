@@ -24,6 +24,7 @@ export const FR_TRELLO: Readonly<Record<string, string>> = {
   "Orbit tasks": "Tâches Orbit",
   "Paste a token instead": "Coller un jeton à la place",
   "Personal boards": "Tableaux personnels",
+  "Other workspaces": "Autres espaces de travail",
   "Refresh from Trello": "Actualiser depuis Trello",
   "This board has no lists.": "Ce tableau n'a aucune liste.",
   "Trello board": "Tableau Trello",
