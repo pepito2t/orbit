@@ -10,6 +10,8 @@ export function NameDialog(props: {
   initial: string;
   onClose: () => void;
   onSubmit: (name: string) => void;
+  /** More fields, under the name. */
+  children?: JSX.Element;
 }): JSX.Element {
   const [name, setName] = createSignal("");
   createEffect(
@@ -46,6 +48,7 @@ export function NameDialog(props: {
           class={field}
           {...NO_TEXT_ASSIST}
         />
+        {props.children}
         <div class="flex justify-end gap-2">
           <button type="button" onClick={() => props.onClose()} class={secondaryButton}>
             {t("Cancel")}
