@@ -1,4 +1,4 @@
-/** French texts for spreadsheets (ADR 0064). */
+/** French texts for spreadsheets (ADR 0067). */
 export const FR_SHEETS: Readonly<Record<string, string>> = {
   Redo: "Rétablir",
   "Selected cell": "Cellule sélectionnée",
