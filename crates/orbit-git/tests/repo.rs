@@ -344,6 +344,43 @@ fn checking_out_a_remote_branch_creates_a_tracking_branch() {
 }
 
 #[test]
+fn every_local_branch_counts_its_commits_ahead_of_its_upstream() {
+    let remote = temp("remote");
+    sh(
+        &remote,
+        &["init", "--quiet", "--bare", "--initial-branch=main"],
+    );
+    let dir = repo();
+    sh(&dir, &["remote", "add", "origin", remote.to_str().unwrap()]);
+    sh(
+        &dir,
+        &["push", "--quiet", "-u", "origin", "main:main", "main:topic"],
+    );
+    let git = Repo::open(&dir).unwrap();
+    git.checkout("origin/topic").unwrap();
+    commit_file(&git, &dir, "a.md", "a\n", "One");
+    commit_file(&git, &dir, "b.md", "b\n", "Two");
+    git.checkout("main").unwrap();
+    git.create_branch("local-only", None).unwrap();
+    git.checkout("main").unwrap();
+
+    let ahead = |name: &str| {
+        git.branches()
+            .unwrap()
+            .into_iter()
+            .find(|b| b.name == name && !b.remote)
+            .map(|b| b.ahead)
+    };
+    assert_eq!(
+        ahead("topic"),
+        Some(2),
+        "not the current branch, still counted"
+    );
+    assert_eq!(ahead("main"), Some(0));
+    assert_eq!(ahead("local-only"), Some(0), "no upstream");
+}
+
+#[test]
 fn deletes_a_branch_on_the_remote_and_its_tracking_ref() {
     let remote = temp("remote");
     sh(

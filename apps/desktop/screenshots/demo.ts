@@ -1308,6 +1308,7 @@ const branch = (
   remote: false,
   upstream: null,
   commit: `${commit}${"0".repeat(33)}`,
+  ahead: 0,
   ...options,
 });
 
@@ -1316,9 +1317,10 @@ const REFS: RefsView_Serialize = {
     branch("feat/offline-sync", "a41c9e2", {
       current: true,
       upstream: "origin/feat/offline-sync",
+      ahead: 2,
     }),
     branch("main", "e7f31b8", { upstream: "origin/main" }),
-    branch("fix/rename-conflict", "f3b7c21"),
+    branch("fix/rename-conflict", "f3b7c21", { upstream: "origin/fix/rename-conflict", ahead: 1 }),
     branch("origin/feat/offline-sync", "a41c9e2", { remote: true }),
     branch("origin/main", "e7f31b8", { remote: true }),
   ],
@@ -1337,6 +1339,7 @@ const REFS: RefsView_Serialize = {
       at: Math.round(NOW / 1000) - 7200,
     },
   ],
+  fetched_at: Math.round(NOW / 1000) - 120,
 };
 
 const CHAT: ChatView_Serialize = {
