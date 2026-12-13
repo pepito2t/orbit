@@ -25,7 +25,7 @@ const POLL: Duration = Duration::from_secs(30);
 const NOT_OVER_SSH: &str =
     "This folder is on a server over SSH: Orbit opens and edits its notes, but can't do this there yet.";
 
-const REMOTE_FOLDERS_SETTING: &str = "remote_folders";
+pub(crate) const REMOTE_FOLDERS_SETTING: &str = "remote_folders";
 const SSH_PREFIX: &str = "ssh://";
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
@@ -87,6 +87,9 @@ fn folder_of(host: String, probed: orbit_git::RemoteFolder) -> RemoteFolder {
 
 fn probe_error(error: GitError) -> CommandError {
     match error {
+        GitError::Failed { message } if message.contains(orbit_git::NO_GNU_FIND) => {
+            CommandError::invalid("This server needs GNU find (Linux).")
+        }
         GitError::Failed { .. } => {
             CommandError::invalid("There's no folder at this path on that host.")
         }
@@ -144,7 +147,6 @@ pub async fn add_remote_folder(
     folders.push(folder.clone());
     store.set_setting(REMOTE_FOLDERS_SETTING, &folders).await?;
     if let Some(vault) = mount(&store, &folder).await? {
-        crate::vaults::resync(&app, &store, &vault).await;
         poll(&app, vault);
     }
     if let Some(repo) = &folder.repo {
@@ -178,9 +180,7 @@ pub async fn remove_remote_folder(
     watchers: State<'_, VaultWatchers>,
     id: String,
 ) -> Result<(), CommandError> {
-    let mut folders: Vec<RemoteFolder> = store.setting(REMOTE_FOLDERS_SETTING).await?;
-    folders.retain(|folder| folder.id != id);
-    store.set_setting(REMOTE_FOLDERS_SETTING, &folders).await?;
+    forget(&store, &id).await?;
     if let Some(vault) = store
         .vaults()
         .list()
@@ -192,6 +192,14 @@ pub async fn remove_remote_folder(
         store.vaults().remove(vault.id).await?;
         mark_seen(&store).await;
     }
+    Ok(())
+}
+
+/// Drops the folder from the list mounted at launch.
+pub(crate) async fn forget(store: &Store, id: &str) -> Result<(), CommandError> {
+    let mut folders: Vec<RemoteFolder> = store.setting(REMOTE_FOLDERS_SETTING).await?;
+    folders.retain(|folder| folder.id != id);
+    store.set_setting(REMOTE_FOLDERS_SETTING, &folders).await?;
     Ok(())
 }
 
@@ -242,11 +250,13 @@ pub(crate) fn local_root(vault: &Vault) -> Result<PathBuf, CommandError> {
     }
 }
 
-/// Rereads a vault over SSH every `POLL`, while watching is on, until the vault is removed.
+/// Reads a vault over SSH now, then again every `POLL` while watching is on, until the vault
+/// is removed. A slow or stuck host only holds its own task.
 pub(crate) fn poll(app: &AppHandle, vault: Vault) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         let store = app.state::<Store>().inner().clone();
+        crate::vaults::resync(&app, &store, &vault).await;
         loop {
             tokio::time::sleep(POLL).await;
             match store.vaults().list().await {
@@ -421,6 +431,14 @@ mod tests {
         );
         assert!(destination("-oProxyCommand=id", None).is_err());
         assert!(destination("devbox", Some(0)).is_err());
+    }
+
+    #[test]
+    fn a_host_without_gnu_find_is_named() {
+        let error = probe_error(GitError::Failed {
+            message: orbit_git::NO_GNU_FIND.into(),
+        });
+        assert!(format!("{error:?}").contains("This server needs GNU find (Linux)."));
     }
 
     #[test]

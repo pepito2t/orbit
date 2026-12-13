@@ -297,12 +297,30 @@ pub async fn unsend_mail(store: State<'_, Store>, id: Uuid) -> Result<bool, Comm
 /// Quitting sends what undo send still holds, rather than leaving it for the next launch.
 /// What does not go within the budget is sent at the next launch.
 pub async fn send_before_quit(app: &AppHandle) {
-    let store = app.state::<Store>().inner().clone();
+    let Some(store) = opened_store(app) else {
+        return;
+    };
     let horizon = OffsetDateTime::now_utc() + QUIT_HORIZON;
     if tokio::time::timeout(QUIT_BUDGET, send_due(app, &store, horizon))
         .await
         .is_err()
     {
         tracing::warn!("held mail not sent before quitting, it goes at the next launch");
+    }
+}
+
+/// `None` when the workspace failed to open, so nothing can be held.
+fn opened_store<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Option<Store> {
+    app.try_state::<Store>().map(|store| store.inner().clone())
+}
+
+#[cfg(test)]
+mod quit_tests {
+    #[test]
+    fn quitting_without_a_workspace_finds_no_store() {
+        let app = tauri::test::mock_builder()
+            .build(tauri::test::mock_context(tauri::test::noop_assets()))
+            .unwrap();
+        assert!(super::opened_store(app.handle()).is_none());
     }
 }
