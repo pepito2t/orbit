@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { ChatView } from "../bindings";
 import { setLanguage } from "../i18n";
 import { AgentChat, duration } from "./AgentChat";
-import { describeCall, handleAgentEvent } from "./agents";
+import { callChanges, describeCall, handleAgentEvent } from "./agents";
 import { composing, setComposing } from "./mail";
 
 afterEach(() => {
@@ -36,6 +36,7 @@ const view: ChatView = {
       name: "create_task",
       input: '{\n  "title": "Valider le budget"\n}',
       target: null,
+      before: null,
     },
   ],
 };
@@ -172,6 +173,20 @@ describe("AgentChat", () => {
       "Draft an email to a@x.com, b@x.com",
     );
     expect(describeCall("create_doc", "not json")).toBe("Create doc");
+  });
+
+  it("shows a replaced field as its old line then its new one, an added field as new only", () => {
+    const input = JSON.stringify({ id: "x", status: "done", priority: "high", due: "2026-12-20" });
+    const before = JSON.stringify({ title: "Budget", status: "todo", priority: null, due: null });
+    expect(callChanges(input, before)).toEqual([
+      { removed: true, text: "Status: todo" },
+      { removed: false, text: "Status: done" },
+      { removed: false, text: "Priority: high" },
+      { removed: false, text: "Due: 2026-12-20" },
+    ]);
+    expect(callChanges(JSON.stringify({ status: "todo" }), before)).toEqual([
+      { removed: false, text: "Status: todo" },
+    ]);
   });
 
   it("names the block a change targets", () => {
