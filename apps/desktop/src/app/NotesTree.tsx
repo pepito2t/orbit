@@ -16,6 +16,7 @@ import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { Dialog } from "../ui/Dialog";
 import { iconButton, NO_TEXT_ASSIST } from "../ui/inputs";
 import { RowMenu, type RowMenuItem } from "../ui/RowMenu";
+import { newBaseText } from "./base-file";
 import { dataVersion, notifyDataChanged, ready } from "./blocks";
 import { dropHover, dropZone } from "./drop";
 import { errorMessage } from "./errors";
@@ -132,6 +133,20 @@ export function NotesTree(props: { fallback: JSX.Element }): JSX.Element {
     }
   };
 
+  const newBase = (vault: string, folder: string) =>
+    run(async () => {
+      const text = newBaseText(folder);
+      openFile(
+        vault,
+        await commands.createPlainFile(vault, folder, t("Untitled base"), "base", text),
+        false,
+      );
+    }, "Couldn't create the base.");
+  const notesVault = () => {
+    const all = ready(trees) ?? [];
+    return (all.find((tree) => tree.vault.notes) ?? all[0])?.vault.id;
+  };
+
   const startNew = (vault: string, mode: "note" | "folder", folder: string) => {
     if (foldedVaults().has(vault)) toggleVault(vault);
     if (folder && !openFolders().has(folderKey(vault, folder))) {
@@ -229,6 +244,7 @@ export function NotesTree(props: { fallback: JSX.Element }): JSX.Element {
         : [
             { label: t("New note"), run: () => startNew(entry.vault, "note", entry.path) },
             { label: t("New folder"), run: () => startNew(entry.vault, "folder", entry.path) },
+            { label: t("New base here"), run: () => void newBase(entry.vault, entry.path) },
           ];
     const vault = ready(trees)?.find((candidate) => candidate.vault.id === entry.vault)?.vault;
     const removable = vault && !vault.notes ? vault : null;
@@ -293,6 +309,20 @@ export function NotesTree(props: { fallback: JSX.Element }): JSX.Element {
         <FolderPlus size={14} class="shrink-0 text-muted" />
         <span class="truncate text-xs">{t("Add a folder")}</span>
       </button>
+      <Show when={notesVault()}>
+        {(vault) => (
+          <button
+            type="button"
+            title={t("A table of the notes of a folder (right-click a folder to put it there)")}
+            onClick={() => void newBase(vault(), "")}
+            class={row}
+            style={indent(0)}
+          >
+            <TableProperties size={14} class="shrink-0 text-muted" />
+            <span class="truncate text-xs">{t("New base")}</span>
+          </button>
+        )}
+      </Show>
       <Show when={error()}>
         <p role="alert" class="px-2 text-xs text-danger">
           {error()}

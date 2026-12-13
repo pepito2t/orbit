@@ -3,6 +3,7 @@ import { Dynamic } from "solid-js/web";
 import { t } from "../i18n";
 import { SheetFile } from "../sheet/SheetFile";
 import { EmptyState } from "../ui/Feedback";
+import { BaseView } from "./BaseView";
 import { type PlainKind, plainKindOf } from "./plain-files";
 
 export interface FileViewProps {
@@ -13,7 +14,10 @@ export interface FileViewProps {
 }
 
 /** The view each plain file kind opens in; a kind without one shows a notice. */
-const VIEWS: Partial<Record<PlainKind, Component<FileViewProps>>> = { csv: SheetFile };
+const VIEWS: Partial<Record<PlainKind, Component<FileViewProps>>> = {
+  base: BaseView,
+  csv: SheetFile,
+};
 
 export function FileView(props: FileViewProps): JSX.Element {
   const view = () => {

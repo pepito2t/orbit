@@ -1,0 +1,86 @@
+import { fireEvent, render, screen, waitFor, within } from "@solidjs/testing-library";
+import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { afterEach, describe, expect, it } from "vitest";
+import { BaseView } from "./BaseView";
+
+afterEach(() => clearMocks());
+
+const BASE = `views:
+  - type: table
+    name: Books
+    order:
+      - file.name
+      - status
+      - related
+`;
+
+function mockBase(calls: { command: string; args: Record<string, unknown> }[]) {
+  mockIPC((command, args) => {
+    calls.push({ command, args: args as Record<string, unknown> });
+    if (command === "read_plain_file") return { text: BASE, modified_ms: 5 };
+    if (command === "note_rows")
+      return [
+        {
+          id: "n1",
+          path: "Shape Up.md",
+          properties: 'status: reading\n# kept\nauthor: Ryan\nrelated:\n  - "[[Basecamp]]"\n',
+          modified_ms: 1,
+          created_ms: null,
+          size: 10,
+        },
+      ];
+    if (command === "write_plain_file") return 6;
+    return null;
+  });
+}
+
+describe("BaseView", () => {
+  it("edits a cell into the note's front matter, leaving its other lines alone", async () => {
+    const calls: { command: string; args: Record<string, unknown> }[] = [];
+    mockBase(calls);
+    render(() => <BaseView vault="v" path="Books.base" paneIndex={0} focused />);
+    const grid = await screen.findByRole("grid", { name: "Books" });
+    const cell = await within(grid).findByText("reading");
+    fireEvent.dblClick(cell);
+    const input = await screen.findByLabelText("Edit the value");
+    fireEvent.input(input, { target: { value: "done" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() =>
+      expect(calls.find((call) => call.command === "set_note_properties")?.args).toEqual({
+        id: "n1",
+        properties: 'status: done\n# kept\nauthor: Ryan\nrelated:\n  - "[[Basecamp]]"\n',
+      }),
+    );
+  });
+
+  it("leaves a note alone when a cell is opened and closed without a change", async () => {
+    const calls: { command: string; args: Record<string, unknown> }[] = [];
+    mockBase(calls);
+    render(() => <BaseView vault="v" path="Books.base" paneIndex={0} focused />);
+    const grid = await screen.findByRole("grid", { name: "Books" });
+    fireEvent.dblClick(await within(grid).findByText("Basecamp"));
+    const input = (await screen.findByLabelText("Edit the value")) as HTMLInputElement;
+    expect(input.value).toBe("[[Basecamp]]");
+    fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() => expect(screen.queryByLabelText("Edit the value")).toBeNull());
+    expect(calls.some((call) => call.command === "set_note_properties")).toBe(false);
+  });
+
+  it("saves a column moved from its right-click menu in the .base file", async () => {
+    const calls: { command: string; args: Record<string, unknown> }[] = [];
+    mockBase(calls);
+    render(() => <BaseView vault="v" path="Books.base" paneIndex={0} focused />);
+    const grid = await screen.findByRole("grid", { name: "Books" });
+    const header = within(grid).getAllByRole("columnheader")[1];
+    if (!header) throw new Error("a status column");
+    fireEvent.contextMenu(header);
+    const item = await screen.findByText("Move left");
+    fireEvent.pointerDown(item, { pointerType: "mouse", button: 0 });
+    fireEvent.pointerUp(item, { pointerType: "mouse", button: 0 });
+    await waitFor(() => {
+      const write = calls.find((call) => call.command === "write_plain_file");
+      expect(write?.args.expectedModifiedMs).toBe(5);
+      expect(String(write?.args.text)).toContain("order:\n      - status\n      - file.name");
+    });
+  });
+});

@@ -32,7 +32,10 @@ interface Shot {
   split?: Shot["route"];
   /** Extra CSS, e.g. a wallpaper behind a glass window. */
   style?: string;
-  route: { type: "module"; module: string } | { type: "block"; id: string };
+  route:
+    | { type: "module"; module: string }
+    | { type: "block"; id: string }
+    | { type: "file"; vault: string; path: string };
   storage?: Record<string, string>;
   /** Keys and clicks after the app is up; resolves once the view shows what the shot is about. */
   prepare: (page: Page) => Promise<void>;
@@ -224,6 +227,25 @@ const SHOTS: Shot[] = [
       await visible(page.getByRole("grid", { name: "Sheet" }));
       await page.locator("[data-cell='6:3']").click();
     },
+  },
+  {
+    name: "base",
+    route: { type: "file", vault: "vault-notes", path: "Reading list.base" },
+    onDemand: true,
+    prepare: async (page) => {
+      await visible(page.getByRole("grid").getByText("Shape Up"));
+    },
+    crops: [{ name: "table", target: (page) => page.locator("main"), margin: 0, maxHeight: 520 }],
+  },
+  {
+    name: "base-cards",
+    route: { type: "file", vault: "vault-notes", path: "Reading list.base" },
+    onDemand: true,
+    prepare: async (page) => {
+      await page.getByRole("button", { name: "By status" }).click();
+      await visible(page.getByRole("heading", { name: /^Reading/ }));
+    },
+    crops: [{ name: "cards", target: (page) => page.locator("main"), margin: 0, maxHeight: 520 }],
   },
   {
     name: "tasks",
