@@ -145,12 +145,13 @@ describe("AgentPanel", () => {
     const names = [...agent.querySelectorAll("option")].map((option) => option.textContent);
     expect(names).toEqual(["Claude Code", "opencode"]);
 
+    expect(screen.queryByRole("alert")).toBeNull();
     fireEvent.change(screen.getByRole("combobox", { name: "Permissions" }), {
       target: { value: "auto" },
     });
-    expect(
-      await screen.findByText("The agent edits files and runs commands without asking."),
-    ).toBeTruthy();
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "A malicious repository could make the agent read your Orbit data",
+    );
     fireEvent.click(screen.getByRole("checkbox", { name: "In a separate copy (its own branch)" }));
     const field = screen.getByRole("textbox", { name: "Message to the coding agent" });
     fireEvent.input(field, { target: { value: "Corrige le parseur" } });

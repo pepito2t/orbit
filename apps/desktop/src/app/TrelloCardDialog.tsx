@@ -509,7 +509,7 @@ function Description(props: {
             fallback={<p class="px-2 text-row text-muted">{t("No description.")}</p>}
           >
             <div class="px-2">
-              <ForgeMarkdown text={props.text} label={t("Description")} />
+              <ForgeMarkdown text={props.text} label={t("Description")} site="https://trello.com" />
             </div>
           </Show>
         }

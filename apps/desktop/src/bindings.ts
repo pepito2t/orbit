@@ -49,8 +49,13 @@ export const commands = {
 	 */
 	branchAgentChat: (chatId: string, at: number, options?: InvokeOptions) => __TAURI_INVOKE<string>("branch_agent_chat", { chatId, at }, options),
 	codeAgents: (options?: InvokeOptions) => __TAURI_INVOKE<CodeAgentView_Serialize[]>("code_agents", undefined, options),
-	/**  `path`: the executable to use for this agent; `None` goes back to auto-detection. */
-	setCodeAgentPath: (agent: Agent, path: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_code_agent_path", { agent, path }, options),
+	/**
+	 *  Opens a file picker for the agent's program (from Rust: the page never sends a path Orbit
+	 *  would run). `false` when cancelled.
+	 */
+	chooseCodeAgentPath: (agent: Agent, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("choose_code_agent_path", { agent }, options),
+	/**  Goes back to finding the agent's program automatically. */
+	clearCodeAgentPath: (agent: Agent, options?: InvokeOptions) => __TAURI_INVOKE<null>("clear_code_agent_path", { agent }, options),
 	startCodeSession: (repo: string, agent: Agent, mode: Mode, worktree: boolean, prompt: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("start_code_session", { repo, agent, mode, worktree, prompt }, options),
 	sendCodeMessage: (id: string, prompt: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("send_code_message", { id, prompt }, options),
 	codeSession: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<CodeSessionView_Serialize>("code_session", { id }, options),

@@ -1,10 +1,36 @@
 import { type Editor, type JSONContent, type MarkdownToken, Node } from "@tiptap/core";
 import type { DocFile } from "../bindings";
 import { t } from "../i18n";
+import { smallButton } from "../ui/inputs";
 
 export interface ImageOptions {
   /** Turns an `attachments/…` link into something an `<img>` can show (a data URL). */
   resolveFile: ((link: string) => Promise<string>) | null;
+  /** Web images this renderer may load without a click (a forge's own uploads); others wait for one. */
+  trustedImage: (src: string) => boolean;
+}
+
+const WEB_IMAGE = /^(https?:)?\/\//i;
+const LOCAL_ASSET = /^https?:\/\/asset\.localhost\//i;
+
+/** A web image waits for a click: loading it would tell its server who reads the page, and when. */
+function remoteImagePlaceholder(src: string, alt: string, load: () => void): HTMLElement {
+  const placeholder = document.createElement("span");
+  placeholder.className = "orbit-missing-image orbit-remote-image";
+  placeholder.title = src;
+  const label = document.createElement("span");
+  label.textContent = alt || t("Image from the web");
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = smallButton;
+  button.textContent = t("Load image");
+  button.addEventListener("click", (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    load();
+  });
+  placeholder.append(label, button);
+  return placeholder;
 }
 
 export const ATTACHMENT_PREFIX = "attachments/";
@@ -25,7 +51,7 @@ export const OrbitImage = Node.create<ImageOptions>({
   draggable: true,
 
   addOptions() {
-    return { resolveFile: null };
+    return { resolveFile: null, trustedImage: (src) => LOCAL_ASSET.test(src) };
   },
 
   addAttributes() {
@@ -41,7 +67,7 @@ export const OrbitImage = Node.create<ImageOptions>({
   },
 
   addNodeView() {
-    const resolveFile = this.options.resolveFile;
+    const { resolveFile, trustedImage } = this.options;
     return ({ node }) => {
       const dom = document.createElement("span");
       const image = document.createElement("img");
@@ -59,10 +85,20 @@ export const OrbitImage = Node.create<ImageOptions>({
         resolveFile(src).then((url) => {
           image.src = url;
         }, missing);
+      } else if (WEB_IMAGE.test(src) && !trustedImage(src)) {
+        dom.replaceChildren(
+          remoteImagePlaceholder(src, image.alt, () => {
+            image.src = src;
+            dom.replaceChildren(image);
+          }),
+        );
       } else {
         image.src = src;
       }
-      return { dom };
+      return {
+        dom,
+        stopEvent: (event: Event) => event.target instanceof HTMLButtonElement,
+      };
     };
   },
 

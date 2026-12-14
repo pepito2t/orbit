@@ -12,6 +12,22 @@ import { openExternal } from "./links";
 const WEB_LINK = /^https?:\/\//i;
 const SAFE_IMAGE = /^https:\/\//i;
 
+/** Hosts where forges keep what people upload to an issue, a PR or a card. */
+const UPLOAD_HOSTS = ["githubusercontent.com", "trello-attachments.s3.amazonaws.com"];
+
+const within = (host: string, domain: string) => host === domain || host.endsWith(`.${domain}`);
+
+/** An image the forge hosts itself: on `site`'s host (or below it) or the forges' upload hosts. */
+export function forgeHostedImage(src: string, site: string): boolean {
+  try {
+    const host = new URL(src).hostname;
+    const siteHost = new URL(site).hostname;
+    return [siteHost, ...UPLOAD_HOSTS].some((domain) => domain !== "" && within(host, domain));
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Parsed Markdown without what a forge body must not do here: links go to web addresses only,
  * images load over https only (the others become their alt text).
@@ -36,10 +52,11 @@ export function safeContent(node: JSONContent): JSONContent | null {
 }
 
 /**
- * A forge's Markdown and HTML, read-only. The editor's schema is the sanitizer: attributes it does
+ * A forge's Markdown and HTML, read-only. `site` is the item's web address: images the forge hosts
+ * load, other web images wait for a click. The editor's schema is the sanitizer: attributes it does
  * not know (event handlers) are dropped, and `parseForgeBody` removes the tags it has no node for.
  */
-export function ForgeMarkdown(props: { text: string; label: string }): JSX.Element {
+export function ForgeMarkdown(props: { text: string; label: string; site: string }): JSX.Element {
   let host: HTMLDivElement | undefined;
   onMount(() => {
     const editor = new Editor({
@@ -51,7 +68,7 @@ export function ForgeMarkdown(props: { text: string; label: string }): JSX.Eleme
         TaskItem.configure({ nested: true }),
         TableKit.configure({ table: { resizable: false } }),
         markdownOfItsOwn(),
-        OrbitImage,
+        OrbitImage.configure({ trustedImage: (src) => forgeHostedImage(src, props.site) }),
         Details,
         DetailsSummary,
       ],

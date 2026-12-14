@@ -16,7 +16,7 @@ import { AgentHistory } from "./AgentHistory";
 import { addAgentFiles, agentVersion, clock, onScreen, panelChat, setPanelChat } from "./agents";
 import { dataVersion, ready } from "./blocks";
 import { CodeComposer } from "./CodeComposer";
-import { CodeSession } from "./CodeSession";
+import { CodeSession, DangerNote } from "./CodeSession";
 import {
   type CodeKind,
   codeKind,
@@ -408,6 +408,13 @@ export function AgentPanel(props: {
                   />
                   {t("Automatic: start and steer sessions without asking")}
                 </label>
+                <Show when={automatic()}>
+                  <DangerNote
+                    text={t(
+                      "Coding agents will start and get instructions without you checking them first. Text in a repository or a pull request could steer them. Use it only on code you trust.",
+                    )}
+                  />
+                </Show>
                 <AgentComposer
                   placeholder={t("What should be built?")}
                   chooseProvider

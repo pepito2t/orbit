@@ -18,6 +18,10 @@ export const FR_CODE: Readonly<Record<string, string>> = {
   "Automatic (no questions)": "Automatique (aucune question)",
   "The agent edits files and runs commands without asking.":
     "L'agent modifie les fichiers et lance des commandes sans demander.",
+  "Auto runs any command without asking. A malicious repository could make the agent read your Orbit data (mail, messages) and send it out. Use it only on code you trust.":
+    "Auto lance n'importe quelle commande sans demander. Un dépôt malveillant pourrait faire lire tes données Orbit (mails, messages) à l'agent et les envoyer ailleurs. Utilise-le seulement sur du code de confiance.",
+  "Coding agents will start and get instructions without you checking them first. Text in a repository or a pull request could steer them. Use it only on code you trust.":
+    "Les agents de code démarreront et recevront des instructions sans que tu les vérifies. Le texte d'un dépôt ou d'une pull request pourrait les orienter. Utilise-le seulement sur du code de confiance.",
   "In a separate copy (its own branch)": "Dans une copie à part (sa propre branche)",
   "What should the agent do?": "Que doit faire l'agent ?",
   "Message to the coding agent": "Message à l'agent de code",
@@ -58,9 +62,9 @@ export const FR_CODE: Readonly<Record<string, string>> = {
   "Continue with another model": "Continuer avec un autre modèle",
   "Pick another model: the conversation goes along as a reference. If it read mail or the calendar, only a provider allowed to read them too sees it (Settings › AI).":
     "Choisis un autre modèle : la conversation l'accompagne en référence. Si elle a lu des mails ou l'agenda, seul un fournisseur autorisé à les lire aussi la voit (Réglages › IA).",
-  "Code mode runs these programs with your own sign-in. Orbit looks for them in the usual places; give a path if yours is elsewhere.":
-    "Le mode code lance ces programmes avec ta propre connexion. Orbit les cherche aux endroits habituels ; indique un chemin si le tien est ailleurs.",
-  "Path to {name}": "Chemin de {name}",
+  "Code mode runs these programs with your own sign-in. Orbit looks for them in the usual places; choose the program if yours is elsewhere.":
+    "Le mode code lance ces programmes avec ta propre connexion. Orbit les cherche aux endroits habituels ; choisis le programme si le tien est ailleurs.",
+  "Choose the program for {name}": "Choisir le programme de {name}",
   "Not found": "Introuvable",
   Saved: "Enregistré",
   "None reported yet.": "Aucun signalé pour l'instant.",
@@ -69,7 +73,9 @@ export const FR_CODE: Readonly<Record<string, string>> = {
   "This coding agent isn't installed.": "Cet agent de code n'est pas installé.",
   "The agent is still working: wait or stop it.":
     "L'agent travaille encore : attends ou arrête-le.",
-  "Give the full path to the program.": "Indique le chemin complet du programme.",
+  "This program doesn't exist.": "Ce programme n'existe pas.",
+  "Choose a program, not a folder.": "Choisis un programme, pas un dossier.",
+  "This file isn't a program.": "Ce fichier n'est pas un programme.",
   "The separate copy has uncommitted changes: commit or discard them first.":
     "La copie à part a des changements non validés : valide-les ou annule-les d'abord.",
   "Nothing to answer again.": "Rien à quoi répondre à nouveau.",

@@ -85,6 +85,7 @@ describe("CodeChildren", () => {
     fireEvent.click(
       screen.getByRole("checkbox", { name: "Automatic: start and steer sessions without asking" }),
     );
+    expect(screen.getByRole("alert").textContent).toContain("Use it only on code you trust.");
     const field = screen.getByRole("textbox", { name: "Message to the agent" });
     fireEvent.input(field, { target: { value: "Refais le parseur" } });
     fireEvent.keyDown(field, { key: "Enter" });

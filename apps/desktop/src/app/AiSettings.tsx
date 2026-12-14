@@ -1,6 +1,6 @@
 import Trash from "lucide-solid/icons/trash";
 import { createResource, createSignal, For, type JSX, Show } from "solid-js";
-import { type Agent, commands, type ProviderConfig, type Skill } from "../bindings";
+import { commands, type ProviderConfig, type Skill } from "../bindings";
 import { t } from "../i18n";
 import { BrandIcon } from "../ui/BrandIcon";
 import { field, NO_TEXT_ASSIST, smallButton, switchInput } from "../ui/inputs";
@@ -551,9 +551,9 @@ function Skills(): JSX.Element {
 /** The coding-agent CLIs Code mode can run: found automatically, or a path given here. */
 function CodingAgents(): JSX.Element {
   const [agents, { refetch }] = createResource(() => commands.codeAgents());
-  const save = async (agent: Agent, path: string) => {
+  const save = async (change: () => Promise<boolean | null>) => {
     try {
-      await commands.setCodeAgentPath(agent, path.trim() || null);
+      if ((await change()) === false) return;
       await refetch();
       showToast(t("Saved"), "success");
     } catch (failure) {
@@ -567,7 +567,7 @@ function CodingAgents(): JSX.Element {
         <h3 class="font-medium">{t("Coding agents")}</h3>
         <p class="mt-1 text-muted">
           {t(
-            "Code mode runs these programs with your own sign-in. Orbit looks for them in the usual places; give a path if yours is elsewhere.",
+            "Code mode runs these programs with your own sign-in. Orbit looks for them in the usual places; choose the program if yours is elsewhere.",
           )}
         </p>
       </div>
@@ -580,14 +580,25 @@ function CodingAgents(): JSX.Element {
                 {entry.path ?? t("Not found")}
               </span>
             </div>
-            <input
-              {...NO_TEXT_ASSIST}
-              aria-label={t("Path to {name}", { name: AGENT_NAMES[entry.agent] })}
-              placeholder={t("Automatic")}
-              class={field}
-              value={entry.custom ?? ""}
-              onChange={(event) => void save(entry.agent, event.currentTarget.value)}
-            />
+            <div class="flex gap-2">
+              <button
+                type="button"
+                aria-label={t("Choose the program for {name}", { name: AGENT_NAMES[entry.agent] })}
+                class={smallButton}
+                onClick={() => void save(() => commands.chooseCodeAgentPath(entry.agent))}
+              >
+                {t("Choose…")}
+              </button>
+              <Show when={entry.custom}>
+                <button
+                  type="button"
+                  class={smallButton}
+                  onClick={() => void save(() => commands.clearCodeAgentPath(entry.agent))}
+                >
+                  {t("Automatic")}
+                </button>
+              </Show>
+            </div>
           </div>
         )}
       </For>
