@@ -14,11 +14,18 @@ const DAYZ: RemoteFolder = {
   repo: "ssh://dev@box:2222/srv/orbit-dayz",
 };
 
-function mockVaults(remotes: RemoteFolder[] = []): Array<[string, unknown]> {
+const NOTES_TREE = {
+  vault: { id: "n1", path: "/Users/me/Documents/Orbit", name: "orbit/notes", notes: true },
+  files: [],
+  folders: [],
+  plain_files: [],
+};
+
+function mockVaults(remotes: RemoteFolder[] = [], trees: unknown[] = []): Array<[string, unknown]> {
   const calls: Array<[string, unknown]> = [];
   mockIPC((command, args) => {
     calls.push([command, args]);
-    if (command === "vault_trees") return [];
+    if (command === "vault_trees") return trees;
     if (command === "remote_folders") return remotes;
     if (command === "vault_watching") return true;
     if (command === "ssh_hosts") return ["dev@box"];
@@ -30,6 +37,20 @@ function mockVaults(remotes: RemoteFolder[] = []): Array<[string, unknown]> {
   });
   return calls;
 }
+
+describe("VaultSettings notes folder", () => {
+  it("shows the notes folder by its folder name and removes it after a confirm", async () => {
+    const calls = mockVaults([], [NOTES_TREE]);
+    render(() => <VaultSettings />);
+    expect(await screen.findByText("Orbit")).toBeTruthy();
+    expect(screen.queryByText("orbit/notes")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Remove vault Orbit" }));
+    expect(await screen.findByText("Remove the notes folder?")).toBeTruthy();
+    expect(screen.getByText(/New docs are kept in Orbit's database/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(calls).toContainEqual(["remove_vault", { id: "n1" }]));
+  });
+});
 
 describe("VaultSettings remote folders", () => {
   it("lists a remote folder with its host, its repo and a connection test", async () => {

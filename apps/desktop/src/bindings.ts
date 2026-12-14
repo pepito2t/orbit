@@ -121,7 +121,10 @@ export const commands = {
 	 *  `path`: a folder the user dropped on the window; without it, a folder picker opens.
 	 */
 	addVault: (path: string | null, options?: InvokeOptions) => __TAURI_INVOKE<Vault | null>("add_vault", { path }, options),
-	/**  Unmounts a vault: its docs leave Orbit, its files stay on disk. */
+	/**
+	 *  Unmounts a vault: its docs leave Orbit, its files stay on disk. The notes folder's docs
+	 *  stay in Orbit (`notes::remove`).
+	 */
 	removeVault: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_vault", { id }, options),
 	vaultWatching: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("vault_watching", undefined, options),
 	/**  Turning it back on rescans first: edits made while it was off show up at once. */
@@ -168,6 +171,8 @@ export const commands = {
 	moveNotesFolder: (options?: InvokeOptions) => __TAURI_INVOKE<string | null>("move_notes_folder", undefined, options),
 	/**  Whether the notes folder can be used (`true` when there is none). */
 	notesFolderAvailable: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("notes_folder_available", undefined, options),
+	/**  Whether the user removed the notes folder (and has not picked one since). */
+	notesFolderRemoved: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("notes_folder_removed", undefined, options),
 	/**  Looks for the notes folder again now. Returns whether it is available. */
 	retryNotesFolder: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("retry_notes_folder", undefined, options),
 	/**

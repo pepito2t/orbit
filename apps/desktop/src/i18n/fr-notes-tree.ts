@@ -21,4 +21,9 @@ export const FR_NOTES_TREE: Readonly<Record<string, string>> = {
   "Pick a file or a folder.": "Choisis un fichier ou un dossier.",
   "Something with that name is already there.": "Il y a déjà quelque chose avec ce nom ici.",
   "A folder can't go inside itself.": "Un dossier ne peut pas aller dans lui-même.",
+  "Remove notes folder": "Retirer le dossier de notes",
+  "Remove the notes folder?": "Retirer le dossier de notes ?",
+  "Orbit stops using and showing this folder. Your docs stay in Orbit, and their files stay on your disk at {path}, untouched. New docs are kept in Orbit's database until you choose a notes folder again in Settings.":
+    "Orbit n'utilise et n'affiche plus ce dossier. Tes docs restent dans Orbit, et leurs fichiers restent intacts sur ton disque dans {path}. Les nouveaux docs sont gardés dans la base de données d'Orbit jusqu'à ce que tu choisisses à nouveau un dossier de notes dans les Réglages.",
+  "Orbit notes": "Notes d'Orbit",
 };

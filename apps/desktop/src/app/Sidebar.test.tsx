@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { Block_Serialize } from "../bindings";
 import { repoAddRequest, requestRepoAdd } from "./git";
 import { initialLayout, navigate } from "./layout";
+import { pendingSaves } from "./pending-saves";
 import { Sidebar } from "./Sidebar";
 import { activeRoute, setSidebarOpen, sidebarOpen, updateLayout } from "./state";
 import { taskBoard } from "./trello";
@@ -241,5 +242,53 @@ describe("Sidebar", () => {
     fireEvent.input(field, { target: { value: "2027" } });
     fireEvent.keyDown(field, { key: "Enter" });
     await waitFor(() => expect(calls).toEqual([{ vault: "v1", parent: "Projets", name: "2027" }]));
+  });
+
+  it("removes the notes folder after saving open notes, and stops offering to choose one", async () => {
+    const calls: string[] = [];
+    let removed = false;
+    mockIPC((command, args) => {
+      if (command === "vault_trees")
+        return removed
+          ? []
+          : [
+              {
+                vault: {
+                  id: "n1",
+                  path: "/Users/me/Documents/Orbit",
+                  name: "orbit/notes",
+                  notes: true,
+                },
+                files: [{ id: "d1", path: "Plan.md" }],
+                folders: [],
+                plain_files: [],
+              },
+            ];
+      if (command === "notes_folder_removed") return removed;
+      if (command === "remove_vault") {
+        calls.push(`remove_vault ${(args as { id: string }).id}`);
+        removed = true;
+      }
+      if (command === "list_blocks") return [];
+      return null;
+    });
+    const flush = async () => {
+      calls.push("flush");
+    };
+    pendingSaves.add(flush);
+    updateLayout(() => initialLayout());
+    render(() => <Sidebar module="docs" />);
+    expect(await screen.findByRole("button", { name: "Orbit" })).toBeTruthy();
+    expect(screen.queryByText("orbit/notes")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Remove vault Orbit" }));
+    expect(await screen.findByText("Remove the notes folder?")).toBeTruthy();
+    expect(
+      screen.getByText(/their files stay on your disk at \/Users\/me\/Documents\/Orbit/),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(calls).toEqual(["flush", "remove_vault n1"]));
+    pendingSaves.delete(flush);
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Orbit" })).toBeNull());
+    expect(screen.queryByText("Choose the notes folder in Settings")).toBeNull();
   });
 });

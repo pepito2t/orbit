@@ -155,6 +155,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             notes::notes_folder,
             notes::move_notes_folder,
             notes::notes_folder_available,
+            notes::notes_folder_removed,
             notes::retry_notes_folder,
             search::search,
             notifications::notification_settings,

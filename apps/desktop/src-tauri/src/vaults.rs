@@ -649,7 +649,8 @@ pub async fn reveal_vault(
         .map_err(CommandError::internal)
 }
 
-/// Unmounts a vault: its docs leave Orbit, its files stay on disk.
+/// Unmounts a vault: its docs leave Orbit, its files stay on disk. The notes folder's docs
+/// stay in Orbit (`notes::remove`).
 #[tauri::command]
 #[specta::specta]
 pub async fn remove_vault(
@@ -661,13 +662,16 @@ pub async fn remove_vault(
 }
 
 async fn unmount(store: &Store, watchers: &VaultWatchers, id: Uuid) -> Result<(), CommandError> {
-    if store
+    if let Some(notes) = store
         .vaults()
         .notes_folder()
         .await?
-        .is_some_and(|notes| notes.id == id)
+        .filter(|notes| notes.id == id)
     {
-        return Err(CommandError::invalid("The notes folder can't be removed."));
+        watchers.forget(id);
+        crate::notes::remove(store, &notes).await?;
+        mark_seen(store).await;
+        return Ok(());
     }
     // A folder over SSH would otherwise be mounted again at the next launch.
     if let Some(vault) = store

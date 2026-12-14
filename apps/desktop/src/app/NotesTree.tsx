@@ -24,6 +24,7 @@ import { buildTree, type TreeFolder } from "./notes-tree";
 import { persistedSet } from "./persisted-set";
 import type { PlainKind } from "./plain-files";
 import { activeRoute, openBlock, openFile, setSettingsOpen, setSettingsSection } from "./state";
+import { removeVault, removeVaultMessage, removeVaultTitle, vaultLabel } from "./vault-removal";
 
 /** Folders start folded; vaults start open. */
 const [openFolders, toggleFolder] = persistedSet("orbit.notes.open-folders");
@@ -82,11 +83,12 @@ const PLAIN_ICONS: Record<PlainKind, typeof Sheet> = { base: TableProperties, cs
  */
 export function NotesTree(props: { fallback: JSX.Element }): JSX.Element {
   const [trees] = createResource(dataVersion, () => commands.vaultTrees());
+  const [notesRemoved] = createResource(dataVersion, () => commands.notesFolderRemoved());
   const hasFiles = () =>
     (ready(trees) ?? []).some((tree) => tree.files.length > 0 || tree.plain_files.length > 0);
   const notesFolderEmpty = () => {
     const loaded = ready(trees);
-    if (loaded === undefined) return false;
+    if (loaded === undefined || ready(notesRemoved) !== false) return false;
     const notes = loaded.find((tree) => tree.vault.notes);
     return (
       !notes ||
@@ -125,7 +127,7 @@ export function NotesTree(props: { fallback: JSX.Element }): JSX.Element {
   const remove = async (vault: Vault) => {
     setToRemove(null);
     try {
-      await commands.removeVault(vault.id);
+      await removeVault(vault);
       notifyDataChanged();
     } catch (failure) {
       console.error("remove_vault failed", failure);
@@ -247,7 +249,6 @@ export function NotesTree(props: { fallback: JSX.Element }): JSX.Element {
             { label: t("New base here"), run: () => void newBase(entry.vault, entry.path) },
           ];
     const vault = ready(trees)?.find((candidate) => candidate.vault.id === entry.vault)?.vault;
-    const removable = vault && !vault.notes ? vault : null;
     const changing: RowMenuItem[] =
       entry.kind !== "vault"
         ? [
@@ -257,8 +258,14 @@ export function NotesTree(props: { fallback: JSX.Element }): JSX.Element {
             },
             { label: t("Delete"), danger: true, run: () => setToTrash(entry) },
           ]
-        : removable
-          ? [{ label: t("Remove vault"), danger: true, run: () => setToRemove(removable) }]
+        : vault
+          ? [
+              {
+                label: vault.notes ? t("Remove notes folder") : t("Remove vault"),
+                danger: true,
+                run: () => setToRemove(vault),
+              },
+            ]
           : [];
     return [opening, creating, changing];
   };
@@ -371,11 +378,9 @@ export function NotesTree(props: { fallback: JSX.Element }): JSX.Element {
       <Dialog
         open={toRemove() !== null}
         onOpenChange={(open) => !open && setToRemove(null)}
-        title={t("Remove this vault?")}
+        title={removeVaultTitle(toRemove())}
       >
-        <p class="mb-4 text-muted">
-          {t("Its notes leave Orbit. The files stay on your disk, untouched.")}
-        </p>
+        <p class="mb-4 text-muted">{removeVaultMessage(toRemove())}</p>
         <div class="flex justify-end gap-2">
           <button
             type="button"
@@ -507,19 +512,17 @@ function VaultNode(props: {
           <Show when={open()} fallback={<Folder size={14} class="shrink-0" />}>
             <FolderOpen size={14} class="shrink-0" />
           </Show>
-          <span class="truncate">{props.tree.vault.name}</span>
+          <span class="truncate">{vaultLabel(props.tree.vault)}</span>
         </button>
         <CreateButtons actions={props.actions} vault={vault()} folder="" />
-        <Show when={!props.tree.vault.notes}>
-          <button
-            type="button"
-            aria-label={t("Remove vault {name}", { name: props.tree.vault.name })}
-            onClick={() => props.onRemove(props.tree.vault)}
-            class={hoverButton}
-          >
-            <X size={12} />
-          </button>
-        </Show>
+        <button
+          type="button"
+          aria-label={t("Remove vault {name}", { name: vaultLabel(props.tree.vault) })}
+          onClick={() => props.onRemove(props.tree.vault)}
+          class={hoverButton}
+        >
+          <X size={12} />
+        </button>
       </div>
       <Show when={open()}>
         <FolderContents folder={root()} vault={vault()} depth={0} actions={props.actions} />
