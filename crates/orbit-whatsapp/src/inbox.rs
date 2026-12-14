@@ -277,29 +277,26 @@ impl Inbox {
                 }
             }
             WhatsAppEvent::Status {
-                chat,
+                chat: _,
                 messages,
                 status,
             } => {
-                let Some(entry) = self.chats.get_mut(&chat) else {
-                    return Update::Nothing;
-                };
-                let mut moved = false;
-                for known in entry
-                    .messages
-                    .iter_mut()
-                    .filter(|known| known.outgoing && messages.contains(&known.id))
-                {
-                    if known.status < Some(status) {
-                        known.status = Some(status);
-                        moved = true;
+                // Matched by id in any chat: a receipt can name the person by their LID while
+                // the chat is kept under their phone number, or the other way round.
+                let mut moved = None;
+                for (id, entry) in &mut self.chats {
+                    for known in entry
+                        .messages
+                        .iter_mut()
+                        .filter(|known| known.outgoing && messages.contains(&known.id))
+                    {
+                        if known.status < Some(status) {
+                            known.status = Some(status);
+                            moved = Some(id.clone());
+                        }
                     }
                 }
-                if moved {
-                    Update::Changed(Some(chat))
-                } else {
-                    Update::Nothing
-                }
+                moved.map_or(Update::Nothing, |chat| Update::Changed(Some(chat)))
             }
             WhatsAppEvent::Muted { chat, until } => match self.chats.get_mut(&chat) {
                 Some(entry) => {
@@ -670,6 +667,20 @@ mod tests {
         let of = |id: &str| messages.iter().find(|known| known.id == id).unwrap().status;
         assert_eq!(of("a1"), Some(Delivery::Read));
         assert_eq!(of("a2"), None);
+    }
+
+    #[test]
+    fn a_receipt_naming_the_person_by_another_id_still_finds_the_message() {
+        let mut inbox = inbox();
+        let receipt = WhatsAppEvent::Status {
+            chat: "123456789012345@lid".into(),
+            messages: vec!["a1".into()],
+            status: Delivery::Delivered,
+        };
+        assert_eq!(inbox.apply(receipt, NOW), Update::Changed(Some(ANA.into())));
+        let messages = inbox.messages(ANA);
+        let sent = messages.iter().find(|known| known.id == "a1").unwrap();
+        assert_eq!(sent.status, Some(Delivery::Delivered));
     }
 
     #[test]

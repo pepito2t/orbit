@@ -35,6 +35,7 @@ CREATE TABLE IF NOT EXISTS messages (
     PRIMARY KEY (chat, id)
 );
 CREATE INDEX IF NOT EXISTS messages_by_time ON messages (chat, at, id);
+CREATE INDEX IF NOT EXISTS messages_by_id ON messages (id);
 CREATE TABLE IF NOT EXISTS complete (chat TEXT PRIMARY KEY);
 ";
 
@@ -415,27 +416,25 @@ impl MessageStore {
         Ok(())
     }
 
-    /// Moves the user's stored messages up to `status`; one already further along stays.
-    pub async fn set_status(
-        &self,
-        chat: &str,
-        ids: &[String],
-        status: Delivery,
-    ) -> Result<(), StoreError> {
+    /// Moves the user's stored messages up to `status`, whichever chat holds them (a receipt
+    /// may name the person by another id than the chat's); one already further along stays.
+    /// Returns how many messages it found.
+    pub async fn set_status(&self, ids: &[String], status: Delivery) -> Result<u64, StoreError> {
         let mut transaction = self.pool.begin().await?;
+        let mut found = 0;
         for id in ids {
-            sqlx::query(
+            found += sqlx::query(
                 "UPDATE messages SET status = MAX(COALESCE(status, 0), ?)
-                 WHERE chat = ? AND id = ? AND outgoing = 1",
+                 WHERE id = ? AND outgoing = 1",
             )
             .bind(delivery_rank(status))
-            .bind(chat)
             .bind(id)
             .execute(&mut *transaction)
-            .await?;
+            .await?
+            .rows_affected();
         }
         transaction.commit().await?;
-        Ok(())
+        Ok(found)
     }
 
     /// The phone said it has nothing older than what is stored.
@@ -733,11 +732,8 @@ pub(crate) mod tests {
         sent.voice = Some(voice.clone());
         store.insert(&[sent, message(ANA, "r1", 11)]).await.unwrap();
         let ids = ["s1".to_owned(), "r1".to_owned()];
-        store.set_status(ANA, &ids, Delivery::Read).await.unwrap();
-        store
-            .set_status(ANA, &ids, Delivery::Delivered)
-            .await
-            .unwrap();
+        assert_eq!(store.set_status(&ids, Delivery::Read).await.unwrap(), 1);
+        store.set_status(&ids, Delivery::Delivered).await.unwrap();
         let status = |id: &'static str| {
             let store = store.clone();
             async move { store.message_by_id(ANA, id).await.unwrap().unwrap().status }

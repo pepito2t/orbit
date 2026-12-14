@@ -12,6 +12,7 @@ pub mod inbox;
 pub mod link;
 pub mod live;
 pub mod store;
+pub mod ticks;
 
 use std::future::Future;
 use std::pin::Pin;

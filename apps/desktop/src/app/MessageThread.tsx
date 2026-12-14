@@ -230,7 +230,7 @@ function DeliveryTicks(props: { status: Delivery; plain?: boolean }): JSX.Elemen
       title={label()}
       class="flex"
       classList={{
-        "text-accent": !props.plain && props.status === "read",
+        "text-read-tick": !props.plain && props.status === "read",
         "text-muted": !props.plain && props.status !== "read",
       }}
     >

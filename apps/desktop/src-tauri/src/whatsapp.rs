@@ -54,6 +54,8 @@ const BACKFILL_REQUESTS: u32 = 60;
 const BACKFILL_PAUSE: Duration = Duration::from_secs(3);
 /// A profile photo is asked again after this long; each lookup is one more request WhatsApp sees.
 const PHOTO_MAX_AGE: Duration = Duration::from_secs(7 * 24 * 3600);
+/// "No photo" is asked again sooner: it may have been the wrong route, or a photo was added.
+const NO_PHOTO_MAX_AGE: Duration = Duration::from_secs(24 * 3600);
 const SIGN_OUT_TIMEOUT: Duration = Duration::from_secs(10);
 /// The address book arrives as one event per contact: their names are saved together.
 const NAMES_SAVE_DELAY: Duration = Duration::from_secs(2);
@@ -373,14 +375,20 @@ async fn keep(state: &WhatsAppState, event: &WhatsAppEvent) {
             .await
             .map(|()| 0),
         WhatsAppEvent::Status {
-            chat,
-            messages,
-            status,
+            messages, status, ..
         } => history
             .store()
-            .set_status(chat, messages, *status)
+            .set_status(messages, *status)
             .await
-            .map(|()| 0),
+            .inspect(|found| {
+                if *found == 0 {
+                    tracing::debug!(
+                        receipts = messages.len(),
+                        "WhatsApp receipt for no stored message of the user's"
+                    );
+                }
+            })
+            .map(|_| 0),
         _ => Ok(0),
     };
     if let Err(error) = kept {
@@ -1086,7 +1094,7 @@ fn photo_file(dir: &Path, chat: &str) -> PathBuf {
 }
 
 /// A chat's small profile photo, from the disk cache while it is fresh, else from WhatsApp. An
-/// empty file stands for "no photo", so that isn't asked again either.
+/// empty file stands for "no photo", so that isn't asked again for a day; a failure isn't kept.
 async fn cached_photo<F>(dir: &Path, chat: &str, fetch: F) -> Result<Option<Vec<u8>>, WhatsAppError>
 where
     F: Future<Output = Result<Option<Vec<u8>>, WhatsAppError>>,
@@ -1094,10 +1102,17 @@ where
     let file = photo_file(dir, chat);
     let fresh = tokio::fs::metadata(&file)
         .await
-        .and_then(|metadata| metadata.modified())
         .ok()
-        .and_then(|modified| modified.elapsed().ok())
-        .is_some_and(|age| age < PHOTO_MAX_AGE);
+        .and_then(|metadata| {
+            let max_age = if metadata.len() == 0 {
+                NO_PHOTO_MAX_AGE
+            } else {
+                PHOTO_MAX_AGE
+            };
+            let age = metadata.modified().ok()?.elapsed().ok()?;
+            Some(age < max_age)
+        })
+        .unwrap_or(false);
     if fresh {
         if let Ok(bytes) = tokio::fs::read(&file).await {
             return Ok((!bytes.is_empty()).then_some(bytes));
@@ -1781,6 +1796,30 @@ mod tests {
         assert_eq!(none.unwrap(), None);
         let still_none = cached_photo(&dir, CLUB, async { Err(WhatsAppError::Unreachable) }).await;
         assert_eq!(still_none.unwrap(), None);
+
+        // "No photo" is asked again after a day; a photo after a week.
+        let two_days_ago = std::time::SystemTime::now() - Duration::from_secs(2 * 24 * 3600);
+        let age = |chat: &str| {
+            std::fs::File::options()
+                .write(true)
+                .open(photo_file(&dir, chat))
+                .unwrap()
+                .set_modified(two_days_ago)
+                .unwrap();
+        };
+        age(CLUB);
+        age(ANA);
+        let found_later = cached_photo(&dir, CLUB, async { Ok(Some(vec![4])) }).await;
+        assert_eq!(found_later.unwrap(), Some(vec![4]));
+        let kept = cached_photo(&dir, ANA, async { Err(WhatsAppError::Unreachable) }).await;
+        assert_eq!(kept.unwrap(), Some(vec![1, 2, 3]));
+
+        // A failure isn't kept: the next look asks again.
+        const BEN: &str = "33600000002@s.whatsapp.net";
+        let failed = cached_photo(&dir, BEN, async { Err(WhatsAppError::Unreachable) }).await;
+        assert!(failed.is_err());
+        let retried = cached_photo(&dir, BEN, async { Ok(Some(vec![5])) }).await;
+        assert_eq!(retried.unwrap(), Some(vec![5]));
 
         std::fs::remove_dir_all(&dir).unwrap();
     }
