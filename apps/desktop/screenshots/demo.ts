@@ -2394,6 +2394,7 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
   notes_folder: () => "/Users/alex/Documents/Orbit",
   move_notes_folder: () => null,
   notes_folder_available: () => true,
+  notes_folder_removed: () => false,
   retry_notes_folder: () => true,
   mark_read: () => null,
   // The editor may normalise the doc and save it while a shot is taken (seen on Linux).
