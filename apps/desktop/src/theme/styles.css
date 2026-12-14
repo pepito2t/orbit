@@ -64,6 +64,7 @@
   --color-text: var(--text);
   --color-muted: var(--text-muted);
   --color-accent: var(--accent);
+  --color-read-tick: var(--read-tick);
   --color-accent-contrast: var(--accent-contrast);
   --color-on-color: var(--on-color);
   --color-danger: var(--danger);
