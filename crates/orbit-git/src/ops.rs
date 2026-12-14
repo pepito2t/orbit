@@ -411,6 +411,7 @@ impl Repo {
             "--include-untracked",
             "--no-color",
             "--no-ext-diff",
+            "--no-textconv",
             &name,
         ])?))
     }
@@ -515,6 +516,7 @@ impl Repo {
             "diff",
             "--no-color",
             "--no-ext-diff",
+            "--no-textconv",
             from,
             to,
             "--",
@@ -523,7 +525,7 @@ impl Repo {
 
     /// Who last changed each line: in the work tree, or as of `commit`.
     pub fn blame(&self, path: &str, commit: Option<&str>) -> Result<Vec<BlameLine>, GitError> {
-        let mut args = vec!["blame", "--porcelain"];
+        let mut args = vec!["blame", "--porcelain", "--no-textconv"];
         if let Some(commit) = commit {
             check_id(commit)?;
             args.push(commit);

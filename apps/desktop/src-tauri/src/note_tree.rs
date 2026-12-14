@@ -29,7 +29,7 @@ fn checked_name(name: &str) -> Result<&str, CommandError> {
 }
 
 /// A path inside a vault, `""` being the vault itself: never absolute, never climbing out.
-fn checked_path(path: &str) -> Result<&str, CommandError> {
+pub(crate) fn checked_path(path: &str) -> Result<&str, CommandError> {
     if path.is_empty() {
         return Ok(path);
     }
@@ -104,6 +104,7 @@ async fn rename_on_disk(vault: &Vault, from: &str, to: &str) -> Result<(), Comma
     let root = crate::remote_folders::local_root(vault)?;
     let (from, to) = (root.join(from), root.join(to));
     tokio::task::spawn_blocking(move || {
+        orbit_docs::resolve_inside(&root, &to)?;
         if !from.exists() {
             return Err(CommandError::NotFound);
         }
@@ -139,8 +140,10 @@ pub(crate) async fn create_folder(
     name: &str,
 ) -> Result<String, CommandError> {
     let path = join(checked_path(parent)?, checked_name(name)?);
-    let target = crate::remote_folders::local_root(vault)?.join(&path);
+    let root = crate::remote_folders::local_root(vault)?;
+    let target = root.join(&path);
     tokio::task::spawn_blocking(move || {
+        orbit_docs::resolve_inside(&root, &target)?;
         if target.exists() {
             return Err(already_there());
         }
@@ -243,7 +246,7 @@ fn trash_target(root: &Path, rel: &str) -> PathBuf {
 }
 
 fn move_to_trash(root: &Path, rel: &str) -> std::io::Result<()> {
-    let target = trash_target(root, rel);
+    let target = orbit_docs::resolve_inside(root, &trash_target(root, rel))?;
     if let Some(parent) = target.parent() {
         std::fs::create_dir_all(parent)?;
     }
@@ -406,6 +409,9 @@ mod tests {
             ".obsidian",
             "a/.trash",
             "C:\\x",
+            "..\\..\\AppData\\Startup",
+            "a\\b",
+            "C:",
             "a/",
             " a",
         ] {

@@ -184,12 +184,15 @@ pub fn write_file(host: &str, root: &str, rel_path: &str, text: &str) -> Result<
 }
 
 /// The temporary copy keeps the file's mode (`cat >` truncates it in place), and is renamed
-/// only once it holds every byte sent: a dropped connection must not leave half a note.
+/// only once it holds every byte sent: a dropped connection must not leave half a note. `mktemp`
+/// picks an unguessable name another user of a shared folder cannot plant a symlink at; a new
+/// file gets the umask's mode rather than mktemp's 0600.
 fn write_script(root: &str, rel_path: &str, len: usize) -> String {
     format!(
-        "cd -- {} && t=\"$(dirname -- {path})/.orbit-$$.tmp\" && \
-         {{ cp -p -- {path} \"$t\" 2>/dev/null; cat > \"$t\" && [ \"$(wc -c < \"$t\")\" -eq {len} ] \
-         || {{ rm -f -- \"$t\"; exit 1; }}; }} && mv -f -- \"$t\" {path} && \
+        "cd -- {} && t=\"$(mktemp \"$(dirname -- {path})/.orbit-XXXXXX\")\" || exit 1; \
+         trap 'rm -f -- \"$t\"' EXIT; trap 'exit 1' HUP INT TERM; \
+         {{ cp -p -- {path} \"$t\" 2>/dev/null || chmod \"$(printf %o $((0666 & ~$(umask))))\" \"$t\"; \
+         cat > \"$t\" && [ \"$(wc -c < \"$t\")\" -eq {len} ]; }} && mv -f -- \"$t\" {path} && \
          find {path} -maxdepth 0 -printf '%T@'",
         shell_quote(root),
         path = inside(rel_path)
@@ -279,6 +282,57 @@ mod tests {
     }
 
     #[test]
+    fn a_write_uses_an_unguessable_temporary_file_and_keeps_modes() {
+        use std::os::unix::fs::PermissionsExt;
+        let script = write_script("/vault", "Plan.md", 3);
+        assert!(script.contains("mktemp") && !script.contains("$$"));
+        let base = folder();
+        let root = base.to_string_lossy();
+        let mode = |path: &str| {
+            std::fs::metadata(base.join(path))
+                .unwrap()
+                .permissions()
+                .mode()
+                & 0o777
+        };
+        std::fs::set_permissions(base.join("Home.md"), std::fs::Permissions::from_mode(0o640))
+            .unwrap();
+        let umask = |script: String| format!("umask 022; {script}");
+        sh(&umask(write_script(&root, "Home.md", 3)), Some("abc"));
+        assert_eq!(mode("Home.md"), 0o640);
+        sh(
+            &umask(write_script(&root, "Projects/New.md", 3)),
+            Some("new"),
+        );
+        assert_eq!(
+            std::fs::read_to_string(base.join("Projects/New.md")).unwrap(),
+            "new"
+        );
+        assert_eq!(mode("Projects/New.md"), 0o644);
+        // A short read leaves the note as it was, and no temporary file behind.
+        let mut command = Command::new("sh");
+        command.args(["-c", &write_script(&root, "Home.md", 9)]);
+        assert!(run_bytes(command, Some("abc")).is_err());
+        assert_eq!(
+            std::fs::read_to_string(base.join("Home.md")).unwrap(),
+            "abc"
+        );
+        let leftovers = std::fs::read_dir(&base)
+            .unwrap()
+            .filter(|entry| {
+                entry
+                    .as_ref()
+                    .unwrap()
+                    .file_name()
+                    .to_string_lossy()
+                    .starts_with(".orbit-")
+            })
+            .count();
+        assert_eq!(leftovers, 0);
+        std::fs::remove_dir_all(base).unwrap();
+    }
+
+    #[test]
     fn a_write_replaces_the_file_and_reports_its_new_time() {
         let base = folder();
         let root = base.to_string_lossy();
@@ -307,7 +361,7 @@ mod tests {
                     .unwrap()
                     .file_name()
                     .to_string_lossy()
-                    .ends_with(".tmp")
+                    .starts_with(".orbit-")
             })
             .count();
         assert_eq!(leftovers, 0);

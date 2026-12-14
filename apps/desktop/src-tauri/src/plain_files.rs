@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use orbit_core::ports::VaultRepository;
 use orbit_core::{FileKind, Uuid};
-use orbit_docs::{modified_ms, note_file_name, write_atomic};
+use orbit_docs::{modified_ms, note_file_name, write_inside};
 use orbit_store::Store;
 use orbit_sync::safe_rel_path;
 use tauri::State;
@@ -70,7 +70,7 @@ fn write(root: &Path, rel_path: &str, text: &str, expected_ms: f64) -> Result<f6
     if modified_ms(&path).map_err(crate::error::conflict_if_gone)? as f64 != expected_ms {
         return Err(CommandError::Conflict);
     }
-    Ok(write_atomic(&path, text)? as f64)
+    Ok(write_inside(root, &path, text)? as f64)
 }
 
 /// `Name.base` in `folder`, else `Name 2.base`…: the first name no file has.
@@ -100,7 +100,7 @@ fn create(
         let path = inside(root, &rel_path)?;
         match std::fs::File::create_new(&path) {
             Ok(_) => {
-                write_atomic(&path, text)?;
+                write_inside(root, &path, text)?;
                 return Ok(rel_path);
             }
             Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}

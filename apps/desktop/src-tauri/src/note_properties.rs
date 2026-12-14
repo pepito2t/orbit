@@ -5,7 +5,7 @@ use std::path::Path;
 
 use orbit_core::ports::VaultRepository;
 use orbit_core::Uuid;
-use orbit_docs::{split_front_matter, write_atomic};
+use orbit_docs::{resolve_inside, split_front_matter, write_atomic};
 use orbit_store::Store;
 use tauri::State;
 
@@ -135,8 +135,9 @@ async fn write_properties(store: &Store, id: Uuid, properties: String) -> Result
     let location = vault_location(store, id)
         .await?
         .ok_or_else(|| CommandError::invalid("This note is not a file."))?;
-    let path = location.path;
+    let (root, path) = (location.root, location.path);
     tokio::task::spawn_blocking(move || {
+        let path = resolve_inside(&root, &path)?;
         let text = std::fs::read_to_string(&path)?;
         let next = with_properties(&text, &properties)?;
         if next != text {
@@ -181,10 +182,7 @@ async fn create_note(
     properties: String,
 ) -> Result<Uuid, CommandError> {
     let vault = vault_root(store, vault).await?;
-    if folder
-        .split('/')
-        .any(|part| part.starts_with('.') || (part.is_empty() && !folder.is_empty()))
-    {
+    if crate::note_tree::checked_path(&folder).is_err() {
         return Err(CommandError::invalid("Pick a folder of the notes folder."));
     }
     let place = NotePlace {

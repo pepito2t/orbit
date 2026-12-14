@@ -412,7 +412,10 @@ impl OrbitServer {
         if vault.remote().is_some() {
             return Ok(Some(None));
         }
-        Ok(Some(Some(Path::new(&vault.path).join(&file.rel_path))))
+        // Resolved once: the read and the write then never follow a link out of the vault.
+        let root = Path::new(&vault.path);
+        let path = orbit_docs::resolve_inside(root, &root.join(&file.rel_path)).map_err(fail)?;
+        Ok(Some(Some(path)))
     }
 
     async fn markdown_of(&self, id: Uuid) -> Result<String, String> {

@@ -7,7 +7,7 @@ use std::path::Path;
 
 use orbit_core::Uuid;
 
-use crate::files::{modified_ms, write_atomic};
+use crate::files::{modified_ms, write_inside};
 
 pub const NOTE_ID_KEY: &str = "orbit-id";
 /// The doc version the file was written from (ADR 0026).
@@ -151,7 +151,7 @@ pub fn write_new_note(folder: &Path, title: &str, id: Uuid, body: &str) -> io::R
                 }
             }
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
-                let modified_ms = write_atomic(&path, &text)?;
+                let modified_ms = write_inside(folder, &path, &text)?;
                 if fs::read_to_string(&path)? != text {
                     return Err(io::Error::new(
                         io::ErrorKind::InvalidData,

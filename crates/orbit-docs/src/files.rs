@@ -1,6 +1,6 @@
 use std::fs;
 use std::io::{self, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
 use orbit_core::FileKind;
@@ -13,8 +13,8 @@ pub struct ScannedFile {
 }
 
 /// Every file of one of `kinds` under `root`, skipping hidden entries (`.obsidian`, `.trash`,
-/// `.git`…) and `node_modules`. Symlinked files are listed; symlinked folders are not followed,
-/// so a link loop cannot hang the scan.
+/// `.git`…) and `node_modules`. Symlinked files are listed when they point inside `root`;
+/// symlinked folders are not followed, so a link loop cannot hang the scan.
 pub fn scan_files(root: &Path, kinds: &[FileKind]) -> io::Result<Vec<ScannedFile>> {
     scan(root, kinds, &mut |_, error| Err(error))
 }
@@ -42,6 +42,7 @@ fn or_skip<T>(result: io::Result<T>, path: &Path, on_error: &mut OnError) -> io:
 }
 
 fn scan(root: &Path, kinds: &[FileKind], on_error: &mut OnError) -> io::Result<Vec<ScannedFile>> {
+    let real_root = fs::canonicalize(root)?;
     let mut found = Vec::new();
     let mut pending = vec![root.to_path_buf()];
     while let Some(dir) = pending.pop() {
@@ -71,7 +72,7 @@ fn scan(root: &Path, kinds: &[FileKind], on_error: &mut OnError) -> io::Result<V
                     pending.push(path);
                 }
             } else if FileKind::of(&name).is_some_and(|kind| kinds.contains(&kind))
-                && (file_type.is_file() || is_linked_file(&path))
+                && (file_type.is_file() || is_linked_file(&real_root, &path))
             {
                 let Ok(relative) = path.strip_prefix(root) else {
                     continue;
@@ -109,8 +110,41 @@ pub fn skips_folder(name: &str) -> bool {
     name.starts_with('.') || name == "node_modules"
 }
 
-fn is_linked_file(path: &Path) -> bool {
-    fs::metadata(path).is_ok_and(|metadata| metadata.is_file())
+fn is_linked_file(real_root: &Path, path: &Path) -> bool {
+    fs::canonicalize(path).is_ok_and(|real| real.starts_with(real_root) && real.is_file())
+}
+
+/// `path` with every symlink resolved, if it stays inside `root`: a vault may hold a link to
+/// `~/.bashrc`, and nothing of a vault is ever read or written through it. A part of `path` that
+/// does not exist yet resolves through its closest existing folder.
+pub fn resolve_inside(root: &Path, path: &Path) -> io::Result<PathBuf> {
+    let outside = || {
+        io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "path is outside the folder",
+        )
+    };
+    let real_root = fs::canonicalize(root)?;
+    let mut existing = path;
+    let mut missing = Vec::new();
+    while fs::symlink_metadata(existing).is_err_and(|error| error.kind() == io::ErrorKind::NotFound)
+    {
+        // `..` or a root has no file name: refused rather than guessed at.
+        missing.push(existing.file_name().ok_or_else(outside)?);
+        existing = existing.parent().ok_or_else(outside)?;
+    }
+    let mut real = fs::canonicalize(existing)?;
+    real.extend(missing.iter().rev());
+    if real.starts_with(&real_root) {
+        Ok(real)
+    } else {
+        Err(outside())
+    }
+}
+
+/// `write_atomic` for a file of the folder `root`, refused when the path leads outside it.
+pub fn write_inside(root: &Path, path: &Path, contents: &str) -> io::Result<i64> {
+    write_atomic(&resolve_inside(root, path)?, contents)
 }
 
 /// iCloud evicts a note to `.Name.md.icloud` until it is opened again: the note still exists.
@@ -290,11 +324,51 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
+    fn links_out_of_the_vault_are_neither_listed_nor_written() {
+        let dir = temp_vault();
+        let outside =
+            std::env::temp_dir().join(format!("orbit-outside-{}", orbit_core::Uuid::now_v7()));
+        fs::create_dir_all(&outside).unwrap();
+        fs::write(outside.join(".bashrc.md"), "keep").unwrap();
+        std::os::unix::fs::symlink(outside.join(".bashrc.md"), dir.join("Idees.md")).unwrap();
+        std::os::unix::fs::symlink(&outside, dir.join("Dehors")).unwrap();
+        let paths: Vec<String> = scan_files(&dir, &[FileKind::Markdown])
+            .unwrap()
+            .into_iter()
+            .map(|file| file.rel_path)
+            .collect();
+        assert!(!paths.contains(&"Idees.md".to_owned()));
+        for path in [
+            dir.join("Idees.md"),
+            dir.join("Dehors/new.md"),
+            dir.join("Dehors/a/b.md"),
+            dir.join("../x.md"),
+        ] {
+            let error = write_inside(&dir, &path, "pwned").unwrap_err();
+            assert_eq!(
+                error.kind(),
+                io::ErrorKind::PermissionDenied,
+                "{}",
+                path.display()
+            );
+        }
+        assert_eq!(
+            fs::read_to_string(outside.join(".bashrc.md")).unwrap(),
+            "keep"
+        );
+        assert!(!outside.join("new.md").exists());
+        write_inside(&dir, &dir.join("Projets/Nouveau.md"), "ok").unwrap();
+        fs::remove_dir_all(dir).ok();
+        fs::remove_dir_all(outside).ok();
+    }
+
+    #[cfg(unix)]
+    #[test]
     fn writing_a_symlinked_note_keeps_the_link() {
         let dir = temp_vault();
         let link = dir.join("Lien.md");
         std::os::unix::fs::symlink(dir.join("Projets/Plan.md"), &link).unwrap();
-        write_atomic(&link, "nouveau plan").unwrap();
+        write_inside(&dir, &link, "nouveau plan").unwrap();
         assert!(fs::symlink_metadata(&link)
             .unwrap()
             .file_type()

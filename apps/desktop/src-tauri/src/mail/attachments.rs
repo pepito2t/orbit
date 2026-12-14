@@ -50,6 +50,55 @@ pub(crate) fn write_new(dir: &Path, name: &str, data: &[u8]) -> std::io::Result<
     Err(std::io::ErrorKind::AlreadyExists.into())
 }
 
+/// The `com.apple.quarantine` value browsers give a download: flags, hex time, agent, no event id.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn quarantine_value(unix_seconds: u64) -> String {
+    format!("0081;{unix_seconds:08x};Orbit;")
+}
+
+/// The `Zone.Identifier` stream of a file from the Internet zone.
+#[cfg_attr(not(windows), allow(dead_code))]
+const ZONE_IDENTIFIER: &str = "[ZoneTransfer]\r\nZoneId=3\r\n";
+
+/// Marks a saved attachment as downloaded from the Internet, so Gatekeeper or SmartScreen checks
+/// it before it runs. Saving still succeeds when the mark can't be set.
+fn mark_downloaded(path: &Path) {
+    if let Err(error) = mark_from_internet(path) {
+        tracing::warn!(%error, "couldn't mark a saved attachment as downloaded");
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn mark_from_internet(path: &Path) -> std::io::Result<()> {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs());
+    // The system `xattr` tool: setting the attribute directly would need unsafe FFI.
+    let status = std::process::Command::new("/usr/bin/xattr")
+        .arg("-w")
+        .arg("com.apple.quarantine")
+        .arg(quarantine_value(now))
+        .arg(path)
+        .status()?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(std::io::Error::other(format!("xattr failed: {status}")))
+    }
+}
+
+#[cfg(windows)]
+fn mark_from_internet(path: &Path) -> std::io::Result<()> {
+    let mut stream = path.as_os_str().to_owned();
+    stream.push(":Zone.Identifier");
+    std::fs::write(stream, ZONE_IDENTIFIER)
+}
+
+#[cfg(not(any(target_os = "macos", windows)))]
+fn mark_from_internet(_path: &Path) -> std::io::Result<()> {
+    Ok(())
+}
+
 /// Downloads attachment `index` of `message` and writes it in `dir`; returns where.
 pub(crate) async fn save_attachment(
     store: &Store,
@@ -76,10 +125,12 @@ pub(crate) async fn save_attachment(
         .map_err(|error| CommandError::invalid(describe(&error)))?
         .ok_or_else(|| CommandError::invalid("This attachment is no longer on the server."))?;
     let dir = dir.to_owned();
-    tokio::task::spawn_blocking(move || write_new(&dir, &name, &data))
-        .await
-        .map_err(CommandError::internal)?
-        .map_err(CommandError::internal)
+    tokio::task::spawn_blocking(move || {
+        write_new(&dir, &name, &data).inspect(|path| mark_downloaded(path))
+    })
+    .await
+    .map_err(CommandError::internal)?
+    .map_err(CommandError::internal)
 }
 
 /// Saves an attachment to Downloads and shows it in the file manager.
@@ -140,6 +191,25 @@ mod tests {
             dir.join("passwd")
         );
         assert_eq!(write_new(&dir, "..", b"").unwrap(), dir.join("attachment"));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn downloaded_marks_match_what_browsers_write() {
+        assert_eq!(quarantine_value(0x6750_a1b2), "0081;6750a1b2;Orbit;");
+        assert_eq!(quarantine_value(0x10), "0081;00000010;Orbit;");
+        assert_eq!(ZONE_IDENTIFIER, "[ZoneTransfer]\r\nZoneId=3\r\n");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_saved_attachment_carries_the_internet_zone() {
+        let dir = scratch_dir("zone");
+        let path = write_new(&dir, "facture.pdf.exe", b"MZ").unwrap();
+        mark_from_internet(&path).unwrap();
+        let mut stream = path.as_os_str().to_owned();
+        stream.push(":Zone.Identifier");
+        assert_eq!(std::fs::read_to_string(stream).unwrap(), ZONE_IDENTIFIER);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

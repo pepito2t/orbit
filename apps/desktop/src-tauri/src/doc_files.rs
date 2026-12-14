@@ -47,11 +47,14 @@ async fn folder_of(store: &Store, root: &Path, id: Uuid) -> Result<PathBuf, Comm
         .await?
         .ok_or(CommandError::NotFound)?;
     Ok(match vault_location(store, id).await? {
-        Some(location) => location
-            .path
-            .parent()
-            .unwrap_or(Path::new(""))
-            .join(ATTACHMENTS_DIR),
+        Some(location) => orbit_docs::resolve_inside(
+            &location.root,
+            &location
+                .path
+                .parent()
+                .unwrap_or(Path::new(""))
+                .join(ATTACHMENTS_DIR),
+        )?,
         None => root.join(id.to_string()),
     })
 }
