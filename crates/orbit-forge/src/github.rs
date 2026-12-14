@@ -256,9 +256,8 @@ impl GitHub {
 
     /// The web host items live on (what their ids derive from).
     pub fn host(&self) -> String {
-        let without_scheme = self.api.split("://").nth(1).unwrap_or(&self.api);
-        let host = without_scheme.split('/').next().unwrap_or(without_scheme);
-        host.strip_prefix("api.").unwrap_or(host).to_owned()
+        let host = crate::host_of(&self.api);
+        host.strip_prefix("api.").map(str::to_owned).unwrap_or(host)
     }
 
     fn request(

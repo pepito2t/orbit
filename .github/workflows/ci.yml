@@ -112,6 +112,23 @@ jobs:
       - uses: ./.github/actions/setup
       - run: cargo clippy --workspace --all-targets -- -D warnings
 
+  # Known advisories in dependencies. Not in ci-ok on purpose: a new advisory lands without any
+  # change here, and must not block every pull request until it is dealt with.
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
+        with:
+          tool: cargo-deny@0.22.3
+      - run: cargo deny check advisories
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      # Reads pnpm-lock.yaml only: no install needed.
+      - run: pnpm audit --prod --audit-level high
+
   # The one check to require: skipped jobs pass, a failed or cancelled one fails it.
   ci-ok:
     needs: [changes, frontend, lint, test-build, compile]

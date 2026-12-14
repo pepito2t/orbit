@@ -143,6 +143,18 @@ pub fn checked_base(url: &str) -> Result<String, ForgeError> {
     orbit_ai::checked_base(url).map_err(|_| ForgeError::InsecureUrl)
 }
 
+/// The host of an address [`checked_base`] accepted, port included when it has one.
+pub(crate) fn host_of(api: &str) -> String {
+    match reqwest::Url::parse(api) {
+        Ok(url) => match (url.host_str(), url.port()) {
+            (Some(host), Some(port)) => format!("{host}:{port}"),
+            (Some(host), None) => host.to_owned(),
+            (None, _) => String::new(),
+        },
+        Err(_) => String::new(),
+    }
+}
+
 pub(crate) fn http() -> Result<reqwest::Client, ForgeError> {
     Ok(reqwest::Client::builder()
         .timeout(TIMEOUT)
@@ -372,6 +384,20 @@ mod tests {
         ));
         assert!(checked_base("http://localhost:8080/api/v4").is_ok());
         assert!(checked_base("http://[::1]:8080").is_ok());
+        for refused in [
+            "https://token@git.example.ch",
+            "https://user:pass@git.example.ch/api/v4",
+            "https://",
+            "git.example.ch/api/v3",
+            "ftp://git.example.ch",
+        ] {
+            assert!(checked_base(refused).is_err(), "{refused}");
+        }
+        assert_eq!(
+            host_of("https://git.example.ch:8443/api/v4"),
+            "git.example.ch:8443"
+        );
+        assert_eq!(host_of("https://api.github.com"), "api.github.com");
         for sneaky in [
             "http://localhost.evil.com",
             "http://127.0.0.1.evil.com",

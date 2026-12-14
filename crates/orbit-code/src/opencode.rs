@@ -1,4 +1,4 @@
-//! opencode: `opencode serve` on 127.0.0.1 with a random port and a random password, driven
+//! opencode: `opencode serve` on 127.0.0.1 with a port it picks itself and a random password, driven
 //! through its v2 HTTP API (`/api/…`) and its event stream (SSE). Shapes come from the
 //! OpenAPI spec of opencode 2.x; anything not understood is skipped by the parser.
 
@@ -151,13 +151,6 @@ impl OpencodeParser {
     }
 }
 
-/// A free port on this machine, picked by the system.
-fn free_port() -> Result<u16, CodeError> {
-    Ok(std::net::TcpListener::bind("127.0.0.1:0")?
-        .local_addr()?
-        .port())
-}
-
 #[derive(Clone)]
 struct Api {
     http: reqwest::Client,
@@ -189,18 +182,17 @@ pub(crate) async fn run(
     if let Some(id) = &launch.resume {
         checked_id(id)?;
     }
-    let port = free_port()?;
     let password = secret();
     let mut with_password = launch.clone();
     // v2 reads OPENCODE_PASSWORD; older servers OPENCODE_SERVER_PASSWORD.
     for name in ["OPENCODE_PASSWORD", "OPENCODE_SERVER_PASSWORD"] {
         with_password.env.push((name.into(), password.clone()));
     }
-    let args: Vec<String> = ["serve", "--hostname", "127.0.0.1", "--port"]
+    // Port 0: opencode binds a free port itself and prints it. Picking one here and handing it
+    // over would leave a gap where another local process could take it and get the password.
+    let args: Vec<String> = ["serve", "--hostname", "127.0.0.1", "--port", "0"]
         .map(str::to_owned)
-        .into_iter()
-        .chain([port.to_string()])
-        .collect();
+        .into();
     let mut child = process::spawn(&with_password, &args)?;
     let stderr = process::stderr_tail(
         child
@@ -216,7 +208,7 @@ pub(crate) async fn run(
     );
     let mut api = Api {
         http: reqwest::Client::builder().no_proxy().build()?,
-        base: format!("http://127.0.0.1:{port}"),
+        base: String::new(),
         password,
     };
     let result = tokio::select! {
@@ -233,23 +225,32 @@ pub(crate) async fn run(
     })
 }
 
-/// The address the server prints (`server listening on http://127.0.0.1:…`), when it says
-/// one; only an address on this machine is taken.
+/// The address the server prints (`server listening on http://127.0.0.1:…`); only an address
+/// on this machine is taken.
 fn announced_url(stdout: tokio::process::ChildStdout) -> watch::Receiver<Option<String>> {
     let (sender, receiver) = watch::channel(None);
     tokio::spawn(async move {
         let mut stdout = BufReader::new(stdout);
         while let Some(line) = process::next_line_lossy(&mut stdout, process::LINE_CAP).await {
-            let Some((_, url)) = line.split_once("listening on ") else {
-                continue;
-            };
-            let url = url.trim().trim_end_matches('/');
-            if url.starts_with("http://127.0.0.1:") || url.starts_with("http://localhost:") {
-                let _ = sender.send(Some(url.to_owned()));
+            if let Some(url) = listening_address(&line) {
+                let _ = sender.send(Some(url));
             }
         }
     });
     receiver
+}
+
+/// `http://127.0.0.1:<port>` (or `localhost`) from a `listening on` line, nothing else.
+fn listening_address(line: &str) -> Option<String> {
+    let (_, url) = line.split_once("listening on ")?;
+    let url = reqwest::Url::parse(url.trim()).ok()?;
+    let host = url.host_str()?;
+    let local = matches!(host, "127.0.0.1" | "localhost");
+    let bare = url.username().is_empty() && url.password().is_none() && url.path() == "/";
+    match (url.scheme(), url.port()) {
+        ("http", Some(port)) if local && bare && port != 0 => Some(format!("http://{host}:{port}")),
+        _ => None,
+    }
 }
 
 async fn turn(
@@ -324,9 +325,12 @@ async fn ready(
         if let Some(url) = announced.borrow().clone() {
             api.base = url;
         }
-        if let Ok(response) = api.get("/api/info").send().await {
-            if response.status().is_success() {
-                return Ok(());
+        // Nothing (not even the password) is sent before the server has said where it listens.
+        if !api.base.is_empty() {
+            if let Ok(response) = api.get("/api/info").send().await {
+                if response.status().is_success() {
+                    return Ok(());
+                }
             }
         }
         if started.elapsed() > READY_TIMEOUT {
@@ -397,5 +401,28 @@ mod tests {
         assert_eq!(permission_rules(Mode::Auto)[0]["action"], "*");
         assert!(checked_id("ses_01J/../x").is_err());
         assert!(checked_id("ses_01JX-a").is_ok());
+    }
+
+    #[test]
+    fn only_a_local_announced_address_is_taken() {
+        assert_eq!(
+            listening_address("opencode server listening on http://127.0.0.1:44037\n").as_deref(),
+            Some("http://127.0.0.1:44037")
+        );
+        assert_eq!(
+            listening_address("server listening on http://localhost:4096/").as_deref(),
+            Some("http://localhost:4096")
+        );
+        for refused in [
+            "starting up",
+            "server listening on http://example.com:4096",
+            "server listening on http://127.0.0.1.evil.com:4096",
+            "server listening on http://user@127.0.0.1:4096",
+            "server listening on https://127.0.0.1:4096",
+            "server listening on http://127.0.0.1",
+            "server listening on http://127.0.0.1:4096/elsewhere",
+        ] {
+            assert_eq!(listening_address(refused), None, "{refused}");
+        }
     }
 }
