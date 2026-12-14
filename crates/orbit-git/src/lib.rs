@@ -364,7 +364,14 @@ impl Repo {
     /// Lines added and removed per changed file: staged (index vs HEAD) or not (work tree vs
     /// index). Untracked and binary files are left out.
     pub fn line_counts(&self, staged: bool) -> Result<Vec<LineCount>, GitError> {
-        let mut args = vec!["diff", "--numstat", "-z", "--no-renames", "--no-ext-diff"];
+        let mut args = vec![
+            "diff",
+            "--numstat",
+            "-z",
+            "--no-renames",
+            "--no-ext-diff",
+            "--no-textconv",
+        ];
         if staged {
             args.push("--cached");
         }
@@ -399,6 +406,7 @@ impl Repo {
                         "diff",
                         "--no-color",
                         "--no-ext-diff",
+                        "--no-textconv",
                         "--no-index",
                         "--",
                         "/dev/null",
@@ -414,12 +422,20 @@ impl Repo {
                 "diff",
                 "--no-color",
                 "--no-ext-diff",
+                "--no-textconv",
                 "--cached",
                 "--",
                 path,
             ])?
         } else {
-            self.git(&["diff", "--no-color", "--no-ext-diff", "--", path])?
+            self.git(&[
+                "diff",
+                "--no-color",
+                "--no-ext-diff",
+                "--no-textconv",
+                "--",
+                path,
+            ])?
         };
         Ok(parse_diff(&output)
             .into_iter()
@@ -434,6 +450,7 @@ impl Repo {
             "show",
             "--no-color",
             "--no-ext-diff",
+            "--no-textconv",
             "--format=",
             id,
         ])?))
@@ -575,14 +592,18 @@ const GIT_ENV: [(&str, &str); 5] = [
     ("LC_ALL", "C"),
 ];
 
+/// Set on every git run, over the repository's own config: paths as they are (`café.md`), not
+/// octal-escaped in quotes, and no `core.fsmonitor` program, which a repository from an archive
+/// could name to run code at the first `git status`.
+const CONFIG: [&str; 4] = ["-c", "core.quotePath=false", "-c", "core.fsmonitor=false"];
+
 fn local_command(at: &Path, args: &[&str], env: &[(&str, &str)]) -> Command {
     let mut command = Command::new("git");
     hide_console(&mut command);
     command
         .arg("-C")
         .arg(at)
-        // Paths as they are (`café.md`), not octal-escaped in quotes.
-        .args(["-c", "core.quotePath=false"])
+        .args(CONFIG)
         .args(args)
         .envs(env.iter().copied())
         .stdin(Stdio::null())
@@ -661,8 +682,7 @@ fn remote_command(host: &str, at: &Path, args: &[&str], env: &[(&str, &str)]) ->
     }
     line.push_str(" git -C ");
     line.push_str(&shell_quote(&at.to_string_lossy()));
-    line.push_str(" -c core.quotePath=false");
-    for arg in args {
+    for arg in CONFIG.iter().chain(args) {
         line.push(' ');
         line.push_str(&shell_quote(arg));
     }
@@ -755,8 +775,32 @@ fn is_ssh(command: &Command) -> bool {
     command.get_program() == "ssh"
 }
 
+/// `text` with the credentials of every URL in it (`https://user:token@host`) replaced by
+/// `***`: git quotes remote URLs in its errors, and those are shown to the user.
+fn redact_credentials(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(scheme_end) = rest.find("://") {
+        let (head, tail) = rest.split_at(scheme_end + 3);
+        out.push_str(head);
+        let authority_end = tail
+            .find(|c: char| c == '/' || c.is_whitespace() || matches!(c, '\'' | '"' | '<' | '>'))
+            .unwrap_or(tail.len());
+        match tail[..authority_end].rfind('@') {
+            Some(at) => {
+                out.push_str("***");
+                rest = &tail[at..];
+            }
+            None => rest = tail,
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
 /// ssh exits with 255 when it fails itself; any other code is the remote git's.
 fn failure(over_ssh: bool, code: i32, stderr: &str) -> GitError {
+    let stderr = redact_credentials(stderr);
     let message = stderr.trim();
     if over_ssh && code == 255 {
         return if message.contains("Permission denied") {
@@ -866,7 +910,9 @@ fn run_with_timeout(mut command: Command, timeout: Duration) -> Result<(), GitEr
                 return Err(
                     match failure(over_ssh, status.code().unwrap_or(-1), &stderr) {
                         // Keeps the old behaviour: an empty message rather than an exit code.
-                        GitError::Failed { .. } => GitError::Failed { message: stderr },
+                        GitError::Failed { .. } => GitError::Failed {
+                            message: redact_credentials(&stderr),
+                        },
                         other => other,
                     },
                 );
@@ -949,6 +995,43 @@ u UU N... 100644 100644 100644 100644 a b c conflict.txt\0\
     ];
 
     #[test]
+    fn credentials_in_git_errors_are_redacted() {
+        assert_eq!(
+            redact_credentials(
+                "fatal: unable to access 'https://user:s3cr3t@github.com/o/r.git/': 403"
+            ),
+            "fatal: unable to access 'https://***@github.com/o/r.git/': 403"
+        );
+        assert_eq!(
+            redact_credentials("https://ghp_token@host https://host/a@b ssh://git@h:22/x"),
+            "https://***@host https://host/a@b ssh://***@h:22/x"
+        );
+        assert_eq!(
+            redact_credentials("git@github.com:o/r.git"),
+            "git@github.com:o/r.git"
+        );
+        assert_eq!(redact_credentials("no url, just ://"), "no url, just ://");
+        match failure(false, 128, "remote: https://a:b@x/y denied\n") {
+            GitError::Failed { message } => assert_eq!(message, "remote: https://***@x/y denied"),
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn every_git_run_turns_off_programs_named_by_the_repository() {
+        let command = local_command(Path::new("/r"), &["status"], &[]);
+        let args: Vec<_> = command
+            .get_args()
+            .map(|arg| arg.to_string_lossy())
+            .collect();
+        assert_eq!(
+            &args[2..6],
+            ["-c", "core.quotePath=false", "-c", "core.fsmonitor=false"]
+        );
+        assert_eq!(args[6], "status");
+    }
+
+    #[test]
     fn shell_quoting_wraps_and_escapes_single_quotes() {
         assert_eq!(shell_quote("it's"), r"'it'\''s'");
         assert_eq!(shell_quote(""), "''");
@@ -987,7 +1070,7 @@ u UU N... 100644 100644 100644 100644 a b c conflict.txt\0\
         assert_eq!(args[host_at], "build@devbox");
         assert_eq!(
             line,
-            r"env LC_ALL='C' git -C '/srv/my repo' -c core.quotePath=false 'log' '--grep=$(reboot)' '--' 'it'\''s.md'"
+            r"env LC_ALL='C' git -C '/srv/my repo' '-c' 'core.quotePath=false' '-c' 'core.fsmonitor=false' 'log' '--grep=$(reboot)' '--' 'it'\''s.md'"
         );
         assert_eq!(
             args.iter().any(|arg| arg.starts_with("ControlMaster")),
@@ -1008,8 +1091,18 @@ u UU N... 100644 100644 100644 100644 a b c conflict.txt\0\
         let script = line.replacen("env git", "printf '%s\\0'", 1);
         let output = run(shell(&script), None, &[]).unwrap();
         let words: Vec<&str> = output.split('\0').collect();
-        assert_eq!(&words[..4], ["-C", "/r", "-c", "core.quotePath=false"]);
-        assert_eq!(&words[4..4 + HOSTILE.len()], HOSTILE);
+        assert_eq!(
+            &words[..6],
+            [
+                "-C",
+                "/r",
+                "-c",
+                "core.quotePath=false",
+                "-c",
+                "core.fsmonitor=false"
+            ]
+        );
+        assert_eq!(&words[6..6 + HOSTILE.len()], HOSTILE);
     }
 
     #[test]

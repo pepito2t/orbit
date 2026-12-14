@@ -4,7 +4,8 @@ use std::path::{Path, PathBuf};
 use orbit_core::ports::{BlockRepository, DocRepository, LinkRepository, VaultRepository};
 use orbit_core::{Block, DocContent, Link, OffsetDateTime, Uuid, VaultFile};
 use orbit_docs::{
-    copy_linked_attachments, extract_links, modified_ms, note_file_name, write_atomic, LinkTarget,
+    copy_linked_attachments, extract_links, modified_ms, note_file_name, resolve_inside,
+    write_atomic, write_inside, LinkTarget,
 };
 use orbit_store::sync::{apply_doc_changes, frontiers_of};
 use orbit_store::{to_millis, Store};
@@ -68,6 +69,8 @@ pub struct Backlink {
 pub(crate) struct VaultLocation {
     pub file: VaultFile,
     pub vault_name: String,
+    /// The vault folder: reads and writes of `path` never leave it.
+    pub root: PathBuf,
     pub path: PathBuf,
     pub notes: bool,
 }
@@ -120,10 +123,12 @@ pub(crate) async fn vault_location(
     let Some((file, vault)) = vault_file(store, block).await? else {
         return Ok(None);
     };
-    let path = crate::remote_folders::local_root(&vault)?.join(&file.rel_path);
+    let root = crate::remote_folders::local_root(&vault)?;
+    let path = root.join(&file.rel_path);
     Ok(Some(VaultLocation {
         file,
         vault_name: vault.name,
+        root,
         path,
         notes: vault.notes,
     }))
@@ -202,8 +207,9 @@ pub async fn get_doc(store: State<'_, Store>, id: Uuid) -> Result<DocPayload, Co
         .await?
         .filter(|location| !location.notes)
     {
-        let modified_ms = modified_ms(&location.path)?;
-        let markdown = tokio::fs::read_to_string(&location.path).await?;
+        let path = resolve_inside(&location.root, &location.path)?;
+        let modified_ms = modified_ms(&path)?;
+        let markdown = tokio::fs::read_to_string(&path).await?;
         return vault_payload(
             &store,
             location.file,
@@ -340,10 +346,10 @@ pub(crate) async fn write_doc(
             {
                 return Err(CommandError::Conflict);
             }
-            let path = location.path.clone();
+            let (root, path) = (location.root.clone(), location.path.clone());
             let text = markdown.clone();
             location.file.modified_ms =
-                tokio::task::spawn_blocking(move || write_atomic(&path, &text))
+                tokio::task::spawn_blocking(move || write_inside(&root, &path, &text))
                     .await
                     .map_err(CommandError::internal)??;
             store.vaults().upsert_file(&location.file).await?;

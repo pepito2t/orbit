@@ -141,11 +141,13 @@ pub(crate) fn distinct(vaults: &[VaultDir]) -> Vec<VaultDir> {
         .collect()
 }
 
-fn write(path: &Path, text: &str) -> Result<i64, SyncError> {
+/// Writes a file of the vault `root`, never through a link that leads outside it.
+fn write(root: &Path, path: &Path, text: &str) -> Result<i64, SyncError> {
+    let path = orbit_docs::resolve_inside(root, path).map_err(io)?;
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(io)?;
     }
-    orbit_docs::write_atomic(path, text).map_err(io)
+    orbit_docs::write_atomic(&path, text).map_err(io)
 }
 
 /// `Plan.md` → `Plan (conflict).md`, `Plan (conflict 2).md`… whichever is free.
@@ -172,7 +174,7 @@ fn conflict_path(path: &Path) -> PathBuf {
 
 /// Obsidian's convention: deleted notes go to `.trash/` in the vault, never gone for good.
 fn move_to_trash(root: &Path, rel: &Path) -> Result<(), SyncError> {
-    let target = root.join(".trash").join(rel);
+    let target = orbit_docs::resolve_inside(root, &root.join(".trash").join(rel)).map_err(io)?;
     if let Some(parent) = target.parent() {
         std::fs::create_dir_all(parent).map_err(io)?;
     }
@@ -431,10 +433,10 @@ pub(crate) async fn apply(
                 let modified_ms = if local_hash.as_deref() == Some(remote_hash.as_str()) {
                     Ok(orbit_docs::modified_ms(&full).unwrap_or(0))
                 } else if !changed_here {
-                    write(&full, text)
+                    write(&vault.root, &full, text)
                 } else {
                     // Both changed: theirs goes next to ours; ours is sent on the next push.
-                    write(&conflict_path(&full), text).map(|_| 0)
+                    write(&vault.root, &conflict_path(&full), text).map(|_| 0)
                 };
                 modified_ms.map(|modified_ms| VaultBase {
                     hash: Some(remote_hash),

@@ -731,3 +731,26 @@ fn a_worktree_gets_its_own_branch_and_is_kept_while_dirty() {
     assert!(!place.exists());
     assert!(sh(&dir, &["branch", "--list", "orbit/fix"]).contains("orbit/fix"));
 }
+
+#[cfg(unix)]
+#[test]
+fn a_repository_config_runs_no_program_when_read() {
+    let dir = repo();
+    let marker = dir.join("ran");
+    let run = format!("touch '{}'; cat", marker.display());
+    sh(&dir, &["config", "core.fsmonitor", &run]);
+    sh(&dir, &["config", "diff.evil.textconv", &run]);
+    std::fs::write(dir.join(".gitattributes"), "*.md diff=evil\n").unwrap();
+    std::fs::write(dir.join("plan.md"), "un\ndeux\ntrois\n").unwrap();
+    let git = Repo::open(&dir).unwrap();
+    git.status().unwrap();
+    git.line_counts(false).unwrap();
+    git.diff("plan.md", false, false).unwrap();
+    let head = head(&dir);
+    git.commit_diff(&head).unwrap();
+    git.blame("plan.md", None).unwrap();
+    assert!(
+        !marker.exists(),
+        "a program from the repository's config ran"
+    );
+}

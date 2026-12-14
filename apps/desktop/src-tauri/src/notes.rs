@@ -11,8 +11,8 @@ use orbit_core::ports::{BlockRepository, DocRepository, VaultRepository};
 use orbit_core::{Block, BlockKind, DocContent, Link, OffsetDateTime, Uuid, Vault, VaultFile};
 use orbit_docs::{
     copy_linked_attachments, free_note_name, looks_unavailable, modified_ms, note_file_name,
-    note_id, note_text, note_version, split_front_matter, write_atomic, write_new_note,
-    ScannedFile,
+    note_id, note_text, note_version, resolve_inside, split_front_matter, write_inside,
+    write_new_note, ScannedFile,
 };
 use orbit_store::sync::{frontiers_of, note_version_of};
 use orbit_store::{workspace, Store};
@@ -136,10 +136,12 @@ async fn materialize(
     body: &str,
     files_root: Option<&Path>,
 ) -> Result<VaultFile, CommandError> {
-    let folder = PathBuf::from(&place.vault.path).join(&place.subfolder);
+    let root = PathBuf::from(&place.vault.path);
+    let folder = root.join(&place.subfolder);
     let attachments = files_root.map(|root| root.join(id.to_string()));
     let (title, body) = (title.to_owned(), body.to_owned());
     let written = tokio::task::spawn_blocking(move || {
+        let folder = resolve_inside(&root, &folder)?;
         std::fs::create_dir_all(&folder)?;
         if let Some(source) = attachments {
             copy_linked_attachments(&body, &source, &folder)?;
@@ -195,7 +197,8 @@ pub(crate) async fn write_doc_file(
     match store.vaults().file_of_block(id).await? {
         Some(file) if file.vault_id != notes.id => return Ok(()),
         Some(mut file) => {
-            let path = Path::new(&notes.path).join(&file.rel_path);
+            let root = PathBuf::from(&notes.path);
+            let path = root.join(&file.rel_path);
             let markdown = body.clone();
             let written = tokio::task::spawn_blocking(move || {
                 if modified_ms(&path).ok() != Some(file.modified_ms) {
@@ -209,7 +212,7 @@ pub(crate) async fn write_doc_file(
                     return Ok(Some(file));
                 }
                 let text = note_text(front, id, version.as_deref(), &markdown);
-                file.modified_ms = write_atomic(&path, &text)?;
+                file.modified_ms = write_inside(&root, &path, &text)?;
                 Ok(Some(file))
             })
             .await
