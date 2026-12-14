@@ -2,6 +2,14 @@ import { describe, expect, it } from "vitest";
 import { linkify } from "./linkify";
 
 describe("linkify", () => {
+  it("links mailto addresses", () => {
+    expect(linkify("write to mailto:lea@x.ch.")).toEqual([
+      { text: "write to " },
+      { text: "mailto:lea@x.ch", href: "mailto:lea@x.ch" },
+      { text: "." },
+    ]);
+  });
+
   it("links a URL in the middle of text", () => {
     expect(linkify("see https://a.io/x now")).toEqual([
       { text: "see " },

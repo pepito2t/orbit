@@ -526,6 +526,7 @@ pub fn run() -> anyhow::Result<()> {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(links::navigation_guard(meetings::MEETING_WINDOW))
         .manage(vaults::VaultWatchers::default())
         .manage(mail::credentials::GoogleState::default())
         .manage(account::DeviceSignIn::default())

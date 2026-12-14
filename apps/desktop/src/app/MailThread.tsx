@@ -30,10 +30,10 @@ import { fileSize } from "./drop";
 import { errorMessage } from "./errors";
 import { back } from "./layout";
 import { linkify } from "./linkify";
-import { openExternal } from "./links";
 import { MailHtml } from "./MailHtml";
 import { MailInlineReply } from "./MailInlineReply";
 import {
+  openMailLink,
   personName,
   replyTarget,
   replyTo,
@@ -520,7 +520,7 @@ function MailLink(props: { text: string; href?: string }): JSX.Element {
       class="text-accent hover:underline"
       onClick={(event) => {
         event.preventDefault();
-        if (props.href) openExternal(props.href);
+        if (props.href) openMailLink(props.href);
       }}
     >
       {props.text}

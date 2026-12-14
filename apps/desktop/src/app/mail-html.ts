@@ -13,7 +13,7 @@ const BASE_STYLE =
   "html{color-scheme:light;overflow-y:hidden}body{margin:0;padding:16px;font-family:system-ui,sans-serif;font-size:14px;line-height:1.5;overflow-wrap:break-word}img{max-width:100%;height:auto}";
 
 function policy(remoteImages: boolean): string {
-  const images = remoteImages ? "data: https:" : "data:";
+  const images = remoteImages ? "data: https: http:" : "data:";
   return `default-src 'none'; style-src 'unsafe-inline'; font-src data:; img-src ${images}; form-action 'none'`;
 }
 
@@ -23,6 +23,8 @@ export function mailFrame(html: string, allowRemoteImages: boolean): MailFrame {
     WHOLE_DOCUMENT: true,
     RETURN_DOM: true,
     FORBID_TAGS: FORBIDDEN_TAGS,
+    // A link without a target navigates the frame itself, which the app's native guard opens in the browser.
+    FORBID_ATTR: ["target"],
   });
   const head = root?.querySelector("head")?.innerHTML ?? "";
   const body = root?.querySelector("body")?.outerHTML ?? "<body></body>";
@@ -33,11 +35,11 @@ export function mailFrame(html: string, allowRemoteImages: boolean): MailFrame {
   };
 }
 
-/** The web address a click in the frame should open, if it landed on such a link. */
+/** The web or mail address a click in the frame should open, if it landed on such a link. */
 export function clickedLink(target: EventTarget | null): string | null {
   const link = (target as Element | null)?.closest?.("a[href]");
   const href = link?.getAttribute("href")?.trim() ?? "";
-  return /^https?:\/\//i.test(href) ? href : null;
+  return /^(?:https?:\/\/|mailto:)/i.test(href) ? href : null;
 }
 
 /** How much to shrink a mail laid out wider than its frame so it fits (1 when it already fits). */

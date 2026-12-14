@@ -1,6 +1,6 @@
 export type TextSegment = { text: string; href?: string };
 
-const URL_PATTERN = /(?:https?:\/\/|www\.)[^\s<>"']+/gi;
+const URL_PATTERN = /(?:https?:\/\/|www\.|mailto:)[^\s<>"']+/gi;
 const TRAILING_PUNCTUATION = /[.,;:!?)\]}]+$/;
 
 export function linkify(text: string): TextSegment[] {
