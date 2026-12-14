@@ -2,8 +2,8 @@
 export const FR_WHATSAPP: Readonly<Record<string, string>> = {
   "Your chats, read and answered from Orbit, which links to your phone like WhatsApp Web. Messages are kept on this computer only, and deleted when you sign out.":
     "Tes conversations, lues et répondues depuis Orbit, qui se lie à ton téléphone comme WhatsApp Web. Les messages sont gardés sur cet ordinateur seulement, et effacés quand tu te déconnectes.",
-  "Orbit uses an unofficial WhatsApp client: WhatsApp may restrict or ban accounts that use one.":
-    "Orbit utilise un client WhatsApp non officiel : WhatsApp peut restreindre ou bannir les comptes qui en utilisent un.",
+  "Orbit connects as a linked device through an unofficial client. WhatsApp's terms don't allow this and may restrict or ban an account; Orbit behaves like WhatsApp Web (no bulk sending) to keep the risk low.":
+    "Orbit se connecte comme appareil lié via un client non officiel. Les conditions de WhatsApp ne l'autorisent pas et WhatsApp peut restreindre ou bannir un compte ; Orbit se comporte comme WhatsApp Web (pas d'envoi en masse) pour garder le risque bas.",
   "Linked to WhatsApp": "Lié à WhatsApp",
   "Link WhatsApp": "Lier WhatsApp",
   "Couldn't reach WhatsApp.": "Impossible de joindre WhatsApp.",

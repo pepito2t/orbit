@@ -154,7 +154,7 @@ export function WhatsAppSettings(): JSX.Element {
       </p>
       <p role="note" class="rounded-key border border-danger px-3 py-2 text-meta">
         {t(
-          "Orbit uses an unofficial WhatsApp client: WhatsApp may restrict or ban accounts that use one.",
+          "Orbit connects as a linked device through an unofficial client. WhatsApp's terms don't allow this and may restrict or ban an account; Orbit behaves like WhatsApp Web (no bulk sending) to keep the risk low.",
         )}
       </p>
       <Switch>
