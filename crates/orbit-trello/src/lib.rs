@@ -68,9 +68,13 @@ pub fn authorize_url(key: &str, return_url: Option<&str>) -> Result<String, Trel
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct Me {
+    pub id: String,
     #[serde(rename = "fullName")]
     pub full_name: String,
     pub username: String,
+    /// The picture's base URL: Trello serves sizes at `{avatar_url}/50.png`.
+    #[serde(rename = "avatarUrl", default)]
+    pub avatar_url: Option<String>,
 }
 
 /// No `Debug`: holds the token. Cloning shares the rate-limit window.
@@ -98,8 +102,11 @@ impl Trello {
     }
 
     pub async fn me(&self) -> Result<Me, TrelloError> {
-        self.get("/members/me", &[("fields", "fullName,username")])
-            .await
+        self.get(
+            "/members/me",
+            &[("fields", "id,fullName,username,avatarUrl")],
+        )
+        .await
     }
 
     /// Waits until one more request fits in Trello's window, then books it.
@@ -350,6 +357,7 @@ fn board_from(board: RawBoard, workspaces: &HashMap<String, String>) -> KanbanBo
         name: board.name,
         workspace_id: board.id_organization,
         url: board.url,
+        account: None,
     }
 }
 

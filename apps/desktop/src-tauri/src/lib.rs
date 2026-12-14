@@ -437,9 +437,10 @@ pub fn run_mcp(args: &[String]) -> i32 {
     };
     let db_path = std::path::Path::new(db_path);
     let secrets = mail::secrets::from_env();
-    let kanban = trello::stored_client(secrets.as_ref()).map(|client| {
+    let accounts = trello::stored_accounts_for_tools(secrets.as_ref());
+    let kanban = (!accounts.is_empty()).then(|| {
         let settings = db_path.with_file_name("settings.json");
-        trello::tools_kanban(client, settings)
+        trello::tools_kanban(accounts, settings)
     });
     match runtime.block_on(orbit_mcp::serve_stdio(db_path, kanban)) {
         Ok(()) => 0,

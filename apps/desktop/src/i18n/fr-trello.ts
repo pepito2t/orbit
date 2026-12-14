@@ -1,6 +1,9 @@
 /** French texts for Trello on the kanban (ADR 0060). */
 export const FR_TRELLO: Readonly<Record<string, string>> = {
   Trello: "Trello",
+  Account: "Compte",
+  "Remove {name}": "Retirer {name}",
+  "Trello refused this account: reconnect it.": "Trello a refusé ce compte : reconnecte-le.",
   "Your boards on the Tasks kanban": "Tes tableaux sur le kanban des tâches",
   "Your Trello boards on the Tasks kanban. Orbit talks to Trello from this computer, and the access token is kept in the system keychain.":
     "Tes tableaux Trello sur le kanban des tâches. Orbit parle à Trello depuis cet ordinateur, et le jeton d'accès est gardé dans le trousseau du système.",
@@ -9,7 +12,6 @@ export const FR_TRELLO: Readonly<Record<string, string>> = {
     "Autorise Orbit dans la page Trello qui s'est ouverte, puis colle le jeton qu'elle affiche",
   Board: "Tableau",
   "Card title": "Titre de la carte",
-  "Connected as {name}": "Connecté en tant que {name}",
   "Connect Trello": "Connecter Trello",
   "Couldn't add the card.": "Impossible d'ajouter la carte.",
   "Couldn't connect Trello.": "Impossible de connecter Trello.",

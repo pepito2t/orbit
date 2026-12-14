@@ -4,16 +4,19 @@ import type { KanbanCard_Serialize, KanbanContent_Serialize } from "../bindings"
 import { writeSetting } from "../settings/settings-file";
 import { setSettingsOpen, settingsOpen, toast } from "./state";
 import {
+  boardsByAccount,
   boardsByWorkspace,
   cardToOpen,
   checklistCount,
   createCard,
   dueDay,
   dueOn,
+  findBoard,
   formatCardDue,
   labelColor,
   moveCard,
   replaceCard,
+  taskBoard,
   workspacesOf,
 } from "./trello";
 
@@ -68,10 +71,17 @@ describe("moveCard", () => {
 describe("boardsByWorkspace", () => {
   it("lists personal boards first, then workspaces by name, all alphabetical", () => {
     const groups = boardsByWorkspace([
-      { id: "1", name: "Web", workspace: "Lumen", workspace_id: "lumen", url: "" },
-      { id: "2", name: "Home", workspace: null, workspace_id: null, url: "" },
-      { id: "3", name: "Launch", workspace: "Lumen", workspace_id: "lumen", url: "" },
-      { id: "4", name: "Ops", workspace: "Acme", workspace_id: "acme", url: "" },
+      { id: "1", name: "Web", workspace: "Lumen", workspace_id: "lumen", url: "", account: null },
+      { id: "2", name: "Home", workspace: null, workspace_id: null, url: "", account: null },
+      {
+        id: "3",
+        name: "Launch",
+        workspace: "Lumen",
+        workspace_id: "lumen",
+        url: "",
+        account: null,
+      },
+      { id: "4", name: "Ops", workspace: "Acme", workspace_id: "acme", url: "", account: null },
     ]);
     expect(groups.map((group) => [group.label, group.boards.map((b) => b.name)])).toEqual([
       ["Personal boards", ["Home"]],
@@ -82,16 +92,84 @@ describe("boardsByWorkspace", () => {
 
   it("keeps same-named workspaces apart, and puts unnamed ones last", () => {
     const groups = boardsByWorkspace([
-      { id: "1", name: "Guest", workspace: null, workspace_id: "x", url: "" },
-      { id: "2", name: "A", workspace: "Team", workspace_id: "t1", url: "" },
-      { id: "3", name: "B", workspace: "Team", workspace_id: "t2", url: "" },
-      { id: "4", name: "Other guest", workspace: null, workspace_id: "y", url: "" },
+      { id: "1", name: "Guest", workspace: null, workspace_id: "x", url: "", account: null },
+      { id: "2", name: "A", workspace: "Team", workspace_id: "t1", url: "", account: null },
+      { id: "3", name: "B", workspace: "Team", workspace_id: "t2", url: "", account: null },
+      { id: "4", name: "Other guest", workspace: null, workspace_id: "y", url: "", account: null },
     ]);
     expect(groups.map((group) => [group.label, group.boards.map((b) => b.id)])).toEqual([
       ["Team", ["2"]],
       ["Team", ["3"]],
       ["Other workspaces", ["1", "4"]],
     ]);
+  });
+});
+
+describe("boardsByAccount", () => {
+  const account = (id: string, name: string, revoked = false) => ({
+    id,
+    name,
+    username: name.toLowerCase(),
+    avatar_url: null,
+    revoked,
+  });
+  const boards = [
+    { id: "1", name: "Web", workspace: "Lumen", workspace_id: "w1", url: "", account: "b" },
+    { id: "2", name: "Home", workspace: null, workspace_id: null, url: "", account: "a" },
+    { id: "3", name: "Ops", workspace: "Acme", workspace_id: "w2", url: "", account: "a" },
+    { id: "4", name: "Site", workspace: "Lumen", workspace_id: "w1", url: "", account: "b" },
+  ];
+  const shape = (sections: ReturnType<typeof boardsByAccount>) =>
+    sections.map((section) => [
+      section.account?.name ?? null,
+      section.groups.map((group) => [group.label, group.boards.map((b) => b.name)]),
+    ]);
+
+  it("groups by account in connection order, then by workspace", () => {
+    expect(shape(boardsByAccount([account("a", "Ada"), account("b", "Bob")], boards))).toEqual([
+      [
+        "Ada",
+        [
+          ["Personal boards", ["Home"]],
+          ["Acme", ["Ops"]],
+        ],
+      ],
+      ["Bob", [["Lumen", ["Site", "Web"]]]],
+    ]);
+  });
+
+  it("shows no account header with a single account", () => {
+    const single = boards.filter((board) => board.account === "a");
+    expect(shape(boardsByAccount([account("a", "Ada")], single))).toEqual([
+      [
+        null,
+        [
+          ["Personal boards", ["Home"]],
+          ["Acme", ["Ops"]],
+        ],
+      ],
+    ]);
+  });
+
+  it("keeps a revoked account's section, empty, for its reconnect", () => {
+    const sections = boardsByAccount(
+      [account("a", "Ada"), account("c", "Cy", true)],
+      boards.filter((board) => board.account === "a"),
+    );
+    expect(sections[1]?.account?.revoked).toBe(true);
+    expect(sections[1]?.groups).toEqual([]);
+  });
+
+  it("finds a remembered board by account, else by its id alone", () => {
+    const shared = [
+      { id: "x", name: "Shared", workspace: null, workspace_id: null, url: "", account: "a" },
+      { id: "x", name: "Shared", workspace: null, workspace_id: null, url: "", account: "b" },
+    ];
+    expect(findBoard(shared, "b/x")?.account).toBe("b");
+    expect(findBoard(shared, "x")?.account).toBe("a");
+    expect(findBoard(shared, "/x")?.account).toBe("a");
+    expect(findBoard(shared, "a/gone")).toBeUndefined();
+    expect(findBoard(shared, null)).toBeUndefined();
   });
 });
 
@@ -144,10 +222,10 @@ describe("card edits from the dialog", () => {
   it("lists the workspaces of the boards once each", () => {
     expect(
       workspacesOf([
-        { id: "1", name: "Web", workspace: "Lumen", workspace_id: "w2", url: "" },
-        { id: "2", name: "Ops", workspace: "Acme", workspace_id: "w1", url: "" },
-        { id: "3", name: "Launch", workspace: "Lumen", workspace_id: "w2", url: "" },
-        { id: "4", name: "Home", workspace: null, workspace_id: null, url: "" },
+        { id: "1", name: "Web", workspace: "Lumen", workspace_id: "w2", url: "", account: null },
+        { id: "2", name: "Ops", workspace: "Acme", workspace_id: "w1", url: "", account: null },
+        { id: "3", name: "Launch", workspace: "Lumen", workspace_id: "w2", url: "", account: null },
+        { id: "4", name: "Home", workspace: null, workspace_id: null, url: "", account: null },
       ]),
     ).toEqual([
       { id: "w1", name: "Acme" },
@@ -166,6 +244,11 @@ describe("createCard", () => {
     const created: unknown[] = [];
     mockIPC((command, args) => {
       if (command === "trello_board") return { columns: [{ id: "l1", name: "Inbox" }], cards: [] };
+      if (command === "trello_boards") {
+        return [
+          { id: "b1", name: "Launch", workspace: null, workspace_id: null, url: "", account: "a1" },
+        ];
+      }
       if (command === "trello_create_card") {
         created.push(args);
         return { id: "c9" };
@@ -177,14 +260,30 @@ describe("createCard", () => {
 
   it("adds the card to the default list and offers to open it", async () => {
     const created = mockTrello();
-    writeSetting("trello.defaultList", { board: "b1", list: "l1" });
+    writeSetting("trello.defaultList", { account: "b2", board: "b1", list: "l1" });
     expect(await createCard("Reply to Ana", "https://x.test/1")).toBe(true);
     expect(created).toEqual([
-      { board: "b1", column: "l1", title: "Reply to Ana", description: "https://x.test/1" },
+      {
+        account: "b2",
+        board: "b1",
+        column: "l1",
+        title: "Reply to Ana",
+        description: "https://x.test/1",
+      },
     ]);
     expect(toast()?.message).toBe("Card created in Inbox");
     toast()?.actions?.[0]?.run();
     expect(cardToOpen()).toEqual({ board: "b1", card: "c9" });
+    expect(taskBoard()).toBe("b2/b1");
+  });
+
+  it("finds the account of a default list chosen before several accounts", async () => {
+    const created = mockTrello();
+    writeSetting("trello.defaultList", { board: "b1", list: "l1" });
+    expect(await createCard("Reply")).toBe(true);
+    expect(created).toEqual([
+      { account: "a1", board: "b1", column: "l1", title: "Reply", description: null },
+    ]);
   });
 
   it("asks for a default list instead of guessing one", async () => {

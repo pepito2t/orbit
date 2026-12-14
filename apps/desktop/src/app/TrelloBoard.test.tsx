@@ -14,8 +14,16 @@ const BOARDS = [
     workspace: "Acme",
     workspace_id: "o1",
     url: "https://trello.com/b/b1",
+    account: "a1",
   },
-  { id: "b2", name: "Home", workspace: null, workspace_id: null, url: "https://trello.com/b/b2" },
+  {
+    id: "b2",
+    name: "Home",
+    workspace: null,
+    workspace_id: null,
+    url: "https://trello.com/b/b2",
+    account: "a1",
+  },
 ];
 
 const CONTENT: KanbanContent_Serialize = {
@@ -75,7 +83,10 @@ function mockTrello(moveFails = false, updateFails = false) {
     calls.push({ command, args });
     switch (command) {
       case "trello_status":
-        return { available: true, account: "Ada" };
+        return {
+          available: true,
+          accounts: [{ id: "a1", name: "Ada", username: "ada", avatar_url: null, revoked: false }],
+        };
       case "trello_boards":
         return BOARDS;
       case "trello_board":
@@ -98,6 +109,7 @@ function mockTrello(moveFails = false, updateFails = false) {
           workspace: null,
           workspace_id: null,
           url: "https://trello.com/b/b3",
+          account: "a1",
         };
       case "trello_update_card":
         if (updateFails) throw { kind: "Invalid", message: "Trello can't be reached." };
@@ -115,7 +127,7 @@ function mockTrello(moveFails = false, updateFails = false) {
 afterEach(() => {
   clearMocks();
   localStorage.clear();
-  setTaskBoard("b1");
+  setTaskBoard("a1", "b1");
   setSettingsOpen(false);
 });
 
@@ -134,13 +146,13 @@ describe("Trello on the kanban", () => {
     expect(within(board).getByRole("region", { name: "Doing" })).toBeTruthy();
     expect(within(board).getByText("1/3")).toBeTruthy();
     expect(within(board).getByText("copy")).toBeTruthy();
-    expect(localStorage.getItem("orbit.tasks.board")).toBe("b1");
+    expect(localStorage.getItem("orbit.tasks.board")).toBe("a1/b1");
     expect(screen.queryByRole("button", { name: "New task" })).toBeNull();
   });
 
   it("moves a card at once, and reads the board again with a message when Trello refuses", async () => {
     const calls = mockTrello(true);
-    setTaskBoard("b1");
+    setTaskBoard("a1", "b1");
     render(() => <TasksView paneIndex={0} focused={false} />);
     const board = await screen.findByRole("listbox", { name: "Trello board" });
     await within(board).findByText("Write copy");
@@ -171,7 +183,7 @@ describe("Trello on the kanban", () => {
     const calls: string[] = [];
     mockIPC((command) => {
       calls.push(command);
-      if (command === "trello_status") return { available: true, account: null };
+      if (command === "trello_status") return { available: true, accounts: [] };
       return null;
     });
     render(() => <TasksView paneIndex={0} focused={false} />);
@@ -185,7 +197,7 @@ describe("Trello on the kanban", () => {
 
   it("shows the first board when the remembered one is gone", async () => {
     const calls = mockTrello();
-    setTaskBoard("gone");
+    setTaskBoard("a1", "gone");
     render(() => <TasksView paneIndex={0} focused={false} />);
     await screen.findByRole("listbox", { name: "Trello board" });
     expect(calls.find((call) => call.command === "trello_board")?.args).toMatchObject({
@@ -195,7 +207,7 @@ describe("Trello on the kanban", () => {
 
   it("opens a card asked for from elsewhere, once its board shows", async () => {
     mockTrello();
-    openTrelloCard("b1", "c1");
+    openTrelloCard("a1", "b1", "c1");
     render(() => <TasksView paneIndex={0} focused={false} />);
     const dialog = await screen.findByRole("dialog");
     expect(await within(dialog).findByRole("textbox", { name: "Card title" })).toBeTruthy();
@@ -203,7 +215,7 @@ describe("Trello on the kanban", () => {
 });
 
 async function openBoard() {
-  setTaskBoard("b1");
+  setTaskBoard("a1", "b1");
   render(() => <TasksView paneIndex={0} focused={false} />);
   const board = await screen.findByRole("listbox", { name: "Trello board" });
   await within(board).findByText("Write copy");
@@ -346,10 +358,11 @@ describe("Trello lists and boards", () => {
     await user.type(within(dialog).getByRole("textbox", { name: "New board" }), "Roadmap{Enter}");
     await waitFor(() =>
       expect(calls.find((call) => call.command === "trello_create_board")?.args).toMatchObject({
+        account: "a1",
         name: "Roadmap",
         workspace: "o1",
       }),
     );
-    await waitFor(() => expect(localStorage.getItem("orbit.tasks.board")).toBe("b3"));
+    await waitFor(() => expect(localStorage.getItem("orbit.tasks.board")).toBe("a1/b3"));
   });
 });

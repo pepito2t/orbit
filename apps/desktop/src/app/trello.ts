@@ -5,6 +5,7 @@ import {
   type KanbanCard_Serialize,
   type KanbanChecklist,
   type KanbanContent_Serialize,
+  type TrelloAccount_Serialize as TrelloAccount,
 } from "../bindings";
 import { t } from "../i18n";
 import { settingAt } from "../settings/settings-file";
@@ -14,16 +15,50 @@ import { formatDue } from "./tasks";
 
 const BOARD_KEY = "orbit.tasks.board";
 
-/** The Trello board Tasks shows; `null` until one is picked (Tasks then shows the first). */
+/** A board as Tasks remembers it: the same board seen by two accounts is two boards. */
+export const boardKey = (account: string | null, board: string): string =>
+  `${account ?? ""}/${board}`;
+
+/**
+ * The Trello board Tasks shows (a {@link boardKey}); `null` until one is picked (Tasks then
+ * shows the first).
+ */
 const [taskBoard, setTaskBoardSignal] = createSignal<string | null>(
   localStorage.getItem(BOARD_KEY),
 );
 
 export { taskBoard };
 
-export function setTaskBoard(board: string): void {
-  setTaskBoardSignal(board);
-  localStorage.setItem(BOARD_KEY, board);
+export function setTaskBoard(account: string | null, board: string): void {
+  const key = boardKey(account, board);
+  setTaskBoardSignal(key);
+  localStorage.setItem(BOARD_KEY, key);
+}
+
+/**
+ * The board `key` names; a key saved before several accounts (a bare id), or whose account got
+ * its id since, finds its board by id.
+ */
+export function findBoard(
+  boards: readonly KanbanBoard_Serialize[],
+  key: string | null,
+): KanbanBoard_Serialize | undefined {
+  if (!key) return undefined;
+  const id = key.slice(key.lastIndexOf("/") + 1);
+  return (
+    boards.find((board) => boardKey(board.account, board.id) === key) ??
+    boards.find((board) => board.id === id)
+  );
+}
+
+/** The connected accounts and their boards; `null` while no account is connected. */
+export async function loadTrello(): Promise<{
+  accounts: TrelloAccount[];
+  boards: KanbanBoard_Serialize[];
+} | null> {
+  const status = await commands.trelloStatus();
+  if (status.accounts.length === 0) return null;
+  return { accounts: status.accounts, boards: await commands.trelloBoards() };
 }
 
 /** A card to open in its dialog once its board is on screen. */
@@ -32,8 +67,8 @@ const [cardToOpen, setCardToOpen] = createSignal<{ board: string; card: string }
 export { cardToOpen, setCardToOpen };
 
 /** Shows `card` of `board` in Tasks, its dialog open. */
-export function openTrelloCard(board: string, card: string): void {
-  setTaskBoard(board);
+export function openTrelloCard(account: string, board: string, card: string): void {
+  setTaskBoard(account, board);
   setCardToOpen({ board, card });
   updateLayout((current) => navigate(current, { type: "module", module: "tasks" }));
 }
@@ -44,6 +79,8 @@ export function openTrelloSettings(): void {
 }
 
 export interface DefaultList {
+  /** The board's account; `null` when chosen before several accounts. */
+  account: string | null;
   board: string;
   list: string;
 }
@@ -52,10 +89,17 @@ export interface DefaultList {
 export function defaultList(): DefaultList | null {
   const value = settingAt("trello.defaultList");
   if (typeof value !== "object" || value === null) return null;
-  const { board, list } = value as Record<string, unknown>;
+  const { account, board, list } = value as Record<string, unknown>;
   return typeof board === "string" && typeof list === "string" && board && list
-    ? { board, list }
+    ? { account: typeof account === "string" ? account : null, board, list }
     : null;
+}
+
+/** The account of `target`'s board: the saved one, else the account that lists the board. */
+export async function defaultListAccount(target: DefaultList): Promise<string | null> {
+  if (target.account !== null) return target.account;
+  const boards = await commands.trelloBoards();
+  return boards.find((board) => board.id === target.board)?.account ?? null;
 }
 
 function askForDefaultList(): void {
@@ -78,15 +122,26 @@ export async function createCard(
     return false;
   }
   try {
-    const board = await commands.trelloBoard(target.board, false);
+    const account = await defaultListAccount(target);
+    if (account === null) {
+      askForDefaultList();
+      return false;
+    }
+    const board = await commands.trelloBoard(account, target.board, false);
     const list = board.columns.find((column) => column.id === target.list);
     if (!list) {
       askForDefaultList();
       return false;
     }
-    const card = await commands.trelloCreateCard(target.board, target.list, title, description);
+    const card = await commands.trelloCreateCard(
+      account,
+      target.board,
+      target.list,
+      title,
+      description,
+    );
     showToast(t("Card created in {list}", { list: list.name }), "success", {
-      actions: [{ label: t("Open"), run: () => openTrelloCard(target.board, card.id) }],
+      actions: [{ label: t("Open"), run: () => openTrelloCard(account, target.board, card.id) }],
       closeAfterMs: 6000,
     });
     return true;
@@ -151,6 +206,30 @@ export function boardsByWorkspace(
     .sort((a, b) => a.rank - b.rank || a.label.localeCompare(b.label))
     .map(({ label, boards: entries }) => ({ label, boards: entries }));
 }
+
+export interface AccountBoards {
+  /** `null` with a single account: its header is not shown. */
+  account: TrelloAccount | null;
+  groups: { label: string; boards: KanbanBoard_Serialize[] }[];
+}
+
+/**
+ * Boards under their account, in the order accounts were connected, then by workspace; with a
+ * single account there is one section without a header.
+ */
+export function boardsByAccount(
+  accounts: readonly TrelloAccount[],
+  boards: readonly KanbanBoard_Serialize[],
+): AccountBoards[] {
+  if (accounts.length < 2) return [{ account: null, groups: boardsByWorkspace(boards) }];
+  return accounts.map((account) => ({
+    account,
+    groups: boardsByWorkspace(boards.filter((board) => board.account === account.id)),
+  }));
+}
+
+/** How an account reads in a list: its full name, or its username. */
+export const accountName = (account: TrelloAccount): string => account.name || account.username;
 
 /** A Trello due time as a short local date, overdue unless already complete. */
 export function formatCardDue(card: KanbanCard_Serialize, today = new Date()) {

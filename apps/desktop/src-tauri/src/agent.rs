@@ -1115,13 +1115,14 @@ fn orbit_server<R: Runtime>(app: &AppHandle<R>, store: &Store) -> OrbitServer {
     ) else {
         return server;
     };
-    match trello.tools_client(secrets.0.as_ref()) {
-        Some(client) => server.with_kanban(crate::trello::tools_kanban(
-            client,
-            settings.path().to_path_buf(),
-        )),
-        None => server,
+    let accounts = trello.tools_accounts(secrets.0.as_ref());
+    if accounts.is_empty() {
+        return server;
     }
+    server.with_kanban(crate::trello::tools_kanban(
+        accounts,
+        settings.path().to_path_buf(),
+    ))
 }
 
 /// The same for every request of every chat: the system prompt is part of what signs the

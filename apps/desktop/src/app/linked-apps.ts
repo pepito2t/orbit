@@ -24,6 +24,6 @@ export async function linkedCounts(): Promise<Record<string, number>> {
     vaults: vaults.length,
     telegram: telegram.signed_in ? 1 : 0,
     whatsapp: whatsapp.signed_in ? 1 : 0,
-    trello: trello?.account ? 1 : 0,
+    trello: trello?.accounts.length ?? 0,
   } as Record<string, number>;
 }

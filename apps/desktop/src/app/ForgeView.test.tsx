@@ -34,7 +34,7 @@ const item: ForgeItemView = {
 describe("ForgeView", () => {
   it("shows reviews first, opens in the browser with o and makes a Trello card with t", async () => {
     const calls: unknown[] = [];
-    writeSetting("trello.defaultList", { board: "b1", list: "l1" });
+    writeSetting("trello.defaultList", { account: "a1", board: "b1", list: "l1" });
     mockIPC((command, args) => {
       if (command === "forge_accounts") {
         return [
@@ -73,7 +73,7 @@ describe("ForgeView", () => {
     await waitFor(() =>
       expect(calls).toContainEqual([
         "card",
-        { board: "b1", column: "l1", title: item.title, description: item.url },
+        { account: "a1", board: "b1", column: "l1", title: item.title, description: item.url },
       ]),
     );
   });

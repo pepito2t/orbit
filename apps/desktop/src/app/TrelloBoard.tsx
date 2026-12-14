@@ -40,13 +40,14 @@ import {
 
 /** A Trello board's open lists as kanban columns. `refresh` changing reads it from Trello again. */
 export function TrelloBoard(props: {
+  account: string;
   board: string;
   refresh: number;
   onLoaded?: () => void;
 }): JSX.Element {
   const [content, { mutate, refetch }] = createResource(
-    () => ({ board: props.board, refresh: props.refresh }),
-    ({ board, refresh }) => commands.trelloBoard(board, refresh > 0),
+    () => ({ account: props.account, board: props.board, refresh: props.refresh }),
+    ({ account, board, refresh }) => commands.trelloBoard(account, board, refresh > 0),
   );
   const [adding, setAdding] = createSignal<string | null>(null);
   const [addingList, setAddingList] = createSignal(false);
@@ -101,6 +102,7 @@ export function TrelloBoard(props: {
       moved.content,
       async () => {
         const pos = await commands.trelloMoveCard(
+          props.account,
           props.board,
           card.id,
           column,
@@ -127,7 +129,7 @@ export function TrelloBoard(props: {
         ),
       },
       async () => {
-        await commands.trelloSetDueComplete(props.board, card.id, complete);
+        await commands.trelloSetDueComplete(props.account, props.board, card.id, complete);
         return (now) => now;
       },
       t("Couldn't update the card."),
@@ -137,7 +139,7 @@ export function TrelloBoard(props: {
   const create = async (column: string, title: string) => {
     setAdding(null);
     try {
-      const card = await commands.trelloCreateCard(props.board, column, title, null);
+      const card = await commands.trelloCreateCard(props.account, props.board, column, title, null);
       mutate((current) => (current ? { ...current, cards: [...current.cards, card] } : current));
     } catch (error) {
       showError(error, t("Couldn't add the card."));
@@ -150,7 +152,7 @@ export function TrelloBoard(props: {
     void optimistic(
       { ...current, cards: current.cards.filter((entry) => entry.id !== card.id) },
       async () => {
-        await commands.trelloUpdateCard(props.board, card.id, { archived: true });
+        await commands.trelloUpdateCard(props.account, props.board, card.id, { archived: true });
         return (now) => now;
       },
       t("Couldn't archive the card."),
@@ -160,7 +162,7 @@ export function TrelloBoard(props: {
   const createList = async (name: string) => {
     setAddingList(false);
     try {
-      const column = await commands.trelloCreateList(props.board, name);
+      const column = await commands.trelloCreateList(props.account, props.board, name);
       mutate((current) =>
         current ? { ...current, columns: [...current.columns, column] } : current,
       );
@@ -178,7 +180,7 @@ export function TrelloBoard(props: {
         columns: current.columns.map((column) => (column.id === id ? { ...column, name } : column)),
       },
       async () => {
-        await commands.trelloRenameList(props.board, id, name);
+        await commands.trelloRenameList(props.account, props.board, id, name);
         return (now) => now;
       },
       t("Couldn't rename the list."),
@@ -195,7 +197,7 @@ export function TrelloBoard(props: {
         cards: current.cards.filter((card) => card.column_id !== id),
       },
       async () => {
-        await commands.trelloArchiveList(props.board, id);
+        await commands.trelloArchiveList(props.account, props.board, id);
         return (now) => now;
       },
       t("Couldn't archive the list."),
@@ -300,6 +302,7 @@ export function TrelloBoard(props: {
           />
         </RowMenu>
         <TrelloCardDialog
+          account={props.account}
           board={props.board}
           cardId={openCard()}
           content={content.latest as KanbanContent_Serialize}

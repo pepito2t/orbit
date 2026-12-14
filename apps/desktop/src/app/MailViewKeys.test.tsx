@@ -99,7 +99,7 @@ async function setup(options: { sidebar?: boolean } = {}) {
     if (command === "mail_unread_counts") return [];
     return null;
   });
-  writeSetting("trello.defaultList", { board: "b1", list: "l1" });
+  writeSetting("trello.defaultList", { account: "a1", board: "b1", list: "l1" });
   const user = userEvent.setup();
   render(() => (
     <>
@@ -159,6 +159,7 @@ const THREAD_KEYS: [string, string, (calls: Call[], id: string) => void][] = [
     "turns it into a Trello card in the default list, linking back",
     (calls, id) =>
       expect(called(calls, "trello_create_card")[0]?.args).toEqual({
+        account: "a1",
         board: "b1",
         column: "l1",
         title: "Budget Q1",
