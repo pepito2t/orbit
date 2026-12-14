@@ -21,6 +21,8 @@ pub struct ForgeAccount {
     pub created_at: OffsetDateTime,
     pub last_sync_at: Option<OffsetDateTime>,
     pub last_error: Option<String>,
+    /// The token is the `gh` / `glab` CLI's, read when needed; nothing is in the keychain.
+    pub from_cli: bool,
 }
 
 /// One item as the forge describes it now.
@@ -66,6 +68,7 @@ struct AccountRow {
     created_at: i64,
     last_sync_at: Option<i64>,
     last_error: Option<String>,
+    from_cli: i64,
 }
 
 impl AccountRow {
@@ -81,6 +84,7 @@ impl AccountRow {
             created_at: from_millis(self.created_at)?,
             last_sync_at: self.last_sync_at.map(from_millis).transpose()?,
             last_error: self.last_error,
+            from_cli: self.from_cli != 0,
         })
     }
 }
@@ -161,10 +165,12 @@ impl SqliteForge {
 
     pub async fn add_account(&self, account: &ForgeAccount) -> Result<(), StoreError> {
         sqlx::query(
-            "INSERT INTO forge_accounts (id, kind, api, host, login, name, avatar, created_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            "INSERT INTO forge_accounts
+                 (id, kind, api, host, login, name, avatar, created_at, from_cli)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
              ON CONFLICT (api, login) DO UPDATE SET name = excluded.name,
-                 avatar = coalesce(excluded.avatar, forge_accounts.avatar), last_error = NULL",
+                 avatar = coalesce(excluded.avatar, forge_accounts.avatar), last_error = NULL,
+                 from_cli = excluded.from_cli",
         )
         .bind(account.id.to_string())
         .bind(&account.kind)
@@ -174,6 +180,7 @@ impl SqliteForge {
         .bind(&account.name)
         .bind(&account.avatar)
         .bind(to_millis(account.created_at))
+        .bind(account.from_cli)
         .execute(&self.pool)
         .await?;
         Ok(())

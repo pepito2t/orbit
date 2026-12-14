@@ -19,6 +19,7 @@ mod error;
 mod event_notices;
 mod forge;
 mod forge_actions;
+mod forge_cli;
 mod forge_detail;
 mod forge_pipelines;
 mod forge_token;
@@ -244,6 +245,8 @@ fn specta_builder() -> Builder<tauri::Wry> {
             meeting_notes::create_meeting_note,
             forge::forge_accounts,
             forge::add_forge_account,
+            forge::forge_cli_account,
+            forge::add_forge_cli_account,
             forge::start_forge_github_sign_in,
             forge::finish_forge_github_sign_in,
             forge::cancel_forge_github_sign_in,

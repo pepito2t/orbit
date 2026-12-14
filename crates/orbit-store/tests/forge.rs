@@ -18,6 +18,7 @@ async fn setup() -> (Store, Uuid) {
         created_at: OffsetDateTime::now_utc(),
         last_sync_at: None,
         last_error: None,
+        from_cli: false,
     };
     store.forge().add_account(&account).await.unwrap();
     (store, account.id)
@@ -145,6 +146,7 @@ async fn an_item_in_one_inbox_keeps_its_account_when_another_account_sees_it() {
         created_at: OffsetDateTime::now_utc(),
         last_sync_at: None,
         last_error: None,
+        from_cli: false,
     };
     store.forge().add_account(&work).await.unwrap();
     let shared = pr(12, "Shared", "open", None);

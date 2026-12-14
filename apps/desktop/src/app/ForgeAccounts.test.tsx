@@ -16,6 +16,7 @@ const camille: ForgeAccountView_Serialize = {
   last_sync_at: null,
   last_error: null,
   reconnect: false,
+  from_cli: false,
 };
 
 describe("ForgeAccounts", () => {
@@ -203,6 +204,7 @@ describe("ForgeAccounts", () => {
       host: "gitlab.com",
       last_error: 'Sign-in expired: click "Reconnect".',
       reconnect: true,
+      from_cli: false,
     };
     const started: string[] = [];
     mockIPC((command) => {
@@ -219,6 +221,52 @@ describe("ForgeAccounts", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Reconnect" }));
     expect((await screen.findByLabelText("GitLab code")).textContent).toBe("0A44L90H");
     expect(started).toEqual(["start_forge_gitlab_sign_in"]);
+  });
+
+  it("offers the account gh is signed in to, adds it in one click, and marks it via gh", async () => {
+    const accounts: ForgeAccountView_Serialize[] = [];
+    const added: unknown[] = [];
+    mockIPC((command, args) => {
+      if (command === "forge_accounts") return [...accounts];
+      if (command === "github_client_configured") return true;
+      if (command === "forge_cli_account") {
+        return { kind: "github", host: "github.com", login: "camille" };
+      }
+      if (command === "add_forge_cli_account") {
+        added.push(args);
+        const account = { ...camille, from_cli: true };
+        accounts.push(account);
+        return account;
+      }
+      return null;
+    });
+    render(() => <ForgeAccounts only="github" />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Use GitHub CLI (gh) account @camille" }),
+    );
+    expect(await screen.findByText(/via gh/)).toBeTruthy();
+    expect(added).toEqual([{ kind: "github", instance: "" }]);
+    expect(screen.queryByRole("button", { name: /Use GitHub CLI/ })).toBeNull();
+  });
+
+  it("offers no CLI account when gh is missing or signed out, and says how to fix one", async () => {
+    mockIPC((command) => {
+      if (command === "forge_accounts") {
+        return [
+          {
+            ...camille,
+            from_cli: true,
+            last_error: "gh is signed out: run `gh auth login` or sign in here.",
+          },
+        ];
+      }
+      if (command === "github_client_configured") return true;
+      return null;
+    });
+    render(() => <ForgeAccounts only="github" />);
+    expect(await screen.findByText(/gh is signed out: run `gh auth login`/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Use GitHub CLI/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Add account" })).toBeTruthy();
   });
 
   it("offers Reconnect only when Orbit flags a lapsed sign-in", async () => {

@@ -149,20 +149,21 @@ impl CodeState {
 
     /// The login shell's PATH, read once: the CLI's own tools need cargo, pnpm…
     pub(crate) async fn path(&self) -> String {
-        self.login_path
-            .get_or_init(|| async {
-                let current = std::env::var("PATH").unwrap_or_default();
-                if cfg!(windows) {
-                    return current;
-                }
-                let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
-                orbit_code::login_path(Path::new(&shell), LOGIN_PATH_TIMEOUT)
-                    .await
-                    .unwrap_or(current)
-            })
-            .await
-            .clone()
+        self.login_path.get_or_init(shell_path).await.clone()
     }
+}
+
+/// The PATH of the user's login shell, else Orbit's own: an app opened from the Dock lacks
+/// Homebrew's folders.
+pub(crate) async fn shell_path() -> String {
+    let current = std::env::var("PATH").unwrap_or_default();
+    if cfg!(windows) {
+        return current;
+    }
+    let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
+    orbit_code::login_path(Path::new(&shell), LOGIN_PATH_TIMEOUT)
+        .await
+        .unwrap_or(current)
 }
 
 fn emit<R: Runtime>(app: &AppHandle<R>, session: Uuid, kind: CodeEventKind, text: Option<String>) {
@@ -180,7 +181,7 @@ pub(crate) fn parse_id(id: &str) -> Result<Uuid, CommandError> {
     Uuid::parse_str(id).map_err(|_| CommandError::invalid("Unknown code session."))
 }
 
-fn home() -> PathBuf {
+pub(crate) fn home() -> PathBuf {
     std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
         .map(PathBuf::from)
         .unwrap_or_default()

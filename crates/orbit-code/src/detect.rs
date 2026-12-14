@@ -47,8 +47,7 @@ fn known_dirs(home: &Path) -> Vec<PathBuf> {
     dirs
 }
 
-fn executable_names(agent: Agent) -> Vec<String> {
-    let name = agent.as_str();
+fn executable_names(name: &str) -> Vec<String> {
     if cfg!(windows) {
         vec![format!("{name}.exe"), format!("{name}.cmd")]
     } else {
@@ -80,7 +79,12 @@ pub fn find_program(
     if let Some(path) = user_override {
         return is_executable(path).then(|| path.to_owned());
     }
-    let names = executable_names(agent);
+    find_named(agent.as_str(), search_path, home)
+}
+
+/// Any CLI called `name` (`gh`, `glab`…), searched like the agents' CLIs.
+pub fn find_named(name: &str, search_path: &str, home: &Path) -> Option<PathBuf> {
+    let names = executable_names(name);
     std::env::split_paths(search_path)
         .chain(known_dirs(home))
         .flat_map(|dir| names.iter().map(move |name| dir.join(name)))

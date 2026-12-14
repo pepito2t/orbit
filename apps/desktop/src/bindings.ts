@@ -376,6 +376,13 @@ export const commands = {
 	/**  Checks the token (and its permissions) before saving anything. */
 	addForgeAccount: (input: NewForgeAccount, options?: InvokeOptions) => __TAURI_INVOKE<ForgeAccountView_Serialize>("add_forge_account", { input }, options),
 	/**
+	 *  Offered in Settings next to the sign-in: `None` when the CLI is missing, signed out, or its
+	 *  token is refused. Never adds anything.
+	 */
+	forgeCliAccount: (kind: ForgeKind, instance: string, options?: InvokeOptions) => __TAURI_INVOKE<ForgeCliAccountView | null>("forge_cli_account", { kind, instance }, options),
+	/**  Adds the account the CLI is signed in to; its token stays with the CLI. */
+	addForgeCliAccount: (kind: ForgeKind, instance: string, options?: InvokeOptions) => __TAURI_INVOKE<ForgeAccountView_Serialize>("add_forge_cli_account", { kind, instance }, options),
+	/**
 	 *  Asks GitHub for a code with the "repo" scope, opens github.com/login/device, and
 	 *  returns the code to show.
 	 */
@@ -1593,6 +1600,8 @@ export type ForgeAccountView_Deserialize = {
 	last_error?: string | null,
 	/**  The one-click sign-in fixes the error: a github.com / gitlab.com sign-in that lapsed. */
 	reconnect: boolean,
+	/**  The token is read from `gh` / `glab` on this computer. */
+	from_cli: boolean,
 };
 
 export type ForgeAccountView_Serialize = {
@@ -1606,6 +1615,15 @@ export type ForgeAccountView_Serialize = {
 	last_error: string | null,
 	/**  The one-click sign-in fixes the error: a github.com / gitlab.com sign-in that lapsed. */
 	reconnect: boolean,
+	/**  The token is read from `gh` / `glab` on this computer. */
+	from_cli: boolean,
+};
+
+/**  The account `gh` / `glab` is signed in to on this computer, if any. */
+export type ForgeCliAccountView = {
+	kind: ForgeKind,
+	host: string,
+	login: string,
 };
 
 export type ForgeItemView = ForgeItemView_Serialize | ForgeItemView_Deserialize;

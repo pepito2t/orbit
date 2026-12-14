@@ -595,6 +595,20 @@ const SHOTS: Shot[] = [
     crops: [{ name: "dialog", target: (page) => page.getByRole("dialog"), margin: 0 }],
   },
   {
+    name: "settings-forge-cli",
+    route: { type: "module", module: "home" },
+    storage: { "orbit.demo.forge-cli": "offer" },
+    full: false,
+    onDemand: true,
+    prepare: async (page) => {
+      await visible(page.getByRole("listbox", { name: "Home" }));
+      await openSettings(page, "Apps");
+      await page.getByRole("button", { name: /^GitHub/ }).click();
+      await visible(page.getByRole("button", { name: /Use GitHub CLI \(gh\)/ }));
+    },
+    crops: [{ name: "dialog", target: (page) => page.getByRole("dialog"), margin: 0 }],
+  },
+  {
     name: "telegram",
     route: { type: "module", module: "telegram" },
     storage: { "orbit.demo.whatsapp": "linked" },

@@ -9,6 +9,7 @@ use orbit_store::forge::ForgeAccount;
 use serde::{Deserialize, Serialize};
 
 use crate::device_flow::{self, DeviceFlowError, Granted};
+use crate::forge_cli::{self, CliError, Tool};
 use crate::mail::secrets::{SecretError, Secrets};
 
 /// Refreshed this long before it expires, so a sync pass never starts with a dying token.
@@ -56,6 +57,8 @@ impl OAuthTokens {
 pub(crate) enum Credential {
     Token(String),
     OAuth(OAuthTokens),
+    /// Read from `gh` / `glab`, never written to the keychain.
+    Cli(String),
 }
 
 impl Credential {
@@ -77,20 +80,21 @@ impl Credential {
 
     pub fn encode(&self) -> Result<String, serde_json::Error> {
         match self {
-            Credential::Token(token) => Ok(token.clone()),
+            Credential::Token(token) | Credential::Cli(token) => Ok(token.clone()),
             Credential::OAuth(tokens) => serde_json::to_string(tokens),
         }
     }
 
     pub fn access(&self) -> &str {
         match self {
-            Credential::Token(token) => token,
+            Credential::Token(token) | Credential::Cli(token) => token,
             Credential::OAuth(tokens) => &tokens.access_token,
         }
     }
 
-    pub fn is_oauth(&self) -> bool {
-        matches!(self, Credential::OAuth(_))
+    /// A refused token may be replaced by a fresh one: an OAuth refresh, or the CLI read again.
+    pub fn renewable(&self) -> bool {
+        matches!(self, Credential::OAuth(_) | Credential::Cli(_))
     }
 
     /// Granted by a sign-in through Orbit rather than pasted: GitHub prefixes its OAuth app
@@ -99,6 +103,7 @@ impl Credential {
         match self {
             Credential::Token(token) => token.starts_with("gho_"),
             Credential::OAuth(_) => true,
+            Credential::Cli(_) => false,
         }
     }
 }
@@ -116,6 +121,8 @@ pub(crate) enum TokenError {
     Reconnect,
     #[error("Forge unreachable.")]
     Unreachable,
+    #[error("{0}")]
+    Cli(#[from] CliError),
 }
 
 fn read(secrets: &dyn Secrets, key: &str) -> Result<Credential, TokenError> {
@@ -153,12 +160,17 @@ fn token_url(kind: &str, api: &str) -> String {
 }
 
 /// The account's credential for the next calls. An OAuth pair is refreshed when it expires
-/// within five minutes, or right away when `stale` (the forge just refused its token).
+/// within five minutes, or right away when `stale` (the forge just refused its token); a CLI
+/// account's token is asked to its CLI again when `stale`.
 pub(crate) async fn current(
     secrets: &dyn Secrets,
     account: &ForgeAccount,
     stale: bool,
 ) -> Result<Credential, TokenError> {
+    if account.from_cli {
+        let token = forge_cli::token(Tool::of(&account.kind), &account.host, stale).await?;
+        return Ok(Credential::Cli(token));
+    }
     refreshed(
         secrets,
         &token_key(account.id),

@@ -163,7 +163,7 @@ async fn sign_in_with_github(
 ) -> Result<Session, SyncError> {
     let github = github_token(secrets, github_api, false).await?;
     match client.sign_in(github.access()).await {
-        Err(SyncError::SignedOut) if github.is_oauth() => {
+        Err(SyncError::SignedOut) if github.renewable() => {
             let fresh = github_token(secrets, github_api, true).await?;
             client.sign_in(fresh.access()).await
         }

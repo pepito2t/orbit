@@ -19,6 +19,7 @@ use crate::account::{self, DeviceCodeView, DeviceSignIn};
 use crate::changes::mark_seen;
 use crate::device_flow::{self, Endpoints};
 use crate::error::CommandError;
+use crate::forge_cli::{self, CliError, Tool};
 use crate::forge_token::{self, token_key, Credential, OAuthTokens, TokenError};
 use crate::git::{diff_view, DiffView};
 use crate::mail::secrets::Secrets;
@@ -53,6 +54,8 @@ impl Client {
                 Forge::GitLab(GitLab::oauth(api, &tokens.access_token)?)
             }
             ("gitlab", Credential::Token(token)) => Forge::GitLab(GitLab::new(api, token)?),
+            // glab holds a personal access token or an OAuth one: GitLab takes both as Bearer.
+            ("gitlab", Credential::Cli(token)) => Forge::GitLab(GitLab::oauth(api, token)?),
             _ => Forge::GitHub(GitHub::new(api, credential.access())?),
         };
         Ok(Client {
@@ -460,7 +463,7 @@ async fn sync_once(
         .await
         .map_err(PassError::Token)?;
     let result = match sync_account(store, account, &credential).await {
-        Err(ForgeError::Unauthorized) if credential.is_oauth() => {
+        Err(ForgeError::Unauthorized) if credential.renewable() => {
             let fresh = forge_token::current(secrets, account, true)
                 .await
                 .map_err(PassError::Token)?;
@@ -469,6 +472,9 @@ async fn sync_once(
         other => other,
     };
     result.map_err(|error| match error {
+        ForgeError::Unauthorized if account.from_cli => PassError::Token(TokenError::Cli(
+            CliError::SignedOut(Tool::of(&account.kind)),
+        )),
         ForgeError::Unauthorized if credential.signed_in() => {
             PassError::Token(TokenError::Reconnect)
         }
@@ -554,6 +560,14 @@ impl ForgeKind {
             ForgeKind::Gitlab => "GitLab",
         }
     }
+
+    /// As stored in `ForgeAccount::kind`.
+    pub(crate) fn id(self) -> &'static str {
+        match self {
+            ForgeKind::Github => "github",
+            ForgeKind::Gitlab => "gitlab",
+        }
+    }
 }
 
 #[derive(Debug, Serialize, specta::Type)]
@@ -568,6 +582,8 @@ pub struct ForgeAccountView {
     pub last_error: Option<String>,
     /// The one-click sign-in fixes the error: a github.com / gitlab.com sign-in that lapsed.
     pub reconnect: bool,
+    /// The token is read from `gh` / `glab` on this computer.
+    pub from_cli: bool,
 }
 
 fn needs_reconnect(host: &str, error: Option<&str>) -> bool {
@@ -596,6 +612,7 @@ impl From<ForgeAccount> for ForgeAccountView {
             avatar: account.avatar,
             last_sync_at: account.last_sync_at.map(rfc3339),
             last_error: account.last_error,
+            from_cli: account.from_cli,
         }
     }
 }
@@ -715,10 +732,7 @@ async fn save_account(
     api: String,
     credential: Credential,
 ) -> Result<ForgeAccountView, CommandError> {
-    let kind = match kind {
-        ForgeKind::Github => "github",
-        ForgeKind::Gitlab => "gitlab",
-    };
+    let kind = kind.id();
     let wording =
         |error: ForgeError| CommandError::invalid(explain(credential.signed_in(), &error));
     let client = Client::new(kind, &api, &credential).map_err(wording)?;
@@ -744,21 +758,98 @@ async fn save_account(
             created_at: OffsetDateTime::now_utc(),
             last_sync_at: None,
             last_error: None,
+            from_cli: false,
         },
     };
-    let stored = credential.encode().map_err(CommandError::internal)?;
-    secrets
-        .set(&token_key(account.id), &stored)
-        .map_err(CommandError::internal)?;
+    let from_cli = matches!(credential, Credential::Cli(_));
+    if from_cli {
+        // The CLI owns the token now: an older one of Orbit's would only go stale.
+        secrets
+            .delete(&token_key(account.id))
+            .map_err(CommandError::internal)?;
+    } else {
+        let stored = credential.encode().map_err(CommandError::internal)?;
+        secrets
+            .set(&token_key(account.id), &stored)
+            .map_err(CommandError::internal)?;
+    }
     store
         .forge()
         .add_account(&ForgeAccount {
             avatar,
+            from_cli,
             ..account.clone()
         })
         .await?;
     kick();
     Ok(store.forge().account(account.id).await?.into())
+}
+
+/// The account `gh` / `glab` is signed in to on this computer, if any.
+#[derive(Debug, Serialize, specta::Type)]
+pub struct ForgeCliAccountView {
+    pub kind: ForgeKind,
+    pub host: String,
+    pub login: String,
+}
+
+/// The CLI's token for the instance, and the forge's API root.
+async fn cli_credential(
+    kind: ForgeKind,
+    instance: &str,
+) -> Result<(String, Credential), CommandError> {
+    let api = api_root(kind, instance);
+    let host = Client::new(kind.id(), &api, &Credential::Cli(String::new()))
+        .map_err(|error| CommandError::invalid(explain(false, &error)))?
+        .host();
+    let token = forge_cli::token(Tool::of(kind.id()), &host, true)
+        .await
+        .map_err(|error| CommandError::invalid(error.to_string()))?;
+    Ok((api, Credential::Cli(token)))
+}
+
+/// Offered in Settings next to the sign-in: `None` when the CLI is missing, signed out, or its
+/// token is refused. Never adds anything.
+#[tauri::command]
+#[specta::specta]
+pub async fn forge_cli_account(
+    kind: ForgeKind,
+    instance: String,
+) -> Result<Option<ForgeCliAccountView>, CommandError> {
+    let Ok((api, credential)) = cli_credential(kind, &instance).await else {
+        return Ok(None);
+    };
+    let Ok(client) = Client::new(kind.id(), &api, &credential) else {
+        return Ok(None);
+    };
+    let user = match &client.forge {
+        Forge::GitHub(github) => github.user().await,
+        Forge::GitLab(gitlab) => gitlab.user().await,
+    };
+    match user {
+        Ok(user) => Ok(Some(ForgeCliAccountView {
+            kind,
+            host: client.host(),
+            login: user.login,
+        })),
+        Err(error) => {
+            tracing::info!(%error, forge = kind.name(), "the CLI's token does not work");
+            Ok(None)
+        }
+    }
+}
+
+/// Adds the account the CLI is signed in to; its token stays with the CLI.
+#[tauri::command]
+#[specta::specta]
+pub async fn add_forge_cli_account(
+    store: State<'_, Store>,
+    secrets: State<'_, MailSecrets>,
+    kind: ForgeKind,
+    instance: String,
+) -> Result<ForgeAccountView, CommandError> {
+    let (api, credential) = cli_credential(kind, &instance).await?;
+    save_account(&store, secrets.0.as_ref(), kind, api, credential).await
 }
 
 /// The avatar at display size: a full-size one can pass the profile photo size limit.
@@ -1515,6 +1606,7 @@ mod tests {
             created_at: OffsetDateTime::now_utc(),
             last_sync_at: None,
             last_error: None,
+            from_cli: false,
         };
         store.forge().add_account(&account).await.unwrap();
         account
