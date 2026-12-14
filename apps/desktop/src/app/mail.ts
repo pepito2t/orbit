@@ -13,6 +13,7 @@ import {
 } from "../bindings";
 import { t } from "../i18n";
 import { settingAt } from "../settings/settings-file";
+import { openExternal } from "./links";
 import { persistedSet } from "./persisted-set";
 
 /** What the composer opens with; `null` keeps it closed. */
@@ -36,6 +37,42 @@ export interface ComposeInit {
 }
 
 export const [composing, setComposing] = createSignal<ComposeInit | null>(null);
+
+/** A message to write from a `mailto:` link: its recipients, subject and body. */
+export function composeFromMailto(href: string): ComposeInit | null {
+  const match = /^mailto:([^?]*)(?:\?(.*))?$/is.exec(href.trim());
+  if (!match) return null;
+  const decode = (part: string) => {
+    try {
+      return decodeURIComponent(part);
+    } catch {
+      return part;
+    }
+  };
+  const fields = new Map<string, string>();
+  for (const pair of (match[2] ?? "").split("&")) {
+    const equals = pair.indexOf("=");
+    if (equals > 0) fields.set(pair.slice(0, equals).toLowerCase(), decode(pair.slice(equals + 1)));
+  }
+  const join = (...parts: (string | undefined)[]) => parts.filter(Boolean).join(", ");
+  return {
+    to: join(decode(match[1] ?? ""), fields.get("to")),
+    cc: fields.get("cc") ?? "",
+    subject: fields.get("subject") ?? "",
+    text: fields.get("body") ?? "",
+    replyTo: null,
+  };
+}
+
+/** A link clicked in a mail: `mailto:` opens Orbit's composer, a web address the browser. */
+export function openMailLink(href: string): void {
+  const compose = composeFromMailto(href);
+  if (compose) setComposing(compose);
+  else openExternal(href);
+}
+
+/** Asked by the app's navigation guard when a `mailto:` link escaped the click handlers. */
+export const MAILTO_EVENT = "orbit://mailto";
 
 export function composeNew(accountId?: string): void {
   setComposing({ accountId, to: "", cc: "", subject: "", replyTo: null });

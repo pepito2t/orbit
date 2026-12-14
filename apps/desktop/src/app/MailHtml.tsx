@@ -2,7 +2,7 @@ import ImageOff from "lucide-solid/icons/image-off";
 import { createMemo, createSignal, type JSX, onCleanup, Show } from "solid-js";
 import { t } from "../i18n";
 import { smallButton } from "../ui/inputs";
-import { openExternal } from "./links";
+import { openMailLink } from "./mail";
 import { clickedLink, fitZoom, mailFrame } from "./mail-html";
 
 /** An HTML mail on a light sheet, in a frame that runs no script and loads web images only on request. */
@@ -40,7 +40,7 @@ export function MailHtml(props: { html: string; subject: string }): JSX.Element 
     doc.addEventListener("click", (event) => {
       event.preventDefault();
       const href = clickedLink(event.target);
-      if (href) openExternal(href);
+      if (href) openMailLink(href);
     });
   };
 

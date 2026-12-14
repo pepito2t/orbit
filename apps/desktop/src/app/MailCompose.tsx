@@ -30,7 +30,15 @@ import { notifyDataChanged, ready } from "./blocks";
 import { dropHover, dropZone, fileSize } from "./drop";
 import { errorMessage } from "./errors";
 import { SendLater } from "./MailSendLater";
-import { type ComposeInit, composing, OUTBOX_EVENT, setComposing, undoSendSeconds } from "./mail";
+import {
+  type ComposeInit,
+  composeFromMailto,
+  composing,
+  MAILTO_EVENT,
+  OUTBOX_EVENT,
+  setComposing,
+  undoSendSeconds,
+} from "./mail";
 import { formatWhen } from "./reminders";
 import { dismissToast, openBlock, showError, showToast } from "./state";
 
@@ -227,10 +235,16 @@ export function MailCompose(): JSX.Element {
         actions: [{ label: t("Edit"), run: () => void takeBackHeld(payload.id) }],
       });
     });
+    const stopMailto = listen<string>(MAILTO_EVENT, ({ payload }) => {
+      const compose = composeFromMailto(payload);
+      if (compose) setComposing(compose);
+    });
     onCleanup(() => {
-      stop
-        .then((unlisten) => unlisten())
-        .catch((error: unknown) => console.warn("outbox listener not removed", error));
+      for (const listener of [stop, stopMailto]) {
+        listener
+          .then((unlisten) => unlisten())
+          .catch((error: unknown) => console.warn("mail listener not removed", error));
+      }
     });
   });
 

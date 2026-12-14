@@ -30,6 +30,14 @@ describe("mailFrame", () => {
     expect(doc.querySelector("a")?.getAttribute("href")).toBe("https://news.example/read");
   });
 
+  it("drops link targets so a click navigates the frame, never a popup or the app", () => {
+    const html =
+      '<a href="https://a.example" target="_blank">a</a><a href="https://b.example" target="_top">b</a>';
+    const doc = frameDocument(mailFrame(html, false).srcdoc);
+    expect(doc.querySelectorAll("a")).toHaveLength(2);
+    expect(doc.querySelector("a[target]")).toBeNull();
+  });
+
   it("blocks web images until allowed, through the frame's policy", () => {
     const blocked = mailFrame(NEWSLETTER, false);
     const policy = (srcdoc: string) =>
@@ -39,7 +47,7 @@ describe("mailFrame", () => {
     expect(blocked.remoteImages).toBe(true);
     expect(policy(blocked.srcdoc)).toContain("img-src data:;");
     expect(policy(blocked.srcdoc)).toContain("default-src 'none'");
-    expect(policy(mailFrame(NEWSLETTER, true).srcdoc)).toContain("img-src data: https:;");
+    expect(policy(mailFrame(NEWSLETTER, true).srcdoc)).toContain("img-src data: https: http:;");
   });
 
   it("finds web images in CSS backgrounds too, not in inline data images", () => {
@@ -54,11 +62,15 @@ describe("mailFrame", () => {
 
 describe("clickedLink", () => {
   const doc = frameDocument(
-    '<a href="https://a.example/x"><b>go</b></a><a href="javascript:alert(1)">js</a><p>text</p>',
+    '<a href="https://a.example/x"><b>go</b></a><a href="javascript:alert(1)">js</a><p>text</p><a href="mailto:a@b.example">mail</a>',
   );
 
   it("opens web links clicked anywhere inside them", () => {
     expect(clickedLink(doc.querySelector("b"))).toBe("https://a.example/x");
+  });
+
+  it("opens mail links", () => {
+    expect(clickedLink(doc.querySelectorAll("a")[2] ?? null)).toBe("mailto:a@b.example");
   });
 
   it("ignores other schemes and plain text", () => {

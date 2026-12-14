@@ -14,12 +14,13 @@ use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
 use tauri_plugin_opener::OpenerExt;
 
 use crate::error::CommandError;
+use crate::links;
 use crate::notifications::{self, Locale};
 use crate::settings_file::{self, SettingsFile};
 
 /// Stored negated: a missing setting reads as false, and notes are on by default.
 const NOTES_OFF_SETTING: &str = "meeting_notes_off";
-const MEETING_WINDOW: &str = "meeting";
+pub const MEETING_WINDOW: &str = "meeting";
 const GEOMETRY_SETTING: &str = "meeting_window_geometry";
 const MEET_HOST: &str = "meet.google.com";
 /// The meeting page has no IPC: its float button asks through a popup Orbit intercepts.
@@ -145,11 +146,8 @@ fn allowed_in_meeting(url: &Url) -> bool {
 }
 
 fn open_in_browser(app: &AppHandle, url: &Url) {
-    if !matches!(url.scheme(), "https" | "http") || url.as_str() == FLOAT_SIGNAL {
-        return;
-    }
-    if let Err(error) = app.opener().open_url(url.as_str(), None::<&str>) {
-        tracing::warn!(%error, "cannot open a meeting link in the browser");
+    if url.as_str() != FLOAT_SIGNAL {
+        links::open_in_browser(app, url);
     }
 }
 

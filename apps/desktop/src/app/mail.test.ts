@@ -2,6 +2,7 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MailAccountView, MailFolderRole, MailFolderView, MailView } from "../bindings";
 import {
+  composeFromMailto,
   folderLabel,
   loadThreads,
   type MailEntry,
@@ -278,5 +279,26 @@ describe("loadThreads", () => {
     );
     const threads = await loadThreads("inbox", null, null);
     expect(threads.map((thread) => thread.subject)).toEqual(["(no subject)", "Budget"]);
+  });
+});
+
+describe("composeFromMailto", () => {
+  it("fills recipients, subject and body from the link", () => {
+    expect(
+      composeFromMailto(
+        "mailto:lea@x.ch?cc=max@x.ch&subject=Hello%20there&body=1+1%3D2&to=bob@x.ch",
+      ),
+    ).toEqual({
+      to: "lea@x.ch, bob@x.ch",
+      cc: "max@x.ch",
+      subject: "Hello there",
+      text: "1+1=2",
+      replyTo: null,
+    });
+  });
+
+  it("keeps a badly encoded part as written and ignores other links", () => {
+    expect(composeFromMailto("mailto:?subject=100%")?.subject).toBe("100%");
+    expect(composeFromMailto("https://x.ch")).toBeNull();
   });
 });
