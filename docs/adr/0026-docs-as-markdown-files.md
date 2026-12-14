@@ -18,7 +18,7 @@ Vault notes (ADR 0009) are `.md` files that any editor and any LLM can read. Orb
   - they can be renamed;
   - they are mentioned through `orbit://` links.
 
-  The folder is created at first launch, unless it would sit inside a vault or contain one; docs then stay in the database until a folder is picked in Settings › Data. A vault that overlaps the notes folder cannot be added, and the notes folder cannot be removed. Settings › Data › Move… stops the watcher and moves the folder with one `rename`, so no note ever looks deleted; another disk is refused.
+  The folder is created at first launch, unless it would sit inside a vault or contain one; docs then stay in the database until a folder is picked in Settings › Data. A vault that overlaps the notes folder cannot be added. The notes folder can be removed (sidebar or Settings › Apps › Markdown vaults): unlike a vault, its docs stay in Orbit, since they sync as blocks and deleting them would delete them on every device; only their file bindings go, the files stay on disk untouched, and a device setting keeps the folder from being created again at launch until one is picked in Settings › Data. Picked again at the same place, the old files take their docs back by `orbit-id` before missing files are written. Settings › Data › Move… stops the watcher and moves the folder with one `rename`, so no note ever looks deleted; another disk is refused.
 - **File format.** `Title.md`, with front matter carrying the block id and the doc version the body was written from:
 
   ```markdown

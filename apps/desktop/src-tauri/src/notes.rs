@@ -74,25 +74,56 @@ pub(crate) async fn overlapping_vault(
     }))
 }
 
+/// Set while the user has removed the notes folder: it is not set up again at launch.
+const REMOVED_SETTING: &str = "notes_folder_removed";
+
 /// The notes folder, set up at `default` the first time. `None` when `default` overlaps a
-/// vault: docs then stay in the database until a folder is picked in Settings.
+/// vault, or after the user removed it: docs then stay in the database until a folder is
+/// picked in Settings.
 pub async fn ensure(store: &Store, default: &Path) -> Result<Option<Vault>, CommandError> {
     if let Some(notes) = store.vaults().notes_folder().await? {
         return Ok(Some(notes));
     }
-    if let Some(vault) = overlapping_vault(store, default).await? {
+    if store.setting::<bool>(REMOVED_SETTING).await? {
+        return Ok(None);
+    }
+    set_up(store, default).await
+}
+
+/// Sets the notes folder up at `path`, also after the user removed it. `None` when `path`
+/// overlaps a vault.
+async fn set_up(store: &Store, path: &Path) -> Result<Option<Vault>, CommandError> {
+    if let Some(vault) = overlapping_vault(store, path).await? {
         tracing::warn!(vault = %vault.path, "the notes folder would overlap a vault: docs stay in the database");
         return Ok(None);
     }
-    tokio::fs::create_dir_all(default).await?;
+    tokio::fs::create_dir_all(path).await?;
     let notes = Vault {
         id: Uuid::now_v7(),
-        path: default.to_string_lossy().into_owned(),
+        path: path.to_string_lossy().into_owned(),
         name: NOTES_NAME.into(),
         notes: true,
     };
     store.vaults().insert(&notes).await?;
+    store.set_setting(REMOVED_SETTING, &false).await?;
     Ok(Some(notes))
+}
+
+/// Stops using the notes folder for good: its docs stay in the database, its files stay on
+/// disk untouched, and it is not set up again until a folder is picked in Settings.
+pub(crate) async fn remove(store: &Store, notes: &Vault) -> Result<(), CommandError> {
+    store.set_setting(REMOVED_SETTING, &true).await?;
+    store.vaults().forget_notes_folder().await?;
+    set_available(notes.id, true);
+    Ok(())
+}
+
+/// Whether the user removed the notes folder (and has not picked one since).
+#[tauri::command]
+#[specta::specta]
+pub async fn notes_folder_removed(store: State<'_, Store>) -> Result<bool, CommandError> {
+    Ok(store.vaults().notes_folder().await?.is_none()
+        && store.setting::<bool>(REMOVED_SETTING).await?)
 }
 
 /// Writes `body` as a new file for doc `id` and binds the block to it. Files dropped in the
@@ -871,13 +902,18 @@ pub async fn move_notes_folder(
             moved?
         }
         None => {
-            let notes = ensure(&store, &parent.join(FOLDER_NAME))
+            let notes = set_up(&store, &parent.join(FOLDER_NAME))
                 .await?
                 .ok_or_else(|| {
                     CommandError::invalid(
                         "That place is inside a vault, or contains one. Pick another folder.",
                     )
                 })?;
+            // Files left there by a removed notes folder take their docs back (by `orbit-id`)
+            // before the docs without a file are written: no duplicates.
+            if let Err(error) = sync_notes_folder(&store, &notes).await {
+                tracing::warn!("notes folder scan failed: {error:#}");
+            }
             write_files(&app, &store).await;
             crate::vaults::watch(&app, notes.clone());
             notes
@@ -1077,6 +1113,55 @@ mod tests {
         };
         store.vaults().insert(&vault).await.unwrap();
         assert!(ensure(&store, &root.join("Orbit")).await.unwrap().is_none());
+        std::fs::remove_dir_all(root).ok();
+    }
+
+    #[tokio::test]
+    async fn a_removed_notes_folder_stays_removed_and_keeps_docs_and_files() {
+        let root = temp_dir("removed");
+        let store = Store::in_memory().await.unwrap();
+        let notes = ensure(&store, &root.join("Orbit")).await.unwrap().unwrap();
+        let plan = doc(&store, "Plan", Some(("Plan", fixture("base.loro")))).await;
+        write_all(&store, None).await.unwrap();
+        let file = PathBuf::from(&notes.path).join("Plan.md");
+        assert!(file.exists());
+
+        remove(&store, &notes).await.unwrap();
+        assert!(store.vaults().notes_folder().await.unwrap().is_none());
+        assert!(file.exists(), "files stay on disk");
+        assert!(
+            store.blocks().get(plan).await.unwrap().is_some(),
+            "docs stay"
+        );
+        assert!(store.vaults().file_of_block(plan).await.unwrap().is_none());
+
+        let elsewhere = root.join("Elsewhere").join("Orbit");
+        assert!(ensure(&store, &elsewhere).await.unwrap().is_none());
+        assert!(!elsewhere.exists(), "not set up again at launch");
+        let new = create_doc(&store, "Later", "Body", &[]).await.unwrap();
+        assert!(store
+            .vaults()
+            .file_of_block(new.id)
+            .await
+            .unwrap()
+            .is_none());
+
+        // Picked again in Settings: the old file takes its doc back, no duplicate.
+        let notes = set_up(&store, &root.join("Orbit")).await.unwrap().unwrap();
+        sync_notes_folder(&store, &notes).await.unwrap();
+        write_all(&store, None).await.unwrap();
+        let bound = store.vaults().file_of_block(plan).await.unwrap().unwrap();
+        assert_eq!(bound.rel_path, "Plan.md");
+        let plans = std::fs::read_dir(&notes.path)
+            .unwrap()
+            .filter(|entry| {
+                let name = entry.as_ref().unwrap().file_name();
+                name.to_string_lossy().starts_with("Plan")
+            })
+            .count();
+        assert_eq!(plans, 1);
+        assert!(ensure(&store, &elsewhere).await.unwrap().is_some());
+        assert!(!elsewhere.exists());
         std::fs::remove_dir_all(root).ok();
     }
 

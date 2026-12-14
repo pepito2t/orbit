@@ -28,6 +28,7 @@ import { GuideLauncher } from "./Guide";
 import { showRepo } from "./git";
 import { navigate } from "./layout";
 import { setSettingsOpen, updateLayout } from "./state";
+import { removeVault, removeVaultMessage, removeVaultTitle, vaultLabel } from "./vault-removal";
 
 const notes = (count: number) =>
   count === 1 ? t("{count} note", { count }) : t("{count} notes", { count });
@@ -77,7 +78,7 @@ export function VaultSettings(): JSX.Element {
   const remove = async (vault: Vault) => {
     setToRemove(null);
     try {
-      await commands.removeVault(vault.id);
+      await removeVault(vault);
       notifyDataChanged();
     } catch (failure) {
       console.error("remove_vault failed", failure);
@@ -192,20 +193,18 @@ export function VaultSettings(): JSX.Element {
               >
                 <FileText size={14} aria-hidden="true" class="shrink-0 text-kind-doc" />
                 <span class="min-w-0 flex-1 truncate font-mono text-mono text-text">
-                  {tree.vault.name}
+                  {vaultLabel(tree.vault)}
                 </span>
                 <span class="text-meta text-muted">{notes(tree.files.length)}</span>
                 <Check size={13} aria-hidden="true" class="shrink-0 text-success" />
-                <Show when={!tree.vault.notes}>
-                  <button
-                    type="button"
-                    aria-label={t("Remove vault {name}", { name: tree.vault.name })}
-                    onClick={() => setToRemove(tree.vault)}
-                    class={`${iconButton} absolute right-0 size-6 bg-elev-2 opacity-0 group-hover:opacity-100 focus-visible:opacity-100`}
-                  >
-                    <X size={12} />
-                  </button>
-                </Show>
+                <button
+                  type="button"
+                  aria-label={t("Remove vault {name}", { name: vaultLabel(tree.vault) })}
+                  onClick={() => setToRemove(tree.vault)}
+                  class={`${iconButton} absolute right-0 size-6 bg-elev-2 opacity-0 group-hover:opacity-100 focus-visible:opacity-100`}
+                >
+                  <X size={12} />
+                </button>
               </li>
             )}
           </For>
@@ -267,8 +266,8 @@ export function VaultSettings(): JSX.Element {
       </Show>
       <ConfirmDialog
         open={toRemove() !== null}
-        title={t("Remove this vault?")}
-        message={t("Its notes leave Orbit. The files stay on your disk, untouched.")}
+        title={removeVaultTitle(toRemove())}
+        message={removeVaultMessage(toRemove())}
         confirmLabel={t("Remove")}
         danger
         onConfirm={() => {
