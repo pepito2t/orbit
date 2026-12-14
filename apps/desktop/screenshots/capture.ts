@@ -900,6 +900,21 @@ const SHOTS: Shot[] = [
     crops: [{ name: "dialog", target: (page) => page.getByRole("dialog"), margin: 0 }],
   },
   {
+    name: "settings-trello",
+    route: { type: "module", module: "home" },
+    full: false,
+    onDemand: true,
+    prepare: async (page) => {
+      await visible(page.getByRole("listbox", { name: "Home" }));
+      await openSettings(page, "Apps");
+      await page.getByRole("button", { name: /^Trello/ }).click();
+      const panel = page.getByRole("region", { name: "Trello" });
+      await visible(panel.getByText("@alex_northwind"));
+      await visible(panel.getByRole("combobox", { name: "Board for new cards" }));
+    },
+    crops: [{ name: "dialog", target: (page) => page.getByRole("dialog"), margin: 0 }],
+  },
+  {
     name: "settings-vault",
     route: { type: "module", module: "home" },
     full: false,

@@ -319,6 +319,7 @@ impl Kanban for FakeKanban {
             workspace: None,
             workspace_id: None,
             url: "https://trello.com/b/b1".into(),
+            account: Some("ada".into()),
         }]))
     }
 
@@ -403,6 +404,7 @@ async fn trello_tools_list_create_move_and_archive_cards() {
 
     let boards = call("list_boards", json!({})).await.unwrap();
     assert_eq!(boards[0]["id"], "b1");
+    assert_eq!(boards[0]["account"], "ada");
 
     let card = call(
         "create_card",

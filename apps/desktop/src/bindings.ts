@@ -502,31 +502,33 @@ export const commands = {
 	/**  Opens the Trello page that shows a token to copy, for when the redirect cannot work. */
 	trelloOpenTokenPage: (options?: InvokeOptions) => __TAURI_INVOKE<null>("trello_open_token_page", undefined, options),
 	trelloSaveToken: (token: string, options?: InvokeOptions) => __TAURI_INVOKE<TrelloStatus_Serialize>("trello_save_token", { token }, options),
-	trelloSignOut: (options?: InvokeOptions) => __TAURI_INVOKE<null>("trello_sign_out", undefined, options),
+	/**  Removes one account and its token; the other accounts stay connected. */
+	trelloSignOut: (account: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("trello_sign_out", { account }, options),
+	/**  The boards of every connected account; a revoked account's are left out. */
 	trelloBoards: (options?: InvokeOptions) => __TAURI_INVOKE<KanbanBoard_Serialize[]>("trello_boards", undefined, options),
 	/**  A board's lists and cards; `refresh` skips the copy in memory. */
-	trelloBoard: (board: string, refresh: boolean, options?: InvokeOptions) => __TAURI_INVOKE<KanbanContent_Serialize>("trello_board", { board, refresh }, options),
+	trelloBoard: (account: string, board: string, refresh: boolean, options?: InvokeOptions) => __TAURI_INVOKE<KanbanContent_Serialize>("trello_board", { account, board, refresh }, options),
 	/**
 	 *  Moves `card` to `index` among `column`'s other cards, whose positions are `positions`;
 	 *  returns the card's new position.
 	 */
-	trelloMoveCard: (board: string, card: string, column: string, positions: (number | null)[], index: number, options?: InvokeOptions) => __TAURI_INVOKE<number | null>("trello_move_card", { board, card, column, positions, index }, options),
-	trelloCreateCard: (board: string, column: string, title: string, description: string | null, options?: InvokeOptions) => __TAURI_INVOKE<KanbanCard_Serialize>("trello_create_card", { board, column, title, description }, options),
-	trelloSetDueComplete: (board: string, card: string, complete: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("trello_set_due_complete", { board, card, complete }, options),
-	trelloCreateBoard: (name: string, workspace: string | null, options?: InvokeOptions) => __TAURI_INVOKE<KanbanBoard_Serialize>("trello_create_board", { name, workspace }, options),
-	trelloCreateList: (board: string, name: string, options?: InvokeOptions) => __TAURI_INVOKE<KanbanColumn>("trello_create_list", { board, name }, options),
-	trelloRenameList: (board: string, list: string, name: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("trello_rename_list", { board, list, name }, options),
-	trelloArchiveList: (board: string, list: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("trello_archive_list", { board, list }, options),
+	trelloMoveCard: (account: string, board: string, card: string, column: string, positions: (number | null)[], index: number, options?: InvokeOptions) => __TAURI_INVOKE<number | null>("trello_move_card", { account, board, card, column, positions, index }, options),
+	trelloCreateCard: (account: string, board: string, column: string, title: string, description: string | null, options?: InvokeOptions) => __TAURI_INVOKE<KanbanCard_Serialize>("trello_create_card", { account, board, column, title, description }, options),
+	trelloSetDueComplete: (account: string, board: string, card: string, complete: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("trello_set_due_complete", { account, board, card, complete }, options),
+	trelloCreateBoard: (account: string, name: string, workspace: string | null, options?: InvokeOptions) => __TAURI_INVOKE<KanbanBoard_Serialize>("trello_create_board", { account, name, workspace }, options),
+	trelloCreateList: (account: string, board: string, name: string, options?: InvokeOptions) => __TAURI_INVOKE<KanbanColumn>("trello_create_list", { account, board, name }, options),
+	trelloRenameList: (account: string, board: string, list: string, name: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("trello_rename_list", { account, board, list, name }, options),
+	trelloArchiveList: (account: string, board: string, list: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("trello_archive_list", { account, board, list }, options),
 	/**  A card with its description, checklists, comments and attachments. */
-	trelloCard: (card: string, options?: InvokeOptions) => __TAURI_INVOKE<KanbanCardDetail_Serialize>("trello_card", { card }, options),
-	trelloUpdateCard: (board: string, card: string, changes: KanbanCardChanges_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("trello_update_card", { board, card, changes }, options),
-	trelloAddChecklist: (board: string, card: string, name: string, options?: InvokeOptions) => __TAURI_INVOKE<KanbanChecklist>("trello_add_checklist", { board, card, name }, options),
-	trelloDeleteChecklist: (board: string, checklist: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("trello_delete_checklist", { board, checklist }, options),
-	trelloAddCheckItem: (board: string, checklist: string, name: string, options?: InvokeOptions) => __TAURI_INVOKE<KanbanCheckItem>("trello_add_check_item", { board, checklist, name }, options),
+	trelloCard: (account: string, card: string, options?: InvokeOptions) => __TAURI_INVOKE<KanbanCardDetail_Serialize>("trello_card", { account, card }, options),
+	trelloUpdateCard: (account: string, board: string, card: string, changes: KanbanCardChanges_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("trello_update_card", { account, board, card, changes }, options),
+	trelloAddChecklist: (account: string, board: string, card: string, name: string, options?: InvokeOptions) => __TAURI_INVOKE<KanbanChecklist>("trello_add_checklist", { account, board, card, name }, options),
+	trelloDeleteChecklist: (account: string, board: string, checklist: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("trello_delete_checklist", { account, board, checklist }, options),
+	trelloAddCheckItem: (account: string, board: string, checklist: string, name: string, options?: InvokeOptions) => __TAURI_INVOKE<KanbanCheckItem>("trello_add_check_item", { account, board, checklist, name }, options),
 	/**  Renames and/or checks an item; `None` leaves that part as it is. */
-	trelloUpdateCheckItem: (board: string, card: string, item: string, name: string | null, checked: boolean | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("trello_update_check_item", { board, card, item, name, checked }, options),
-	trelloDeleteCheckItem: (board: string, checklist: string, item: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("trello_delete_check_item", { board, checklist, item }, options),
-	trelloAddComment: (card: string, text: string, options?: InvokeOptions) => __TAURI_INVOKE<KanbanComment_Serialize>("trello_add_comment", { card, text }, options),
+	trelloUpdateCheckItem: (account: string, board: string, card: string, item: string, name: string | null, checked: boolean | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("trello_update_check_item", { account, board, card, item, name, checked }, options),
+	trelloDeleteCheckItem: (account: string, board: string, checklist: string, item: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("trello_delete_check_item", { account, board, checklist, item }, options),
+	trelloAddComment: (account: string, card: string, text: string, options?: InvokeOptions) => __TAURI_INVOKE<KanbanComment_Serialize>("trello_add_comment", { account, card, text }, options),
 	telegramStatus: (options?: InvokeOptions) => __TAURI_INVOKE<TelegramStatus>("telegram_status", undefined, options),
 	/**  Starts a sign-in: Telegram sends a code to the account's apps. */
 	telegramSendCode: (phone: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("telegram_send_code", { phone }, options),
@@ -1826,6 +1828,8 @@ export type KanbanBoard_Deserialize = {
 	workspace?: string | null,
 	workspace_id?: string | null,
 	url: string,
+	/**  Which of the user's connected accounts lists it; filled by the app, `None` from a source. */
+	account?: string | null,
 };
 
 export type KanbanBoard_Serialize = {
@@ -1835,6 +1839,8 @@ export type KanbanBoard_Serialize = {
 	workspace: string | null,
 	workspace_id: string | null,
 	url: string,
+	/**  Which of the user's connected accounts lists it; filled by the app, `None` from a source. */
+	account: string | null,
 };
 
 export type KanbanCard = KanbanCard_Serialize | KanbanCard_Deserialize;
@@ -3371,20 +3377,52 @@ export type TreeFile = {
 	path: string,
 };
 
+/**
+ *  A connected Trello member. `id` is Trello's member id, or empty for the token of an older
+ *  version not yet matched to its member (it gets its id at the first answer from Trello).
+ */
+export type TrelloAccount = TrelloAccount_Serialize | TrelloAccount_Deserialize;
+
+/**
+ *  A connected Trello member. `id` is Trello's member id, or empty for the token of an older
+ *  version not yet matched to its member (it gets its id at the first answer from Trello).
+ */
+export type TrelloAccount_Deserialize = {
+	id: string,
+	name: string,
+	username: string,
+	avatar_url?: string | null,
+	/**  Trello refused the token: the account needs connecting again; the others keep working. */
+	revoked?: boolean,
+};
+
+/**
+ *  A connected Trello member. `id` is Trello's member id, or empty for the token of an older
+ *  version not yet matched to its member (it gets its id at the first answer from Trello).
+ */
+export type TrelloAccount_Serialize = {
+	id: string,
+	name: string,
+	username: string,
+	avatar_url: string | null,
+	/**  Trello refused the token: the account needs connecting again; the others keep working. */
+	revoked: boolean,
+};
+
 export type TrelloStatus = TrelloStatus_Serialize | TrelloStatus_Deserialize;
 
 export type TrelloStatus_Deserialize = {
 	/**  This build carries Orbit's Trello API key. */
 	available: boolean,
-	/**  The connected account's name, when connected. */
-	account?: string | null,
+	/**  The connected accounts, in the order they were added. */
+	accounts: TrelloAccount_Deserialize[],
 };
 
 export type TrelloStatus_Serialize = {
 	/**  This build carries Orbit's Trello API key. */
 	available: boolean,
-	/**  The connected account's name, when connected. */
-	account: string | null,
+	/**  The connected accounts, in the order they were added. */
+	accounts: TrelloAccount_Serialize[],
 };
 
 export type UploadSource = "files" | "folder";

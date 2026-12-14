@@ -9,6 +9,8 @@ import { createResource, For, type JSX, Show } from "solid-js";
 import { type BlockKind, commands } from "../bindings";
 import { t } from "../i18n";
 import { createSheet } from "../sheet/new-sheet";
+import { Avatar } from "../ui/Avatar";
+import { FoldButton } from "../ui/FoldButton";
 import { iconButton, listRow, primaryButton, secondaryButton } from "../ui/inputs";
 import { createColumnWidth, ResizeHandle } from "../ui/ResizeHandle";
 import { SectionHeader } from "../ui/SectionHeader";
@@ -29,7 +31,15 @@ import { persistedSet } from "./persisted-set";
 import { activeRoute, openBlock, setCreateKind, setSidebarOpen, updateLayout } from "./state";
 import { TelegramSidebar } from "./TelegramSidebar";
 import { RowIcon } from "./tasks";
-import { boardsByWorkspace, setTaskBoard, trelloVersion } from "./trello";
+import {
+  type AccountBoards,
+  accountName,
+  boardsByAccount,
+  loadTrello,
+  openTrelloSettings,
+  setTaskBoard,
+  trelloVersion,
+} from "./trello";
 import { WhatsAppSidebar } from "./WhatsAppSidebar";
 
 const RECENT_LIMIT = 12;
@@ -263,12 +273,72 @@ function NotesEntry(props: {
   );
 }
 
+const [collapsedTrello, toggleTrello] = persistedSet("orbit.trello.collapsed-accounts");
+
+/** One account's boards by workspace, under the account's row when several are connected. */
+function TrelloSection(props: { section: AccountBoards }): JSX.Element {
+  const open = () => !props.section.account || !collapsedTrello().has(props.section.account.id);
+  const empty = () => props.section.groups.length === 0;
+  return (
+    <section
+      aria-label={props.section.account ? accountName(props.section.account) : undefined}
+      class="flex flex-col"
+    >
+      <Show when={props.section.account}>
+        {(account) => (
+          <div class="flex h-8 items-center gap-2 px-2 text-row">
+            <Avatar name={accountName(account())} src={account().avatar_url} size={20} />
+            <span class="flex min-w-0 flex-1 flex-col leading-tight">
+              <span class="truncate">{accountName(account())}</span>
+              <Show when={account().username}>
+                <span class="truncate text-[0.6875rem] text-muted">@{account().username}</span>
+              </Show>
+            </span>
+            <Show when={account().revoked}>
+              <button
+                type="button"
+                onClick={openTrelloSettings}
+                class="text-meta text-danger hover:underline"
+              >
+                {t("Reconnect")}
+              </button>
+            </Show>
+            <FoldButton collapsed={!open()} onToggle={() => toggleTrello(account().id)} />
+          </div>
+        )}
+      </Show>
+      <Show when={open()}>
+        <Show when={!empty()} fallback={<RecentList blocks={[]} empty={t("No Trello boards.")} />}>
+          <For each={props.section.groups}>
+            {(group) => (
+              <section aria-label={group.label} class="flex flex-col">
+                <SectionHeader plain as="div" title={group.label} class="px-2 pt-1.5 pb-0.5" />
+                <RecentList
+                  blocks={group.boards.map((board) => ({
+                    id: board.id,
+                    kind: "task",
+                    title: board.name,
+                  }))}
+                  empty=""
+                  icon={() => <SquareKanban size={14} class="shrink-0 text-kind-task" />}
+                  onOpen={(item) => {
+                    const board = group.boards.find((entry) => entry.id === item.id);
+                    setTaskBoard(board?.account ?? null, item.id);
+                    updateLayout((layout) => navigate(layout, { type: "module", module: "tasks" }));
+                  }}
+                />
+              </section>
+            )}
+          </For>
+        </Show>
+      </Show>
+    </section>
+  );
+}
+
 /** Notes: Tasks with the Trello boards, then Docs with the vaults and recent docs. */
 function NotesSections(props: { module: ModuleId }): JSX.Element {
-  const [boards] = createResource(trelloVersion, async () => {
-    const status = await commands.trelloStatus();
-    return status.account ? commands.trelloBoards() : [];
-  });
+  const [trello] = createResource(trelloVersion, loadTrello);
   const [recentDocs] = createResource(dataVersion, () => commands.listBlocks("doc", RECENT_LIMIT));
   const [favorites] = createResource(dataVersion, () => commands.listFavorites());
   // A doc or a file open in the content shows no selected part: only the part's own view is "current".
@@ -300,31 +370,14 @@ function NotesSections(props: { module: ModuleId }): JSX.Element {
           icon={<SquareCheck size={14} class="text-kind-task" />}
         >
           <Show
-            when={(ready(boards) ?? []).length > 0}
+            when={ready(trello)}
             fallback={<RecentList blocks={[]} empty={t("No Trello boards.")} />}
           >
-            <For each={boardsByWorkspace(ready(boards) ?? [])}>
-              {(group) => (
-                <section aria-label={group.label} class="flex flex-col">
-                  <SectionHeader plain as="div" title={group.label} class="px-2 pt-1.5 pb-0.5" />
-                  <RecentList
-                    blocks={group.boards.map((board) => ({
-                      id: board.id,
-                      kind: "task",
-                      title: board.name,
-                    }))}
-                    empty=""
-                    icon={() => <SquareKanban size={14} class="shrink-0 text-kind-task" />}
-                    onOpen={(board) => {
-                      setTaskBoard(board.id);
-                      updateLayout((layout) =>
-                        navigate(layout, { type: "module", module: "tasks" }),
-                      );
-                    }}
-                  />
-                </section>
-              )}
-            </For>
+            {(data) => (
+              <For each={boardsByAccount(data().accounts, data().boards)}>
+                {(section) => <TrelloSection section={section} />}
+              </For>
+            )}
           </Show>
         </NotesEntry>
         <NotesEntry

@@ -14,8 +14,13 @@ import {
   Show,
   Switch,
 } from "solid-js";
-import { commands, type KanbanBoard_Serialize } from "../bindings";
+import {
+  commands,
+  type KanbanBoard_Serialize,
+  type TrelloAccount_Serialize as TrelloAccount,
+} from "../bindings";
 import { t } from "../i18n";
+import { Avatar } from "../ui/Avatar";
 import { EmptyState, ErrorState, SkeletonRows } from "../ui/Feedback";
 import { field, iconButton, menuContent, menuItem } from "../ui/inputs";
 import { loadState, ready } from "./blocks";
@@ -23,8 +28,12 @@ import { NameDialog } from "./NameDialog";
 import { focusPaneIfIdle, showError } from "./state";
 import { TrelloBoard } from "./TrelloBoard";
 import {
-  boardsByWorkspace,
+  accountName,
+  boardKey,
+  boardsByAccount,
   bumpTrello,
+  findBoard,
+  loadTrello,
   openTrelloSettings,
   setTaskBoard,
   taskBoard,
@@ -42,15 +51,12 @@ const headerButton =
 
 /** Tasks are Trello cards (ADR 0071): the picked board's kanban, or a way to connect Trello. */
 export function TasksView(props: TasksViewProps): JSX.Element {
-  /** The user's boards; `null` while Trello isn't connected. */
-  const [boards, { refetch }] = createResource(trelloVersion, async () => {
-    const status = await commands.trelloStatus();
-    return status.account ? commands.trelloBoards() : null;
-  });
+  /** The accounts and their boards; `null` while Trello isn't connected. */
+  const [boards, { refetch }] = createResource(trelloVersion, loadTrello);
   /** The remembered board while it still exists, else the first one. */
   const board = createMemo(() => {
-    const all = ready(boards) ?? [];
-    return all.find((entry) => entry.id === taskBoard()) ?? all[0];
+    const all = ready(boards)?.boards ?? [];
+    return findBoard(all, taskBoard()) ?? all[0];
   });
   const [refresh, setRefresh] = createSignal(0);
 
@@ -65,7 +71,13 @@ export function TasksView(props: TasksViewProps): JSX.Element {
     <div class="flex h-full min-h-0 flex-col">
       <header class="flex h-11 shrink-0 items-center gap-2 border-b border-border px-3">
         <Show when={ready(boards)}>
-          {(all) => <BoardPicker boards={all()} current={board()?.id ?? null} />}
+          {(data) => (
+            <BoardPicker
+              accounts={data().accounts}
+              boards={data().boards}
+              current={board() ?? null}
+            />
+          )}
         </Show>
         <Show when={board()}>
           <button
@@ -95,8 +107,15 @@ export function TasksView(props: TasksViewProps): JSX.Element {
               action={{ label: t("Connect Trello"), run: openTrelloSettings }}
             />
           </Match>
-          <Match when={board()?.id} keyed>
-            {(id) => <TrelloBoard board={id} refresh={refresh()} onLoaded={focusWhenIdle} />}
+          <Match when={board()} keyed>
+            {(shown) => (
+              <TrelloBoard
+                account={shown.account ?? ""}
+                board={shown.id}
+                refresh={refresh()}
+                onLoaded={focusWhenIdle}
+              />
+            )}
           </Match>
           <Match when={true}>
             <EmptyState
@@ -111,18 +130,28 @@ export function TasksView(props: TasksViewProps): JSX.Element {
   );
 }
 
-/** Which Trello board Tasks shows, grouped by workspace, and a way to create one. */
+/**
+ * Which Trello board Tasks shows, grouped by account (when several) then workspace, and a way
+ * to create one.
+ */
 function BoardPicker(props: {
+  accounts: readonly TrelloAccount[];
   boards: readonly KanbanBoard_Serialize[];
-  current: string | null;
+  current: KanbanBoard_Serialize | null;
 }): JSX.Element {
-  const name = () => props.boards.find((board) => board.id === props.current)?.name ?? t("Board");
+  const name = () => props.current?.name ?? t("Board");
+  const isCurrent = (board: KanbanBoard_Serialize) =>
+    props.current !== null &&
+    boardKey(board.account, board.id) === boardKey(props.current.account, props.current.id);
   const [creating, setCreating] = createSignal(false);
+  const [account, setAccount] = createSignal("");
   const [workspace, setWorkspace] = createSignal("");
+  const usable = () => props.accounts.filter((entry) => !entry.revoked);
+  const accountBoards = () => props.boards.filter((board) => board.account === account());
   const create = async (boardName: string) => {
     try {
-      const board = await commands.trelloCreateBoard(boardName, workspace() || null);
-      setTaskBoard(board.id);
+      const board = await commands.trelloCreateBoard(account(), boardName, workspace() || null);
+      setTaskBoard(account(), board.id);
       bumpTrello();
     } catch (error) {
       showError(error, t("Couldn't create the board."));
@@ -137,23 +166,43 @@ function BoardPicker(props: {
         </DropdownMenu.Trigger>
         <DropdownMenu.Portal>
           <DropdownMenu.Content class={`${menuContent} max-h-96 overflow-y-auto`}>
-            <For each={boardsByWorkspace(props.boards)}>
-              {(group) => (
-                <DropdownMenu.Group>
-                  <DropdownMenu.GroupLabel class="px-2 pt-2 pb-1 text-label text-muted uppercase">
-                    {group.label}
-                  </DropdownMenu.GroupLabel>
-                  <For each={group.boards}>
-                    {(board) => (
-                      <DropdownMenu.Item class={menuItem} onSelect={() => setTaskBoard(board.id)}>
-                        <span class="flex-1 truncate">{board.name}</span>
-                        <Show when={props.current === board.id}>
-                          <Check size={14} class="text-accent" />
+            <For each={boardsByAccount(props.accounts, props.boards)}>
+              {(section) => (
+                <>
+                  <Show when={section.account}>
+                    {(owner) => (
+                      <div class="flex items-center gap-2 px-2 pt-2 pb-1 text-row font-medium">
+                        <Avatar name={accountName(owner())} src={owner().avatar_url} size={16} />
+                        <span class="truncate">{accountName(owner())}</span>
+                        <Show when={owner().revoked}>
+                          <span class="text-meta text-danger">{t("Reconnect")}</span>
                         </Show>
-                      </DropdownMenu.Item>
+                      </div>
+                    )}
+                  </Show>
+                  <For each={section.groups}>
+                    {(group) => (
+                      <DropdownMenu.Group>
+                        <DropdownMenu.GroupLabel class="px-2 pt-2 pb-1 text-label text-muted uppercase">
+                          {group.label}
+                        </DropdownMenu.GroupLabel>
+                        <For each={group.boards}>
+                          {(board) => (
+                            <DropdownMenu.Item
+                              class={menuItem}
+                              onSelect={() => setTaskBoard(board.account, board.id)}
+                            >
+                              <span class="flex-1 truncate">{board.name}</span>
+                              <Show when={isCurrent(board)}>
+                                <Check size={14} class="text-accent" />
+                              </Show>
+                            </DropdownMenu.Item>
+                          )}
+                        </For>
+                      </DropdownMenu.Group>
                     )}
                   </For>
-                </DropdownMenu.Group>
+                </>
               )}
             </For>
             <Show when={props.boards.length > 0}>
@@ -162,7 +211,9 @@ function BoardPicker(props: {
             <DropdownMenu.Item
               class={menuItem}
               onSelect={() => {
-                setWorkspace(workspacesOf(props.boards)[0]?.id ?? "");
+                const owner = props.current?.account ?? usable()[0]?.id ?? "";
+                setAccount(owner);
+                setWorkspace(workspacesOf(accountBoards())[0]?.id ?? "");
                 setCreating(true);
               }}
             >
@@ -179,7 +230,22 @@ function BoardPicker(props: {
         onClose={() => setCreating(false)}
         onSubmit={(boardName) => void create(boardName)}
       >
-        <Show when={workspacesOf(props.boards).length > 0}>
+        <Show when={usable().length > 1}>
+          <select
+            aria-label={t("Account")}
+            value={account()}
+            onChange={(event) => {
+              setAccount(event.currentTarget.value);
+              setWorkspace(workspacesOf(accountBoards())[0]?.id ?? "");
+            }}
+            class={`${field} cursor-pointer`}
+          >
+            <For each={usable()}>
+              {(entry) => <option value={entry.id}>{accountName(entry)}</option>}
+            </For>
+          </select>
+        </Show>
+        <Show when={workspacesOf(accountBoards()).length > 0}>
           <select
             aria-label={t("Workspace")}
             value={workspace()}
@@ -187,7 +253,7 @@ function BoardPicker(props: {
             class={`${field} cursor-pointer`}
           >
             <option value="">{t("No workspace")}</option>
-            <For each={workspacesOf(props.boards)}>
+            <For each={workspacesOf(accountBoards())}>
               {(entry) => <option value={entry.id}>{entry.name}</option>}
             </For>
           </select>

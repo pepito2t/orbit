@@ -14,6 +14,12 @@ pub const WARM_UP_KEY: &str = "orbit:warm-up";
 #[error("keychain: {0}")]
 pub struct SecretError(String);
 
+impl SecretError {
+    pub fn new(message: impl Into<String>) -> Self {
+        Self(message.into())
+    }
+}
+
 pub trait Secrets: Send + Sync {
     fn get(&self, key: &str) -> Result<Option<String>, SecretError>;
     fn set(&self, key: &str, secret: &str) -> Result<(), SecretError>;

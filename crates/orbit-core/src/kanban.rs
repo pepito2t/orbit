@@ -12,6 +12,9 @@ pub struct KanbanBoard {
     pub workspace: Option<String>,
     pub workspace_id: Option<String>,
     pub url: String,
+    /// Which of the user's connected accounts lists it; filled by the app, `None` from a source.
+    #[serde(default)]
+    pub account: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

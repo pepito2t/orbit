@@ -680,7 +680,10 @@ impl OrbitServer {
         json(&BlockOut::from(self.summary(id).await?))
     }
 
-    #[tool(description = "List the user's Trello boards: id, name, workspace and link.")]
+    #[tool(
+        description = "List the user's Trello boards over every connected account: id, \
+        name, workspace, link and the account (Trello username) that holds it."
+    )]
     pub async fn list_boards(&self) -> Result<String, String> {
         json(&self.kanban()?.boards().await?)
     }

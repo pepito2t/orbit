@@ -72,9 +72,14 @@ beforeAll(() => {
       case "set_archived":
         return null;
       case "trello_status":
-        return { available: true, account: "Ada" };
+        return {
+          available: true,
+          accounts: [{ id: "a1", name: "Ada", username: "ada", avatar_url: null, revoked: false }],
+        };
       case "trello_boards":
-        return [{ id: "b1", name: "Launch", workspace: null, workspace_id: null, url: "" }];
+        return [
+          { id: "b1", name: "Launch", workspace: null, workspace_id: null, url: "", account: "a1" },
+        ];
       case "trello_board":
         return { columns: [{ id: "l1", name: "To do" }], cards: [], labels: [], members: [] };
       case "get_doc":

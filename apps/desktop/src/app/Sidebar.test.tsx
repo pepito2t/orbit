@@ -46,11 +46,15 @@ function mockData(listed: unknown[]) {
         { account_id: "a2", folder: "INBOX", role: "inbox", category: "noise", unread: 1 },
       ];
     }
-    if (command === "trello_status") return { available: true, account: "Ada" };
+    if (command === "trello_status")
+      return {
+        available: true,
+        accounts: [{ id: "a1", name: "Ada", username: "ada", avatar_url: null, revoked: false }],
+      };
     if (command === "trello_boards") {
       return [
-        { id: "b1", name: "Launch", workspace: null, workspace_id: null, url: "" },
-        { id: "b2", name: "Ops", workspace: "Acme", workspace_id: "o1", url: "" },
+        { id: "b1", name: "Launch", workspace: null, workspace_id: null, url: "", account: "a1" },
+        { id: "b2", name: "Ops", workspace: "Acme", workspace_id: "o1", url: "", account: "a1" },
       ];
     }
     return [];
@@ -78,7 +82,7 @@ describe("Sidebar", () => {
     expect(screen.getByRole("button", { name: "New doc" })).toBeTruthy();
 
     fireEvent.click(screen.getByText("Launch"));
-    expect(taskBoard()).toBe("b1");
+    expect(taskBoard()).toBe("a1/b1");
     expect(activeRoute()).toEqual({ type: "module", module: "tasks" });
   });
 

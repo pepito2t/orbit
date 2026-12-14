@@ -2558,7 +2558,7 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
 
   trello_status: () => ({
     available: true,
-    account: trelloConnected() ? "Alex Martin" : null,
+    accounts: trelloConnected() ? TRELLO_ACCOUNTS : [],
   }),
   trello_boards: () => (trelloConnected() ? TRELLO_BOARDS : []),
   trello_board: () => ({
@@ -2580,6 +2580,7 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
     workspace: null,
     workspace_id: null,
     url: "https://trello.com/b/tb9",
+    account: String(args.account),
   }),
   trello_create_list: (args) => ({ id: "l9", name: String(args.name) }),
   trello_rename_list: () => null,
@@ -2598,8 +2599,8 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
   trello_move_card: () => 1,
   trello_create_card: (args) => trelloCard("c99", String(args.column), String(args.title)),
   trello_set_due_complete: () => null,
-  trello_sign_in: () => ({ available: true, account: "Alex Martin" }),
-  trello_save_token: () => ({ available: true, account: "Alex Martin" }),
+  trello_sign_in: () => ({ available: true, accounts: TRELLO_ACCOUNTS }),
+  trello_save_token: () => ({ available: true, accounts: TRELLO_ACCOUNTS }),
   trello_sign_out: () => null,
   trello_cancel_sign_in: () => null,
   trello_open_token_page: () => null,
@@ -2617,6 +2618,23 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
 
 const trelloConnected = (): boolean => localStorage.getItem("orbit.demo.trello") !== "disconnected";
 
+const TRELLO_ACCOUNTS = [
+  {
+    id: "ta1",
+    name: "Alex Martin",
+    username: "alexmartin",
+    avatar_url: null,
+    revoked: false,
+  },
+  {
+    id: "ta2",
+    name: "Alex Martin · Northwind",
+    username: "alex_northwind",
+    avatar_url: null,
+    revoked: false,
+  },
+];
+
 const TRELLO_BOARDS: KanbanBoard_Serialize[] = [
   {
     id: "tb1",
@@ -2624,6 +2642,7 @@ const TRELLO_BOARDS: KanbanBoard_Serialize[] = [
     workspace: "Lumen",
     workspace_id: "w1",
     url: "https://trello.com/b/tb1",
+    account: "ta1",
   },
   {
     id: "tb2",
@@ -2631,6 +2650,7 @@ const TRELLO_BOARDS: KanbanBoard_Serialize[] = [
     workspace: "Lumen",
     workspace_id: "w1",
     url: "https://trello.com/b/tb2",
+    account: "ta1",
   },
   {
     id: "tb4",
@@ -2638,6 +2658,15 @@ const TRELLO_BOARDS: KanbanBoard_Serialize[] = [
     workspace: "Northwind Studio",
     workspace_id: "w2",
     url: "https://trello.com/b/tb4",
+    account: "ta2",
+  },
+  {
+    id: "tb5",
+    name: "Sprint 14",
+    workspace: "Northwind Studio",
+    workspace_id: "w2",
+    url: "https://trello.com/b/tb5",
+    account: "ta2",
   },
   {
     id: "tb3",
@@ -2645,6 +2674,7 @@ const TRELLO_BOARDS: KanbanBoard_Serialize[] = [
     workspace: null,
     workspace_id: null,
     url: "https://trello.com/b/tb3",
+    account: "ta1",
   },
 ];
 

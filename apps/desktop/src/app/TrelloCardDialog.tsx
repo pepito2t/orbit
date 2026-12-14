@@ -45,6 +45,7 @@ const quietField =
 
 /** A Trello card, read in one request and edited in place; each edit is sent at once. */
 export function TrelloCardDialog(props: {
+  account: string;
   board: string;
   cardId: string | null;
   content: KanbanContent_Serialize;
@@ -55,7 +56,7 @@ export function TrelloCardDialog(props: {
 }): JSX.Element {
   const [detail, { mutate, refetch }] = createResource(
     () => props.cardId,
-    (card) => commands.trelloCard(card),
+    (card) => commands.trelloCard(props.account, card),
   );
 
   const show = (next: KanbanCardDetail_Serialize) => {
@@ -101,7 +102,7 @@ export function TrelloCardDialog(props: {
     extra: Partial<KanbanCardDetail_Serialize> = {},
   ) =>
     apply({ ...current, ...extra, card: { ...current.card, ...card } }, () =>
-      commands.trelloUpdateCard(props.board, current.card.id, changes),
+      commands.trelloUpdateCard(props.account, props.board, current.card.id, changes),
     );
 
   const withChecklist = (
@@ -117,7 +118,9 @@ export function TrelloCardDialog(props: {
 
   const archive = async (current: KanbanCardDetail_Serialize) => {
     try {
-      await commands.trelloUpdateCard(props.board, current.card.id, { archived: true });
+      await commands.trelloUpdateCard(props.account, props.board, current.card.id, {
+        archived: true,
+      });
       props.onArchived(current.card.id);
       props.onClose();
     } catch (error) {
@@ -127,7 +130,12 @@ export function TrelloCardDialog(props: {
 
   const addChecklist = async (current: KanbanCardDetail_Serialize, name: string) => {
     try {
-      const checklist = await commands.trelloAddChecklist(props.board, current.card.id, name);
+      const checklist = await commands.trelloAddChecklist(
+        props.account,
+        props.board,
+        current.card.id,
+        name,
+      );
       const now = detail.latest ?? current;
       show({ ...now, checklists: [...now.checklists, checklist] });
     } catch (error) {
@@ -137,7 +145,7 @@ export function TrelloCardDialog(props: {
 
   const addItem = async (checklist: string, name: string) => {
     try {
-      const item = await commands.trelloAddCheckItem(props.board, checklist, name);
+      const item = await commands.trelloAddCheckItem(props.account, props.board, checklist, name);
       const now = detail.latest;
       if (now)
         show(withChecklist(now, checklist, (list) => ({ ...list, items: [...list.items, item] })));
@@ -148,7 +156,7 @@ export function TrelloCardDialog(props: {
 
   const addComment = async (current: KanbanCardDetail_Serialize, text: string) => {
     try {
-      const comment = await commands.trelloAddComment(current.card.id, text);
+      const comment = await commands.trelloAddComment(props.account, current.card.id, text);
       const now = detail.latest ?? current;
       mutate({ ...now, comments: [comment, ...now.comments] });
       return true;
@@ -371,6 +379,7 @@ export function TrelloCardDialog(props: {
                         })),
                         () =>
                           commands.trelloUpdateCheckItem(
+                            props.account,
                             props.board,
                             current().card.id,
                             item,
@@ -389,6 +398,7 @@ export function TrelloCardDialog(props: {
                         })),
                         () =>
                           commands.trelloUpdateCheckItem(
+                            props.account,
                             props.board,
                             current().card.id,
                             item,
@@ -403,7 +413,13 @@ export function TrelloCardDialog(props: {
                           ...list,
                           items: list.items.filter((entry) => entry.id !== item),
                         })),
-                        () => commands.trelloDeleteCheckItem(props.board, checklist().id, item),
+                        () =>
+                          commands.trelloDeleteCheckItem(
+                            props.account,
+                            props.board,
+                            checklist().id,
+                            item,
+                          ),
                       )
                     }
                     onAddItem={(name) => void addItem(checklist().id, name)}
@@ -415,7 +431,12 @@ export function TrelloCardDialog(props: {
                             (entry) => entry.id !== checklist().id,
                           ),
                         },
-                        () => commands.trelloDeleteChecklist(props.board, checklist().id),
+                        () =>
+                          commands.trelloDeleteChecklist(
+                            props.account,
+                            props.board,
+                            checklist().id,
+                          ),
                       )
                     }
                   />
