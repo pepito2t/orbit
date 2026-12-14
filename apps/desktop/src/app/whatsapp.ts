@@ -87,14 +87,16 @@ export const whatsappPresence = (chat: WhatsAppChat): Presence | null =>
   chat.group ? null : (presences().get(chat.id) ?? null);
 
 const photos = new Map<string, Promise<string | null>>();
+const PHOTO_RETRY_MS = 60_000;
 
 /** The chat's small profile photo as a `data:` URL, asked once per chat; null without one. */
 export function whatsappPhoto(chat: string): Promise<string | null> {
   let photo = photos.get(chat);
   if (!photo) {
-    // A failure stays cached: the initials stand in rather than asking again at each reload.
+    // A failure is kept a minute: the initials stand in, and a later look asks again.
     photo = commands.whatsappPhoto(chat).catch((error: unknown) => {
       console.warn("cannot load a WhatsApp photo", error);
+      setTimeout(() => photos.delete(chat), PHOTO_RETRY_MS);
       return null;
     });
     photos.set(chat, photo);

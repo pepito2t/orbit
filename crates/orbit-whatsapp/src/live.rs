@@ -19,7 +19,7 @@ use whatsapp_rust::pair_code::{PairCodeOptions, PairError};
 use whatsapp_rust::prelude::{
     Bot, BotHandle, Client, Event, InboundMessage, Jid, MessageExt, Server, SqliteStore,
 };
-use whatsapp_rust::types::events::{ChannelEventHandler, Subscription};
+use whatsapp_rust::types::events::{ChannelEventHandler, Receipt, Subscription};
 use whatsapp_rust::types::message::MessageSource;
 use whatsapp_rust::types::presence::{ChatActivity, PresenceStatus, ReceiptType};
 use whatsapp_rust::wacore::download::MediaType;
@@ -30,10 +30,12 @@ use whatsapp_rust::wacore::store::DevicePropsOverride;
 use whatsapp_rust::waproto::protobuf::MessageField;
 use whatsapp_rust::waproto::whatsapp as wa;
 use whatsapp_rust::{
-    AppStateResyncMode, PresencePolicy, ProfilePictureLookup, ProfilePictureRequest,
-    ProfilePictureTarget, ProfilePictureType, UploadOptions, WAPatchName,
+    AppStateResyncMode, GroupHierarchy, PresencePolicy, ProfilePictureLookup,
+    ProfilePictureRequest, ProfilePictureTarget, ProfilePictureType, SubgroupKind, UploadOptions,
+    WAPatchName,
 };
 
+use crate::ticks::GroupTicks;
 use crate::{
     Attachment, BoxFuture, Delivery, HistoryChat, LinkPreview, MediaKind, MediaRef, Message, Quote,
     Voice, WhatsAppApi, WhatsAppError, WhatsAppEvent,
@@ -49,7 +51,19 @@ pub struct LiveWhatsApp {
     groups_listed: AtomicBool,
     /// Ask WhatsApp again for the whole address book at the first connection.
     resync_contacts: AtomicBool,
+    /// What the groups list told of each group, by JID.
+    groups: Mutex<HashMap<String, GroupFacts>>,
+    ticks: Mutex<GroupTicks>,
     _subscription: Subscription,
+}
+
+#[derive(Default)]
+struct GroupFacts {
+    members: Option<u32>,
+    /// A community's parent group: its icon is only on the community route.
+    community: bool,
+    /// A community's announcement group shows the community's icon.
+    icon_of: Option<Jid>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -100,6 +114,8 @@ impl LiveWhatsApp {
             pending: Mutex::new(VecDeque::new()),
             groups_listed: AtomicBool::new(false),
             resync_contacts: AtomicBool::new(resync_contacts),
+            groups: Mutex::new(HashMap::new()),
+            ticks: Mutex::new(GroupTicks::default()),
             _subscription: subscription,
         })
     }
@@ -348,24 +364,7 @@ impl LiveWhatsApp {
                     None => Vec::new(),
                 }
             }
-            Event::Receipt(receipt) => match delivery(&receipt.r#type) {
-                // A group's receipts come one member at a time: its ticks stay at "sent".
-                Some(status) if !receipt.source.is_group && !receipt.source.is_from_me => {
-                    match self.chat_of(&receipt.source).await {
-                        Some(chat) => vec![WhatsAppEvent::Status {
-                            chat,
-                            messages: receipt
-                                .message_ids
-                                .iter()
-                                .map(ToString::to_string)
-                                .collect(),
-                            status,
-                        }],
-                        None => Vec::new(),
-                    }
-                }
-                _ => Vec::new(),
-            },
+            Event::Receipt(receipt) => self.receipt(receipt).await,
             Event::Presence(update) => vec![WhatsAppEvent::Presence {
                 chat: self.canonical(&update.from).await,
                 online: update.status == PresenceStatus::Available,
@@ -387,6 +386,136 @@ impl LiveWhatsApp {
             },
             _ => Vec::new(),
         }
+    }
+
+    /// What a receipt from the other side says of the user's messages. The library leaves
+    /// `source.is_group` unset on receipts: a group is told by its JID.
+    async fn receipt(&self, receipt: &Receipt) -> Vec<WhatsAppEvent> {
+        let source = &receipt.source;
+        let Some(status) = delivery(&receipt.r#type) else {
+            return Vec::new();
+        };
+        if source.is_from_me
+            || self
+                .own_ids()
+                .contains(&source.sender.to_non_ad().to_string())
+        {
+            tracing::debug!("WhatsApp receipt from the user's own devices ignored");
+            return Vec::new();
+        }
+        let Some(chat) = self.chat_of(source).await else {
+            tracing::debug!("WhatsApp receipt outside chats and groups ignored");
+            return Vec::new();
+        };
+        let messages: Vec<String> = receipt
+            .message_ids
+            .iter()
+            .map(ToString::to_string)
+            .collect();
+        if source.chat.server != Server::Group {
+            return vec![WhatsAppEvent::Status {
+                chat,
+                messages,
+                status,
+            }];
+        }
+        let Some(others) = self.others_in(&source.chat).await else {
+            return Vec::new();
+        };
+        let member = self.canonical(&source.sender).await;
+        let mut moved: Vec<(Delivery, Vec<String>)> = Vec::new();
+        {
+            let mut ticks = lock(&self.ticks);
+            for message in messages {
+                if let Some(reached) = ticks.record(&message, &member, status, others) {
+                    match moved.iter_mut().find(|(level, _)| *level == reached) {
+                        Some((_, ids)) => ids.push(message),
+                        None => moved.push((reached, vec![message])),
+                    }
+                }
+            }
+        }
+        moved
+            .into_iter()
+            .map(|(status, messages)| WhatsAppEvent::Status {
+                chat: chat.clone(),
+                messages,
+                status,
+            })
+            .collect()
+    }
+
+    /// How many members a group has besides the user, from the groups list or else asked once.
+    async fn others_in(&self, group: &Jid) -> Option<usize> {
+        let key = group.to_non_ad().to_string();
+        let known = lock(&self.groups).get(&key).and_then(|facts| facts.members);
+        let members = match known {
+            Some(members) => members,
+            None => {
+                let members = match self.client.groups().fetch_metadata(group).await {
+                    Ok(metadata) => metadata.participant_count.unwrap_or_else(|| {
+                        u32::try_from(metadata.participants.len()).unwrap_or(u32::MAX)
+                    }),
+                    Err(error) => {
+                        // Zero stops this group's ticks for the launch rather than asking again
+                        // at each receipt.
+                        tracing::debug!(%error, "WhatsApp group size unknown: its ticks stay");
+                        0
+                    }
+                };
+                lock(&self.groups).entry(key).or_default().members = Some(members);
+                members
+            }
+        };
+        let others = usize::try_from(members.saturating_sub(1)).unwrap_or(usize::MAX);
+        (others > 0).then_some(others)
+    }
+
+    /// A small profile photo through one route, or `None` when that route has none.
+    async fn picture(
+        &self,
+        target: ProfilePictureTarget<'_>,
+    ) -> Result<Option<Vec<u8>>, WhatsAppError> {
+        let lookup = self
+            .client
+            .pictures()
+            .lookup(ProfilePictureRequest::new(
+                target,
+                ProfilePictureType::Preview,
+            ))
+            .await
+            .map_err(|error| {
+                tracing::warn!(%error, "WhatsApp profile photo lookup failed");
+                WhatsAppError::Unreachable
+            })?;
+        let picture = match lookup {
+            ProfilePictureLookup::Found(picture) => picture,
+            other => {
+                tracing::debug!(
+                    not_found = other.is_not_found(),
+                    not_authorized = other.is_not_authorized(),
+                    "no WhatsApp profile photo on this route"
+                );
+                return Ok(None);
+            }
+        };
+        let response = self
+            .client
+            .http_client()
+            .execute(HttpRequest::get(picture.url))
+            .await
+            .map_err(|error| {
+                tracing::warn!(%error, "WhatsApp profile photo not downloaded");
+                WhatsAppError::Unreachable
+            })?;
+        if response.status_code != 200 {
+            tracing::warn!(
+                status = response.status_code,
+                "WhatsApp profile photo not downloaded"
+            );
+            return Err(WhatsAppError::Unreachable);
+        }
+        Ok(Some(response.body))
     }
 
     async fn connected(&self) -> Vec<WhatsAppEvent> {
@@ -423,6 +552,19 @@ impl LiveWhatsApp {
                 .into_iter()
                 .flat_map(|group| {
                     let chat = group.id.to_non_ad().to_string();
+                    {
+                        let mut known = lock(&self.groups);
+                        let facts = known.entry(chat.clone()).or_default();
+                        facts.members = group.participant_count.or(facts.members);
+                        facts.community = group.hierarchy == GroupHierarchy::Community;
+                        facts.icon_of = match &group.hierarchy {
+                            GroupHierarchy::Subgroup {
+                                parent,
+                                kind: SubgroupKind::Announcement,
+                            } => Some(parent.clone()),
+                            _ => None,
+                        };
+                    }
                     let members = group.participant_count.map(|count| WhatsAppEvent::Members {
                         chat: chat.clone(),
                         count,
@@ -1067,39 +1209,23 @@ impl WhatsAppApi for LiveWhatsApp {
     fn photo<'a>(&'a self, chat: &'a str) -> BoxFuture<'a, Result<Option<Vec<u8>>, WhatsAppError>> {
         Box::pin(async move {
             let jid = Self::jid(chat)?;
-            let target = if jid.server == Server::Group {
-                ProfilePictureTarget::Group(&jid)
-            } else {
-                ProfilePictureTarget::Contact(&jid)
-            };
-            let lookup = self
-                .client
-                .pictures()
-                .lookup(ProfilePictureRequest::new(
-                    target,
-                    ProfilePictureType::Preview,
-                ))
-                .await
-                .map_err(|error| {
-                    tracing::warn!(%error, "WhatsApp profile photo lookup failed");
-                    WhatsAppError::Unreachable
-                })?;
-            let ProfilePictureLookup::Found(picture) = lookup else {
-                return Ok(None);
-            };
-            let response = self
-                .client
-                .http_client()
-                .execute(HttpRequest::get(picture.url))
-                .await
-                .map_err(|error| {
-                    tracing::warn!(%error, "WhatsApp profile photo not downloaded");
-                    WhatsAppError::Unreachable
-                })?;
-            if response.status_code != 200 {
-                return Err(WhatsAppError::Unreachable);
+            if jid.server != Server::Group {
+                return self.picture(ProfilePictureTarget::Contact(&jid)).await;
             }
-            Ok(Some(response.body))
+            let (community, icon_of) =
+                lock(&self.groups).get(chat).map_or((false, None), |facts| {
+                    (facts.community, facts.icon_of.clone())
+                });
+            if community {
+                return self.picture(ProfilePictureTarget::Community(&jid)).await;
+            }
+            if let Some(photo) = self.picture(ProfilePictureTarget::Group(&jid)).await? {
+                return Ok(Some(photo));
+            }
+            match icon_of {
+                Some(parent) => self.picture(ProfilePictureTarget::Community(&parent)).await,
+                None => Ok(None),
+            }
         })
     }
 
