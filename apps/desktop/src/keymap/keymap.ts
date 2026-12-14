@@ -138,6 +138,13 @@ const KEY_LABELS: Record<string, string> = {
   pagedown: "PgDn",
 };
 
+const MAC_MODIFIERS: Record<string, string> = { "⌘": "Ctrl+", "⌥": "Alt+", "⇧": "Shift+" };
+
+/** A label written with macOS symbols ("⌘⇧S") as this platform reads it ("Ctrl+Shift+S"). */
+export function platformLabel(label: string, isMac = IS_MAC): string {
+  return isMac ? label : label.replace(/[⌘⌥⇧]/g, (symbol) => MAC_MODIFIERS[symbol] ?? symbol);
+}
+
 /** Each chord as the list of key caps to draw, e.g. "mod+k" → [["⌘", "K"]]. */
 export function formatBinding(binding: string, isMac = IS_MAC): string[][] {
   const symbols = isMac ? SYMBOLS_MAC : SYMBOLS_OTHER;

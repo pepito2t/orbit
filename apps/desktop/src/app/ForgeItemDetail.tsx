@@ -19,6 +19,7 @@ import {
   type ReviewStateView,
 } from "../bindings";
 import { t } from "../i18n";
+import { platformLabel } from "../keymap/keymap";
 import { Avatar } from "../ui/Avatar";
 import { Chip } from "../ui/Chip";
 import { ErrorState, SkeletonText, Spinner } from "../ui/Feedback";
@@ -677,7 +678,7 @@ function Composer(props: {
           {t("Comment")}
         </button>
         <span aria-hidden="true" class="ml-auto font-mono text-mono text-muted">
-          ⌘↵
+          {platformLabel("⌘↵")}
         </span>
       </div>
     </div>

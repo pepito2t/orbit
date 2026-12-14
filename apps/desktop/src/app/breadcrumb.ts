@@ -16,7 +16,7 @@ const GIT_PLACE_LABELS: Partial<Record<GitPlace["kind"], string>> = {
   pipelines: "Pipelines",
 };
 
-const lastSegment = (path: string) => path.split("/").filter(Boolean).pop() ?? path;
+const lastSegment = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
 
 /** Over every one of several accounts the inbox reads "All accounts", else its filter. */
 function forgeSubView(place: GitPlace, accounts: readonly SwitchableAccount[]): string | null {

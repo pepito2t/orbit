@@ -121,6 +121,7 @@ async fn read(
         .stdin(Stdio::null())
         .stderr(Stdio::null())
         .kill_on_drop(true);
+    orbit_git::hide_console(command.as_std_mut());
     let output = match tokio::time::timeout(timeout, command.output()).await {
         Ok(Ok(output)) => output,
         Ok(Err(error)) => {

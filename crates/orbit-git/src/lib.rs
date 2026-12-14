@@ -577,6 +577,7 @@ const GIT_ENV: [(&str, &str); 5] = [
 
 fn local_command(at: &Path, args: &[&str], env: &[(&str, &str)]) -> Command {
     let mut command = Command::new("git");
+    hide_console(&mut command);
     command
         .arg("-C")
         .arg(at)
@@ -668,10 +669,23 @@ fn remote_command(host: &str, at: &Path, args: &[&str], env: &[(&str, &str)]) ->
     ssh(host, &line)
 }
 
+/// A GUI app on Windows has no console: without this flag each git or ssh run flashes one.
+pub fn hide_console(command: &mut Command) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+    #[cfg(not(windows))]
+    let _ = command;
+}
+
 /// `ssh` with the user's own configuration, never prompting. Connections to the same host
 /// share one session for a minute (OpenSSH multiplexing, not available on Windows).
 pub(crate) fn ssh(host: &str, remote_line: &str) -> Command {
     let mut command = Command::new("ssh");
+    hide_console(&mut command);
     // A dead link fails within ~30 s instead of hanging until the OS gives up on TCP.
     command.args([
         "-o",

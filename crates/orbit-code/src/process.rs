@@ -27,6 +27,9 @@ pub(crate) fn spawn(launch: &Launch, args: &[String]) -> Result<Child, CodeError
         .kill_on_drop(true);
     #[cfg(unix)]
     command.process_group(0);
+    // A GUI app on Windows has no console: without this flag the CLI would open one.
+    #[cfg(windows)]
+    command.creation_flags(0x0800_0000);
     command.spawn().map_err(CodeError::Spawn)
 }
 

@@ -36,17 +36,27 @@ impl Keychain {
 
 impl Secrets for Keychain {
     fn get(&self, key: &str) -> Result<Option<String>, SecretError> {
-        match Self::entry(key)?.get_password() {
-            Ok(password) => Ok(Some(password)),
+        let entry = Self::entry(key)?;
+        #[cfg(windows)]
+        let read = entry
+            .get_secret()
+            .map(|blob| credential_blob::decode(&blob));
+        #[cfg(not(windows))]
+        let read = entry.get_password().map(Ok);
+        match read {
+            Ok(secret) => secret.map(Some),
             Err(keyring::Error::NoEntry) => Ok(None),
             Err(error) => Err(SecretError(error.to_string())),
         }
     }
 
     fn set(&self, key: &str, secret: &str) -> Result<(), SecretError> {
-        Self::entry(key)?
-            .set_password(secret)
-            .map_err(|error| SecretError(error.to_string()))
+        let entry = Self::entry(key)?;
+        #[cfg(windows)]
+        let written = entry.set_secret(&credential_blob::encode(secret));
+        #[cfg(not(windows))]
+        let written = entry.set_password(secret);
+        written.map_err(|error| SecretError(error.to_string()))
     }
 
     fn delete(&self, key: &str) -> Result<(), SecretError> {
@@ -54,6 +64,43 @@ impl Secrets for Keychain {
             Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
             Err(error) => Err(SecretError(error.to_string())),
         }
+    }
+}
+
+/// A Windows credential holds 2560 bytes, which keyring fills with UTF-16 (two bytes a
+/// character): a few Trello accounts outgrow it. A longer secret is written as UTF-8 padded to
+/// an odd length, which UTF-16 never has, so items written either way read back.
+#[cfg(any(windows, test))]
+mod credential_blob {
+    use super::SecretError;
+
+    const UTF16_LIMIT: usize = 2560;
+
+    pub(super) fn encode(secret: &str) -> Vec<u8> {
+        let utf16: Vec<u8> = secret.encode_utf16().flat_map(u16::to_le_bytes).collect();
+        if utf16.len() <= UTF16_LIMIT {
+            return utf16;
+        }
+        let mut utf8 = secret.as_bytes().to_vec();
+        if utf8.len().is_multiple_of(2) {
+            utf8.push(0);
+        }
+        utf8
+    }
+
+    pub(super) fn decode(blob: &[u8]) -> Result<String, SecretError> {
+        if blob.len() % 2 == 1 {
+            let text = blob.strip_suffix(&[0]).unwrap_or(blob);
+            return String::from_utf8(text.to_vec())
+                .map_err(|_| SecretError::new("credential is not UTF-8"));
+        }
+        let units: Vec<u16> = blob
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|pair| u16::from_le_bytes(*pair))
+            .collect();
+        String::from_utf16(&units).map_err(|_| SecretError::new("credential is not UTF-16"))
     }
 }
 
@@ -643,5 +690,21 @@ mod tests {
         let secrets = OffWorker(MemorySecrets::default());
         secrets.set("key", "value").unwrap();
         assert_eq!(secrets.get("key").unwrap().as_deref(), Some("value"));
+    }
+
+    #[test]
+    fn a_windows_credential_reads_back_short_or_long_and_old_items_still_read() {
+        use credential_blob::{decode, encode};
+        let short = "pässwörd";
+        let old_item: Vec<u8> = short.encode_utf16().flat_map(u16::to_le_bytes).collect();
+        assert_eq!(encode(short), old_item);
+        assert_eq!(decode(&old_item).unwrap(), short);
+
+        // Six Trello accounts: past 1280 characters, the most UTF-16 holds.
+        for long in ["a".repeat(1281), format!("{}é", "a".repeat(1300))] {
+            let blob = encode(&long);
+            assert!(blob.len() <= 2560 && blob.len() % 2 == 1, "{}", blob.len());
+            assert_eq!(decode(&blob).unwrap(), long);
+        }
     }
 }
