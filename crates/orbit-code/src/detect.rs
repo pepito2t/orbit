@@ -42,7 +42,14 @@ fn known_dirs(home: &Path) -> Vec<PathBuf> {
         home.join(".volta/bin"),
     ];
     if cfg!(windows) {
-        dirs.push(home.join("AppData/Roaming/npm"));
+        dirs.extend([
+            home.join("AppData/Roaming/npm"),
+            home.join("AppData/Local/Microsoft/WinGet/Links"),
+            home.join("scoop/shims"),
+        ]);
+        if let Some(programs) = std::env::var_os("ProgramFiles").map(PathBuf::from) {
+            dirs.extend([programs.join("GitHub CLI"), programs.join("glab")]);
+        }
     }
     dirs
 }
@@ -117,6 +124,20 @@ const ALLOWED: &[&str] = &[
     "SYSTEMROOT",
     "COMSPEC",
     "PATHEXT",
+    // Windows' own TMPDIR, and the folders its programs look things up in (Git Bash for
+    // Claude Code, Node's temp folder…).
+    "TEMP",
+    "TMP",
+    "WINDIR",
+    "SYSTEMDRIVE",
+    "HOMEDRIVE",
+    "HOMEPATH",
+    "USERNAME",
+    "PROGRAMFILES",
+    "PROGRAMFILES(X86)",
+    "PROGRAMW6432",
+    "COMMONPROGRAMFILES",
+    "PROGRAMDATA",
 ];
 
 /// The environment a CLI gets: the allowlisted variables of `from`, `LC_*`, and `path`.
@@ -156,6 +177,21 @@ mod tests {
         let names: Vec<&str> = env.iter().map(|(name, _)| name.as_str()).collect();
         assert_eq!(names, ["HOME", "LC_ALL", "PATH"]);
         assert_eq!(env[2].1, "/opt/homebrew/bin:/usr/bin");
+    }
+
+    #[test]
+    fn a_windows_cli_keeps_its_temp_and_program_folders() {
+        let env = scrubbed_env(
+            [
+                ("TEMP".into(), r"C:\Users\me\AppData\Local\Temp".into()),
+                ("ProgramFiles".into(), r"C:\Program Files".into()),
+                ("SystemRoot".into(), r"C:\Windows".into()),
+                ("GITHUB_TOKEN".into(), "ghp_secret".into()),
+            ],
+            r"C:\Windows\system32",
+        );
+        let names: Vec<&str> = env.iter().map(|(name, _)| name.as_str()).collect();
+        assert_eq!(names, ["TEMP", "ProgramFiles", "SystemRoot", "PATH"]);
     }
 
     #[cfg(unix)]

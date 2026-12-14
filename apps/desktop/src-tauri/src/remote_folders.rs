@@ -388,10 +388,12 @@ fn identity_files(config: &str, home: &Path) -> Vec<String> {
     config
         .lines()
         .filter_map(|line| line.strip_prefix("identityfile "))
-        .map(|path| match path.strip_prefix("~/") {
-            Some(rest) => home.join(rest).to_string_lossy().into_owned(),
-            None => path.to_owned(),
-        })
+        .map(
+            |path| match path.strip_prefix("~/").or_else(|| path.strip_prefix("~\\")) {
+                Some(rest) => home.join(rest).to_string_lossy().into_owned(),
+                None => path.to_owned(),
+            },
+        )
         .collect()
 }
 
@@ -401,6 +403,7 @@ fn fingerprint(line: &str) -> Option<&str> {
 }
 
 fn output(command: &mut Command) -> Option<String> {
+    orbit_git::hide_console(command);
     let output = command
         .stdin(Stdio::null())
         .stderr(Stdio::null())
@@ -472,6 +475,11 @@ mod tests {
         assert_eq!(
             identity_files(config, Path::new("/home/ana")),
             ["/home/ana/.ssh/id_ed25519", "/keys/work"]
+        );
+        // Windows OpenSSH configs often write the home with a backslash.
+        assert_eq!(
+            identity_files("identityfile ~\\.ssh\\id_rsa\n", Path::new("/home/ana")),
+            ["/home/ana/.ssh\\id_rsa"]
         );
         assert_eq!(
             fingerprint("256 SHA256:abc ana@mac (ED25519)"),

@@ -1,5 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { type Command, createKeymap, formatBinding, matchesChord, parseBinding } from "./keymap";
+import {
+  type Command,
+  createKeymap,
+  formatBinding,
+  matchesChord,
+  parseBinding,
+  platformLabel,
+} from "./keymap";
 
 function press(init: KeyboardEventInit, target: EventTarget = document.body): KeyboardEvent {
   const event = new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init });
@@ -78,6 +85,15 @@ describe("formatBinding", () => {
     expect(formatBinding("mod+shift+k", true)).toEqual([["⌘", "⇧", "K"]]);
     expect(formatBinding("mod+escape", false)).toEqual([["Ctrl", "Esc"]]);
     expect(formatBinding("g h", true)).toEqual([["G"], ["H"]]);
+  });
+});
+
+describe("platformLabel", () => {
+  it("spells the macOS symbols out elsewhere", () => {
+    expect(platformLabel("⌘⇧S", true)).toBe("⌘⇧S");
+    expect(platformLabel("⌘⇧S", false)).toBe("Ctrl+Shift+S");
+    expect(platformLabel("⌘⌥2", false)).toBe("Ctrl+Alt+2");
+    expect(platformLabel("⌘↵", false)).toBe("Ctrl+↵");
   });
 });
 

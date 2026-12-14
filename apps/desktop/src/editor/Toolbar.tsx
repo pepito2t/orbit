@@ -19,6 +19,7 @@ import Trash2 from "lucide-solid/icons/trash";
 import { createEffect, createSignal, For, type JSX, onCleanup, Show } from "solid-js";
 import { Dynamic, Portal } from "solid-js/web";
 import { t } from "../i18n";
+import { platformLabel } from "../keymap/keymap";
 import { iconButton, menuContent, menuItem } from "../ui/inputs";
 import {
   BLOCK_ACTIONS,
@@ -47,7 +48,7 @@ const toolButton = `${iconButton} size-7 aria-pressed:bg-selected aria-pressed:t
 const Divider = () => <span aria-hidden="true" class="mx-1 h-4 w-px shrink-0 bg-border" />;
 
 const tooltip = (action: EditorAction) =>
-  action.shortcut ? `${t(action.label)} (${action.shortcut})` : t(action.label);
+  action.shortcut ? `${t(action.label)} (${platformLabel(action.shortcut)})` : t(action.label);
 
 function ActionButton(props: {
   action: EditorAction;
@@ -133,7 +134,9 @@ function TextStyleMenu(props: {
               <DropdownMenu.Item class={menuItem} onSelect={() => style.run(props.editor)}>
                 <Dynamic component={style.icon} size={14} class="text-muted" />
                 <span class="flex-1">{t(style.label)}</span>
-                <span class="font-mono text-meta text-muted">{style.shortcut}</span>
+                <span class="font-mono text-meta text-muted">
+                  {style.shortcut && platformLabel(style.shortcut)}
+                </span>
               </DropdownMenu.Item>
             )}
           </For>
