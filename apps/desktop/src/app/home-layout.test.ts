@@ -52,7 +52,7 @@ describe("home layout", () => {
         hidden: ["today"],
       }),
     );
-    expect(layout.left).toEqual(["mail", "today", "drive", "forges", "agents", "notes"]);
+    expect(layout.left).toEqual(["mail", "today", "due", "drive", "forges", "agents", "notes"]);
     expect(layout.right).toEqual(["activity"]);
     expect(layout.hidden).toEqual(["today", "forges", "agents", "notes"]);
   });
@@ -60,7 +60,9 @@ describe("home layout", () => {
   it("moves a card past the cards that aren't on screen", () => {
     const shown = (id: CardId) => !DEFAULT_LAYOUT.hidden.includes(id);
     const layout = { ...DEFAULT_LAYOUT, hidden: [...DEFAULT_LAYOUT.hidden] };
-    expect(moveCard(layout, "drive", -1, shown).left.slice(0, 2)).toEqual(["drive", "today"]);
+    expect(
+      moveCard(layout, "drive", -1, (id) => shown(id) && id !== "due").left.slice(0, 3),
+    ).toEqual(["drive", "today", "due"]);
     // Only hidden cards below: it stays put.
     expect(moveCard(layout, "drive", 1, shown)).toBe(layout);
     expect(moveCard(layout, "today", -1, everyCard)).toBe(layout);

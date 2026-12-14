@@ -1,10 +1,12 @@
 import { DropdownMenu } from "@kobalte/core/dropdown-menu";
 import Bot from "lucide-solid/icons/bot";
+import Circle from "lucide-solid/icons/circle";
 import File from "lucide-solid/icons/file";
 import GitPullRequest from "lucide-solid/icons/git-pull-request";
 import Plus from "lucide-solid/icons/plus";
 import {
   createContext,
+  createEffect,
   createMemo,
   createResource,
   createSignal,
@@ -19,10 +21,12 @@ import {
   type DriveFileView,
   type EventView,
   type ForgeItemView,
+  type KanbanCard_Serialize,
   type ThreadView,
 } from "../bindings";
 import { intlLocale, t } from "../i18n";
 import { Avatar } from "../ui/Avatar";
+import { Chip } from "../ui/Chip";
 import {
   card as cardSurface,
   ghostButton,
@@ -65,8 +69,23 @@ import { loadThreads, setMailPlace, unreadIn } from "./mail";
 import { joinMeeting } from "./meetings";
 import { moduleMeta } from "./modules";
 import { senderPhoto } from "./sender-photos";
-import { openBlock, setOpenedApp, setSettingsOpen, showError, updateLayout } from "./state";
+import {
+  openBlock,
+  pushUndo,
+  setOpenedApp,
+  setSettingsOpen,
+  showError,
+  updateLayout,
+} from "./state";
 import { clock, relativeTime, unit } from "./time-groups";
+import {
+  dueDay,
+  formatCardDue,
+  labelColor,
+  loadTrello,
+  openTrelloCard,
+  trelloVersion,
+} from "./trello";
 
 const MAX_ALL_DAY_CHIPS = 2;
 const MAX_EVENTS = 8;
@@ -76,13 +95,31 @@ const MIN_INBOX = 4;
 const MAX_MAILS = 12;
 const MAX_FILES = 3;
 const MAX_NOTES = 5;
+const MAX_DUE = 5;
+/** Events this short say how long they last, even with a place. */
+const SHORT_EVENT_MINUTES = 30;
 
 /** `null`: the app isn't connected, so its card stays hidden. */
 type Connected<T> = T | null;
 
 interface MailGlance {
   unread: number;
+  /** Every inbox thread; `threads` are the ones the card shows. */
+  inbox: ThreadView[];
   threads: ThreadView[];
+}
+
+/** The inbox the mail card shows: every inbox thread, and the ones on screen. */
+export interface InboxGlance {
+  threads: readonly ThreadView[];
+  shown: ReadonlySet<string>;
+}
+
+/** A Trello card due today or overdue, with where it lives. */
+export interface DueCard {
+  account: string;
+  board: string;
+  card: KanbanCard_Serialize;
 }
 
 interface ForgeGlance {
@@ -104,6 +141,35 @@ async function loadAgenda(day: string): Promise<Connected<EventView[]>> {
   );
 }
 
+/** Open cards due today or before, not marked complete, over every board of every account. */
+async function loadDue(today: string): Promise<Connected<DueCard[]>> {
+  const trello = await loadTrello();
+  if (!trello) return null;
+  const perBoard = await Promise.all(
+    trello.boards.map(async ({ account, id: board }) => {
+      if (!account) return [];
+      try {
+        const content = await commands.trelloBoard(account, board, false);
+        const lists = new Set(content.columns.map((column) => column.id));
+        return content.cards
+          .filter(
+            (card) =>
+              lists.has(card.column_id) &&
+              card.due !== null &&
+              !card.due_complete &&
+              dueDay(card.due) <= today,
+          )
+          .map((card) => ({ account, board, card }));
+      } catch (failure) {
+        // One board out of reach (rate limit, removed) leaves the others on the card.
+        console.warn("Home: a Trello board failed", failure);
+        return [];
+      }
+    }),
+  );
+  return perBoard.flat().sort((a, b) => (a.card.due ?? "").localeCompare(b.card.due ?? ""));
+}
+
 async function loadMail(): Promise<Connected<MailGlance>> {
   const [accounts, counts, threads] = await Promise.all([
     commands.mailAccounts(),
@@ -114,6 +180,7 @@ async function loadMail(): Promise<Connected<MailGlance>> {
   if (withMail.length === 0) return null;
   return {
     unread: unreadIn({ account: null, mailbox: "inbox" }, counts),
+    inbox: threads,
     threads: threads
       .filter((thread, index) => thread.unread > 0 || index < MIN_INBOX)
       .slice(0, MAX_MAILS),
@@ -173,18 +240,20 @@ function longDate(now: Date): string {
   return label.charAt(0).toUpperCase() + label.slice(1);
 }
 
-/** What a Today row says on its right: where, or with whom, else how long. */
+/** What a Today row says on its right: where, or with whom, and how long when short. */
 function eventPlace(event: EventView): string {
   const guests = event.attendees
     .filter((guest) => !guest.is_self)
     .map((guest) => (guest.name ?? guest.email).split(/[ @]/)[0]);
+  const length = (Date.parse(event.end ?? "") - Date.parse(event.start ?? "")) / 60_000;
   const parts = [
     event.meet ? null : event.location,
     guests.length > 0 ? t("with {names}", { names: guests.join(", ") }) : null,
   ].filter(Boolean);
+  const duration = length > 0 ? unit(length, "minute", "short") : null;
+  if (length > 0 && length <= SHORT_EVENT_MINUTES && !event.meet) parts.push(duration);
   if (parts.length > 0 || event.meet) return parts.join(" · ");
-  const length = (Date.parse(event.end ?? "") - Date.parse(event.start ?? "")) / 60_000;
-  return length > 0 && length < 120 ? unit(length, "minute", "short") : "";
+  return length > 0 && length < 120 ? (duration ?? "") : "";
 }
 
 const DRIVE_SHORT: Record<DriveKind, string> = {
@@ -200,6 +269,7 @@ const DRIVE_SHORT: Record<DriveKind, string> = {
 /** The app a card opens from its title; the agent card opens the agent panel instead. */
 const CARD_MODULE: Record<Exclude<CardId, "agents">, ModuleId> = {
   today: "calendar",
+  due: "tasks",
   mail: "mail",
   forges: "forges",
   activity: "home",
@@ -209,6 +279,7 @@ const CARD_MODULE: Record<Exclude<CardId, "agents">, ModuleId> = {
 
 const CARD_TINT: Record<CardId, Tint> = {
   today: "accent",
+  due: "task",
   mail: "mail",
   forges: "forge",
   activity: "accent",
@@ -222,6 +293,7 @@ const cardIcon = (id: CardId) => (id === "agents" ? Bot : moduleMeta(CARD_MODULE
 function cardTitle(id: CardId): string {
   if (id === "agents") return t("Agents");
   if (id === "today") return t("Today");
+  if (id === "due") return t("Due today");
   if (id === "mail") return t("Inbox");
   if (id === "activity") return t("What changed");
   if (id === "notes") return t("Recent docs");
@@ -306,6 +378,8 @@ interface HomeDashboardProps {
   activity: JSX.Element;
   /** Beside "What changed": the way to every activity and its filters. */
   activityAction: JSX.Element;
+  /** What the inbox card holds, so the feed doesn't repeat it; `null` while the card is off. */
+  onInbox?: (glance: InboxGlance | null) => void;
   /** "Only what matters": the feed keeps what is unread. */
   focus: boolean;
   onToggleFocus: () => void;
@@ -330,6 +404,11 @@ export function HomeDashboard(props: HomeDashboardProps): JSX.Element {
     ({ day }) => loadAgenda(day),
   );
   const mail = cardResource("mail", when("mail", changes), loadMail);
+  const due = cardResource(
+    "trello",
+    when("due", () => ({ day: today(), version: dataVersion(), trello: trelloVersion() })),
+    ({ day }) => loadDue(day),
+  );
   const forges = cardResource("forges", when("forges", changes), loadForges);
   const drive = cardResource("drive", when("drive", changes), loadDrive);
   const chats = cardResource(
@@ -340,8 +419,9 @@ export function HomeDashboard(props: HomeDashboardProps): JSX.Element {
   const notes = cardResource("notes", when("notes", changes), () =>
     commands.listBlocks("doc", MAX_NOTES),
   );
-  /** Unread mail and reviews asked of you: what the shown cards count as waiting. */
-  const needsYou = () => (mail()?.unread ?? 0) + (forges()?.review.length ?? 0);
+  /** Due cards, unread mail and reviews asked of you: what the shown cards count as waiting. */
+  const needsYou = () =>
+    (due()?.length ?? 0) + (mail()?.unread ?? 0) + (forges()?.review.length ?? 0);
   const nothingConnected = () => agenda() === null && mail() === null;
 
   const go = (module: ModuleId) =>
@@ -358,6 +438,11 @@ export function HomeDashboard(props: HomeDashboardProps): JSX.Element {
     today: () => (
       <Show when={agenda()}>
         {(events) => <TodayCard events={events()} today={today()} onTitle={() => go("calendar")} />}
+      </Show>
+    ),
+    due: () => (
+      <Show when={due()}>
+        {(cards) => <DueTodayCard cards={cards()} onTitle={() => go("tasks")} />}
       </Show>
     ),
     mail: () => (
@@ -524,6 +609,7 @@ export function HomeDashboard(props: HomeDashboardProps): JSX.Element {
   /** On screen: not hidden by the user, and its app connected and loaded. */
   const rendered: Record<CardId, () => boolean> = {
     today: () => Boolean(agenda()),
+    due: () => (due()?.length ?? 0) > 0,
     mail: () => Boolean(mail()),
     forges: () => Boolean(forges()),
     activity: () => true,
@@ -532,6 +618,15 @@ export function HomeDashboard(props: HomeDashboardProps): JSX.Element {
     notes: () => Boolean(notes()),
   };
   const shown = (id: CardId) => !hidden(id) && rendered[id]();
+
+  createEffect(() => {
+    const glance = mail();
+    props.onInbox?.(
+      glance && shown("mail")
+        ? { threads: glance.inbox, shown: new Set(glance.threads.map((thread) => thread.id)) }
+        : null,
+    );
+  });
 
   const commit = (next: HomeLayout | null) => {
     setSaved(next);
@@ -775,6 +870,86 @@ function TodayCard(props: {
             </button>
           )}
         </For>
+      </Show>
+    </Card>
+  );
+}
+
+function DueTodayCard(props: { cards: DueCard[]; onTitle: () => void }): JSX.Element {
+  /** Cards completed here, gone before Trello confirms. */
+  const [completed, setCompleted] = createSignal<ReadonlySet<string>>(new Set());
+  const open = () => props.cards.filter(({ card }) => !completed().has(card.id));
+  const setDone = (id: string, done: boolean) => {
+    const next = new Set(completed());
+    if (done) next.add(id);
+    else next.delete(id);
+    setCompleted(next);
+  };
+  const complete = async ({ account, board, card }: DueCard) => {
+    setDone(card.id, true);
+    try {
+      await commands.trelloSetDueComplete(account, board, card.id, true);
+      pushUndo({
+        label: t("Card completed"),
+        undo: async () => {
+          await commands.trelloSetDueComplete(account, board, card.id, false);
+          setDone(card.id, false);
+        },
+      });
+    } catch (failure) {
+      setDone(card.id, false);
+      showError(failure, t("Couldn't update the card."));
+    }
+  };
+  const today = () => localDay(clock());
+  return (
+    <Card
+      id="due"
+      count={open().length}
+      quiet={open().length === 0 && t("Nothing due")}
+      onTitle={props.onTitle}
+    >
+      <For each={open().slice(0, MAX_DUE)}>
+        {(entry) => {
+          const when = () => formatCardDue(entry.card, clock());
+          const label = () => entry.card.labels[0];
+          return (
+            <div class={`relative h-10 px-2 ${listRow}`}>
+              <button
+                type="button"
+                title={t("Mark complete")}
+                aria-label={t("Complete {title}", { title: entry.card.title })}
+                onClick={() => void complete(entry)}
+                class="relative z-10 flex shrink-0 rounded-full text-faint hover:text-accent"
+              >
+                <Circle size={14} />
+              </button>
+              <button
+                type="button"
+                onClick={() => openTrelloCard(entry.account, entry.board, entry.card.id)}
+                class="min-w-0 flex-1 truncate text-left after:absolute after:inset-0 after:rounded-key focus-visible:outline-none focus-visible:after:outline-[1.5px] focus-visible:after:outline-accent"
+              >
+                {entry.card.title}
+              </button>
+              <Show when={label()}>
+                {(first) => (
+                  <Chip color={labelColor(first().color ?? null)}>{first().name || " "}</Chip>
+                )}
+              </Show>
+              <span
+                class="shrink-0 text-meta"
+                classList={{ "text-danger": when().overdue, "text-faint": !when().overdue }}
+              >
+                {dueDay(entry.card.due) === today() ? t("Today") : when().label}
+              </span>
+            </div>
+          );
+        }}
+      </For>
+      <Show when={open().length > MAX_DUE}>
+        <button type="button" class={`${row} text-muted hover:text-text`} onClick={props.onTitle}>
+          {t("{count} more", { count: open().length - MAX_DUE })}
+        </button>
       </Show>
     </Card>
   );

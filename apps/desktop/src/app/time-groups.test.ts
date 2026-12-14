@@ -5,17 +5,17 @@ const now = new Date(2026, 11, 7, 20, 0);
 const at = (day: number, hour: number, minute = 0) => new Date(2026, 11, day, hour, minute);
 
 describe("timeGroup", () => {
-  it("groups recent items by elapsed time, then by part of day", () => {
-    expect(timeGroup(at(7, 19, 55), now)).toBe("A few minutes ago");
-    expect(timeGroup(at(7, 19, 20), now)).toBe("Last hour");
+  it("groups today's items by part of day, however recent", () => {
+    expect(timeGroup(at(7, 19, 55), now)).toBe("This evening");
     expect(timeGroup(at(7, 18, 30), now)).toBe("This evening");
     expect(timeGroup(at(7, 14), now)).toBe("This afternoon");
     expect(timeGroup(at(7, 8), now)).toBe("This morning");
   });
 
-  it("uses Yesterday, then the full date", () => {
+  it("uses Yesterday, then Last week, then the full date", () => {
     expect(timeGroup(at(6, 23), now)).toBe("Yesterday");
-    expect(timeGroup(at(3, 10), now)).toBe("Thursday 3 December");
+    expect(timeGroup(at(3, 10), now)).toBe("Last week");
+    expect(timeGroup(new Date(2026, 10, 29, 10), now)).toBe("Sunday 29 November");
   });
 
   it("starts Yesterday at the previous midnight, across a daylight saving change", () => {

@@ -931,8 +931,12 @@ const EVENTS: EventView_Serialize[] = [
     meet: "https://meet.example.com/pricing-workshop",
     attendees: guests("Priya Shah", "Daniel Okafor"),
   }),
-  event("lunch-priya", "Lunch with Priya", 1, [13, 0], [14, 0], { location: "Café Lune" }),
+  event("lunch-priya", "Lunch with Priya", 1, [13, 0], [14, 0], {
+    location: "Café Lune",
+    personal: true,
+  }),
   event("one-on-one", "1:1 with Priya", 1, [16, 0], [17, 0], {
+    team: true,
     meet: "https://meet.example.com/one-on-one",
   }),
   event("lunch", "Lunch with Jordan", 2, [12, 30], [13, 30], { location: "Northside Deli" }),
@@ -1638,6 +1642,34 @@ const FORGE_INBOX: ForgeItemView_Serialize[] = [
   }),
 ];
 
+/** Pull requests waiting for a review, as the feed shows their blocks. */
+const FORGE_FEED: FeedItem_Serialize[] = FORGE_INBOX.filter(
+  (item) => item.involvement === "review_requested",
+)
+  .slice(0, 2)
+  .map((item) => ({
+    summary: {
+      block: {
+        id: item.block_id,
+        kind: "pull_request",
+        title: item.title,
+        created_at: item.updated_at,
+        updated_at: item.updated_at,
+        archived_at: null,
+        done_at: null,
+      },
+      status: null,
+      priority: null,
+      due: null,
+      remind_at: null,
+      tags: [],
+      assignees: [],
+      favorite: false,
+      in_vault: false,
+    },
+    unread: true,
+  }));
+
 /** The pull request opened in the README shot: its description, reviews and checks. */
 const ITEM_DETAIL: ItemDetailView_Serialize = {
   title: "Retry queued writes with jittered backoff",
@@ -2280,7 +2312,9 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
       .filter((entry) =>
         args.read === "unread" ? entry.unread : args.read === "read" ? !entry.unread : true,
       )
-      .map((entry) => ({ summary: summaryOf(entry), unread: entry.unread }));
+      .map((entry) => ({ summary: summaryOf(entry), unread: entry.unread }))
+      .concat(kinds.length === 0 || kinds.includes("pull_request") ? FORGE_FEED : [])
+      .sort((a, b) => b.summary.block.updated_at.localeCompare(a.summary.block.updated_at));
   },
   get_doc: (args) => ({
     snapshot: null,
@@ -2593,14 +2627,14 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
     accounts: trelloConnected() ? TRELLO_ACCOUNTS : [],
   }),
   trello_boards: () => (trelloConnected() ? TRELLO_BOARDS : []),
-  trello_board: () => ({
+  trello_board: (args) => ({
     columns: [
       { id: "backlog", name: "Backlog" },
       { id: "doing", name: "Doing" },
       { id: "review", name: "Review" },
       { id: "done", name: "Done" },
     ],
-    cards: TRELLO_CARDS,
+    cards: TRELLO_BOARD_CARDS[String(args.board)] ?? [],
     labels: TRELLO_LABELS,
     members: Object.values(TRELLO_PEOPLE),
   }),
@@ -2815,6 +2849,23 @@ const TRELLO_CARDS: KanbanCard_Serialize[] = [
   }),
   trelloCard("c8", "done", "Domain and DNS", { members: [TRELLO_PEOPLE.priya] }),
 ];
+
+/** The cards of each board; boards of the second account show on Home's Due today too. */
+const TRELLO_BOARD_CARDS: Record<string, KanbanCard_Serialize[]> = {
+  tb1: TRELLO_CARDS,
+  tb2: [
+    trelloCard("c20", "doing", "Set up status page", {
+      labels: [{ id: "lb-backend", name: "backend", color: "sky" }],
+      due: dueIn(0),
+    }),
+  ],
+  tb4: [
+    trelloCard("c21", "doing", "Draft press kit", {
+      labels: [{ id: "lb-marketing", name: "marketing", color: "pink" }],
+      due: dueIn(0),
+    }),
+  ],
+};
 
 /** Answers the app's IPC like the Rust backend would, from the demo data above. */
 const BUDGET_CSV = [

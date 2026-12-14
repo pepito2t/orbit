@@ -232,6 +232,27 @@
 }
 
 @layer components {
+  /* A scroll area whose content fades out at an edge with more to scroll to (ui/scroll-fade.ts). */
+  .scroll-fade {
+    --fade-top: 0px;
+    --fade-bottom: 0px;
+    mask-image: linear-gradient(
+      to bottom,
+      transparent,
+      black var(--fade-top),
+      black calc(100% - var(--fade-bottom)),
+      transparent
+    );
+  }
+
+  .scroll-fade[data-fade-top] {
+    --fade-top: 1.75rem;
+  }
+
+  .scroll-fade[data-fade-bottom] {
+    --fade-bottom: 1.75rem;
+  }
+
   /* Kit checkbox and radio (ui/inputs.ts `checkbox`, `radio`): native inputs, Orbit's look. */
   .orbit-check {
     appearance: none;
