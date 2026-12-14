@@ -2,7 +2,7 @@ import { DropdownMenu } from "@kobalte/core/dropdown-menu";
 import Ellipsis from "lucide-solid/icons/ellipsis";
 import Plus from "lucide-solid/icons/plus";
 import { createResource, createSignal, For, type JSX, Show } from "solid-js";
-import { commands, type ForgeKind } from "../bindings";
+import { commands, type ForgeCliAccountView, type ForgeKind } from "../bindings";
 import { t } from "../i18n";
 import { Avatar } from "../ui/Avatar";
 import { Spinner } from "../ui/Feedback";
@@ -53,6 +53,11 @@ const ONE_CLICK: Record<
 
 const KINDS: ForgeKind[] = ["github", "gitlab"];
 
+const CLI: Record<ForgeKind, { name: string; use: string }> = {
+  github: { name: "gh", use: "Use GitHub CLI (gh) account @{login}" },
+  gitlab: { name: "glab", use: "Use GitLab CLI (glab) account @{login}" },
+};
+
 /** GitHub and GitLab accounts, several of each. Tokens go to the system keychain. */
 export function ForgeAccounts(props: { only?: ForgeKind }): JSX.Element {
   const [all] = createResource(dataVersion, () => commands.forgeAccounts());
@@ -69,6 +74,26 @@ export function ForgeAccounts(props: { only?: ForgeKind }): JSX.Element {
   const oneClick = (choice: ForgeKind | null) =>
     choice !== null && ready(clientReady(choice)) === true;
   const shown = () => KINDS.filter((choice) => !props.only || props.only === choice);
+  const [cliFound] = createResource(() =>
+    Promise.all(shown().map((choice) => commands.forgeCliAccount(choice, ""))),
+  );
+  const cliOffers = () =>
+    (ready(cliFound) ?? []).filter(
+      (cli): cli is ForgeCliAccountView =>
+        !!cli &&
+        !accounts().some((account) => account.login === cli.login && account.host === cli.host),
+    );
+  const [cliError, setCliError] = createSignal<string | null>(null);
+  const useCli = async (cli: ForgeCliAccountView) => {
+    setCliError(null);
+    try {
+      await commands.addForgeCliAccount(cli.kind, "");
+      connected();
+    } catch (failure) {
+      console.error("add_forge_cli_account failed", failure);
+      setCliError(errorMessage(failure, t("Couldn't use this account.")));
+    }
+  };
 
   const connected = () => {
     setKind(null);
@@ -229,6 +254,22 @@ export function ForgeAccounts(props: { only?: ForgeKind }): JSX.Element {
           )}
         </For>
       </div>
+      <For each={cliOffers()}>
+        {(cli) => (
+          <button
+            type="button"
+            class={`${secondaryButton} self-start`}
+            onClick={() => void useCli(cli)}
+          >
+            {t(CLI[cli.kind].use, { login: cli.login })}
+          </button>
+        )}
+      </For>
+      <Show when={cliError()}>
+        <p role="alert" class="text-meta text-danger">
+          {cliError()}
+        </p>
+      </Show>
       <Show
         when={accounts().length > 0}
         fallback={<p class="text-muted">{t("No work account connected.")}</p>}
@@ -248,6 +289,9 @@ export function ForgeAccounts(props: { only?: ForgeKind }): JSX.Element {
                     }}
                   >
                     {account.host} ·{" "}
+                    {account.from_cli
+                      ? `${t("via {cli}", { cli: CLI[account.kind].name })} · `
+                      : ""}
                     {(account.last_error && t(account.last_error)) ||
                       (account.last_sync_at
                         ? t("Synced {time}", { time: relativeTime(new Date(account.last_sync_at)) })

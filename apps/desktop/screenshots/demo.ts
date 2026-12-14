@@ -1483,6 +1483,7 @@ const FORGE_ACCOUNTS: ForgeAccountView_Serialize[] = [
     last_sync_at: ago(4),
     last_error: null,
     reconnect: false,
+    from_cli: false,
   },
   {
     id: "forge-studio",
@@ -1494,6 +1495,7 @@ const FORGE_ACCOUNTS: ForgeAccountView_Serialize[] = [
     last_sync_at: ago(4),
     last_error: null,
     reconnect: false,
+    from_cli: true,
   },
 ];
 
@@ -2606,6 +2608,11 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
   upload_workspace_to_account: () => null,
   github_client_configured: () => true,
   gitlab_client_configured: () => true,
+  forge_cli_account: (args) =>
+    localStorage.getItem("orbit.demo.forge-cli") === "offer" &&
+    (args as { kind: string }).kind === "github"
+      ? { kind: "github", host: "github.com", login: "alex-oss" }
+      : null,
 };
 
 const trelloConnected = (): boolean => localStorage.getItem("orbit.demo.trello") !== "disconnected";

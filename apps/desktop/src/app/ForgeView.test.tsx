@@ -48,6 +48,7 @@ describe("ForgeView", () => {
             last_sync_at: null,
             last_error: null,
             reconnect: false,
+            from_cli: false,
           },
         ];
       }
@@ -163,6 +164,7 @@ describe("ForgeView", () => {
       last_sync_at: null,
       last_error: null,
       reconnect: false,
+      from_cli: false,
     };
     mockIPC((command) => {
       if (command === "forge_accounts") return [account];
@@ -217,6 +219,7 @@ describe("ForgeView", () => {
       last_sync_at: null,
       last_error: null,
       reconnect: false,
+      from_cli: false,
     });
     const items = [1, 2, 3, 4, 5].map((n) => ({ ...item, block_id: `a${n}`, title: `Mine ${n}` }));
     items.push({

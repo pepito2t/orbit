@@ -27,7 +27,7 @@ use tokio::sync::{mpsc, oneshot, Notify};
 pub use channel::Endpoint;
 pub use claude::{assistant_argv, run_assistant, user_line, ClaudeParser, TURN_LIMIT};
 pub use codex::CodexParser;
-pub use detect::{find_program, login_path, scrubbed_env};
+pub use detect::{find_named, find_program, login_path, scrubbed_env};
 pub use opencode::{permission_rules, OpencodeParser};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]

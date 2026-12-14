@@ -47,6 +47,7 @@ const ACCOUNT = {
   last_sync_at: null,
   last_error: null,
   reconnect: false,
+  from_cli: false,
 };
 
 const commit = (id: string, subject: string): CommitView => ({

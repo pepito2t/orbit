@@ -273,6 +273,7 @@ mod tests {
             created_at: OffsetDateTime::UNIX_EPOCH,
             last_sync_at: None,
             last_error: None,
+            from_cli: false,
         }
     }
 

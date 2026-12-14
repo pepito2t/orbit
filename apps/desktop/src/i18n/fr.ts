@@ -6,6 +6,7 @@ import { FR_CODE } from "./fr-code";
 import { FR_CONNECTIONS } from "./fr-connections";
 import { FR_DRIVE } from "./fr-drive";
 import { FR_FORGE_ACTIONS } from "./fr-forge-actions";
+import { FR_FORGE_CLI } from "./fr-forge-cli";
 import { FR_FORGE_DETAIL } from "./fr-forge-detail";
 import { FR_FORGES_MATCH } from "./fr-forges-match";
 import { FR_GITLAB_SIGN_IN } from "./fr-gitlab-sign-in";
@@ -75,6 +76,7 @@ export const FR: Readonly<Record<string, string>> = {
   ...FR_REDESIGN_AGENT,
   ...FR_CONNECTIONS,
   ...FR_GITLAB_SIGN_IN,
+  ...FR_FORGE_CLI,
   ...FR_HOME,
   ...FR_CODE,
   ...FR_B,
