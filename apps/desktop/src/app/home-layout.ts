@@ -1,4 +1,12 @@
-export type CardId = "today" | "mail" | "forges" | "activity" | "drive" | "agents" | "notes";
+export type CardId =
+  | "today"
+  | "due"
+  | "mail"
+  | "forges"
+  | "activity"
+  | "drive"
+  | "agents"
+  | "notes";
 
 /** Two stacks, a narrow one and a wide one, each read top to bottom. */
 export interface HomeLayout {
@@ -12,9 +20,9 @@ export type Column = "left" | "right";
 const STORAGE_KEY = "orbit.home.layout";
 const VERSION = 3;
 
-/** The designed Home: agenda and files on the left; mail and the feed on the right. */
+/** The designed Home: agenda, due cards and files on the left; mail and the feed on the right. */
 export const DEFAULT_LAYOUT: Readonly<HomeLayout> = {
-  left: ["today", "drive", "forges", "agents", "notes"],
+  left: ["today", "due", "drive", "forges", "agents", "notes"],
   right: ["mail", "activity"],
   hidden: ["forges", "agents", "notes"],
 };
@@ -78,11 +86,15 @@ function fromVersion3(stored: Record<string, unknown>): HomeLayout {
   const left = uniqueCards(stored.left);
   const right = uniqueCards(stored.right).filter((id) => !left.includes(id));
   const layout: HomeLayout = { left, right, hidden: uniqueCards(stored.hidden) };
-  // Cards added to Orbit since the layout was saved join their designed column, as designed.
+  // Cards added to Orbit since the layout was saved join their designed column, under the card
+  // they follow by design.
   for (const column of ["left", "right"] as const) {
     for (const id of DEFAULT_LAYOUT[column]) {
       if (left.includes(id) || right.includes(id)) continue;
-      layout[column].push(id);
+      const designed = DEFAULT_LAYOUT[column];
+      const after = layout[column].indexOf(designed[designed.indexOf(id) - 1] as CardId);
+      if (after === -1) layout[column].push(id);
+      else layout[column].splice(after + 1, 0, id);
       if (DEFAULT_LAYOUT.hidden.includes(id)) layout.hidden.push(id);
     }
   }

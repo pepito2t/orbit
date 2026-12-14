@@ -6,7 +6,9 @@ import type {
   Block_Serialize,
   BlockSummary_Serialize,
   EventView_Serialize,
+  FeedItem_Serialize,
   ForgeItemView_Serialize,
+  KanbanCard_Serialize,
   ThreadView,
 } from "../bindings";
 import { panelChat, panelOpen, setPanelOpen } from "./agents";
@@ -139,8 +141,30 @@ interface World {
   pulls?: ForgeItemView_Serialize[];
   chats?: Block_Serialize[];
   files?: string[];
+  /** Trello cards of one board; absent: Trello isn't connected. */
+  trello?: KanbanCard_Serialize[];
+  feed?: FeedItem_Serialize[];
   calls?: [string, unknown][];
 }
+
+const trelloCard = (
+  id: string,
+  title: string,
+  due: string | null,
+  extra: Partial<KanbanCard_Serialize> = {},
+): KanbanCard_Serialize => ({
+  id,
+  column_id: "doing",
+  title,
+  pos: 1,
+  url: `https://trello.com/c/${id}`,
+  labels: [],
+  members: [],
+  due,
+  due_complete: false,
+  checklist: null,
+  ...extra,
+});
 
 function mockWorld(world: World) {
   const account = { enabled: true, has_mail: true, id: "acc", account_id: "acc" };
@@ -149,10 +173,37 @@ function mockWorld(world: World) {
     world.calls?.push([command, args]);
     switch (command) {
       case "home_feed":
+        return (
+          world.feed ?? [
+            { summary: summary("f1", "First in feed"), unread: false },
+            { summary: summary("f2", "Second in feed"), unread: false },
+          ]
+        );
+      case "trello_status":
+        return {
+          available: true,
+          accounts: world.trello
+            ? [{ id: "ta", name: "Me", username: "me", avatar_url: null, revoked: false }]
+            : [],
+        };
+      case "trello_boards":
         return [
-          { summary: summary("f1", "First in feed"), unread: false },
-          { summary: summary("f2", "Second in feed"), unread: false },
+          {
+            id: "tb",
+            name: "Launch",
+            workspace: null,
+            workspace_id: null,
+            url: "https://trello.com/b/tb",
+            account: "ta",
+          },
         ];
+      case "trello_board":
+        return {
+          columns: [{ id: "doing", name: "Doing" }],
+          cards: world.trello ?? [],
+          labels: [],
+          members: [],
+        };
       case "calendar_accounts":
       case "mail_accounts":
       case "forge_accounts":
@@ -433,5 +484,88 @@ describe("Home dashboard", () => {
     await rightClick("Drive", "Reset layout");
     expect(localStorage.getItem("orbit.home.layout")).toBeNull();
     await waitFor(() => expect(column(0)).toEqual(["Today", "Drive"]));
+  });
+
+  it("lists the Trello cards due today or overdue, and completes one from its circle", async () => {
+    const calls: [string, unknown][] = [];
+    mockWorld({
+      connected: true,
+      calls,
+      trello: [
+        trelloCard("c1", "Draft press kit", at(60), {
+          labels: [{ id: "l1", name: "marketing", color: "pink" }],
+        }),
+        trelloCard("c2", "Set up status page", at(-60 * 48)),
+        trelloCard("c3", "Next week", at(60 * 24 * 7)),
+        trelloCard("c4", "Already done", at(-60), { due_complete: true }),
+        trelloCard("c5", "In an archived list", at(-60), { column_id: "gone" }),
+        trelloCard("c6", "No date", null),
+      ],
+    });
+    render(() => <HomeView paneIndex={0} focused={false} />);
+    const due = await card("Due today");
+    await within(due).findByText("Draft press kit");
+    // Overdue first, then today's; the others aren't due.
+    const titles = within(due)
+      .getAllByRole("button", { name: /^(?!Complete|Due today)/ })
+      .map((button) => button.textContent);
+    expect(titles).toEqual(["Set up status page", "Draft press kit"]);
+    expect(within(due).getByText("marketing")).toBeTruthy();
+    expect(within(due).getByText("Today")).toBeTruthy();
+    expect(screen.getByText("2 things need you")).toBeTruthy();
+    expect(column(0)).toEqual(["Today", "Due today", "Drive"]);
+
+    fireEvent.click(within(due).getByRole("button", { name: "Complete Draft press kit" }));
+    await waitFor(() =>
+      expect(calls).toContainEqual([
+        "trello_set_due_complete",
+        { account: "ta", board: "tb", card: "c1", complete: true },
+      ]),
+    );
+    expect(within(due).queryByText("Draft press kit")).toBeNull();
+  });
+
+  it("leaves Due today out while Trello isn't connected or nothing is due", async () => {
+    mockWorld({ connected: true, files: ["Roadmap"] });
+    const { unmount } = render(() => <HomeView paneIndex={0} focused={false} />);
+    await within(await card("Drive")).findByText("Roadmap");
+    expect(screen.queryByRole("region", { name: "Due today" })).toBeNull();
+    unmount();
+
+    mockWorld({
+      connected: true,
+      files: ["Roadmap"],
+      trello: [trelloCard("c3", "Later", at(60 * 24 * 7))],
+    });
+    render(() => <HomeView paneIndex={0} focused={false} />);
+    await within(await card("Drive")).findByText("Roadmap");
+    expect(screen.queryByRole("region", { name: "Due today" })).toBeNull();
+  });
+
+  it("says in the feed what happened, and leaves out the mail the inbox card shows", async () => {
+    const item = (
+      id: string,
+      kind: Block_Serialize["kind"],
+      title: string,
+    ): FeedItem_Serialize => ({
+      summary: { ...summary(id, title), block: block(id, kind, title) },
+      unread: false,
+    });
+    mockWorld({
+      connected: true,
+      threads: [thread("m1", "Priya Shah", "Launch date")],
+      pulls: [pull("p1", "Add the dune palette", { number: 482, author: "maya" })],
+      feed: [
+        item("m1", "mail_thread", "Launch date"),
+        item("p1", "pull_request", "Add the dune palette"),
+        item("d1", "doc", "Pricing model"),
+      ],
+    });
+    render(() => <HomeView paneIndex={0} focused={false} />);
+    const list = await screen.findByRole("listbox", { name: "Home" });
+    await within(list).findByText("PR #482 · Add the dune palette");
+    expect(within(list).getByText("maya requested your review")).toBeTruthy();
+    expect(within(list).getByText("Doc edited")).toBeTruthy();
+    await waitFor(() => expect(within(list).queryByText("Launch date")).toBeNull());
   });
 });

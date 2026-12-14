@@ -28,7 +28,8 @@ import {
   notifyDataChanged,
   ready,
 } from "./blocks";
-import { HomeDashboard } from "./HomeDashboard";
+import { HomeDashboard, type InboxGlance } from "./HomeDashboard";
+import { type FeedContext, feedDetail, feedTitle } from "./home-feed";
 import { BlockPreview } from "./ModuleView";
 import { focusPaneIfIdle, openBlock, pushUndo, showToast } from "./state";
 import { shortTime, timeGroup } from "./time-groups";
@@ -62,10 +63,15 @@ const SECTION_TINTS: Tint[] = ["accent", "forge", "file", "agent"];
 const kindLabel = (kind: BlockKind) => t(SHORT_LABELS[kind] ?? KIND_META[kind].label);
 const sectionOf = (item: FeedItem) => timeGroup(new Date(item.summary.block.updated_at));
 
-/** A feed row's second line: what it is, its first tag. */
-function feedDetail(item: FeedItem): string {
-  const { block, tags } = item.summary;
-  return [kindLabel(block.kind), tags[0]?.name].filter(Boolean).join(" · ");
+async function loadForgeItems(): Promise<FeedContext["forge"]> {
+  try {
+    const items = await commands.forgeInbox(null);
+    return new Map(items.map((item) => [item.block_id, item]));
+  } catch (failure) {
+    // Without them, pull requests read as their plain title in the feed.
+    console.warn("Home: forge items failed", failure);
+    return new Map();
+  }
 }
 
 interface HomeViewProps {
@@ -100,8 +106,18 @@ export function HomeView(props: HomeViewProps): JSX.Element {
     () => ({ read: focus() ? "unread" : readState(), kinds: kinds(), version: dataVersion() }),
     ({ read, kinds }) => commands.homeFeed(read, kinds),
   );
+  const [inbox, setInbox] = createSignal<InboxGlance | null>(null);
+  const [forgeItems] = createResource(dataVersion, loadForgeItems);
+  const context = createMemo<FeedContext>(() => ({
+    forge: forgeItems() ?? new Map(),
+    threads: new Map((inbox()?.threads ?? []).map((thread) => [thread.id, thread])),
+  }));
+  /** Mail the inbox card shows stays out of the feed, unless the feed is filtered by kind. */
+  const inInboxCard = (id: string) => kinds().length === 0 && (inbox()?.shown.has(id) ?? false);
   const items = createMemo(() =>
-    (ready(feed) ?? []).filter((item) => !hidden().has(item.summary.block.id)),
+    (ready(feed) ?? []).filter(
+      (item) => !hidden().has(item.summary.block.id) && !inInboxCard(item.summary.block.id),
+    ),
   );
   const selected = createMemo(() => {
     const index = items().findIndex((item) => item.summary.block.id === selectedId());
@@ -224,6 +240,7 @@ export function HomeView(props: HomeViewProps): JSX.Element {
         paneIndex={props.paneIndex}
         focus={focus()}
         onToggleFocus={toggleFocus}
+        onInbox={setInbox}
         activityAction={
           <button
             type="button"
@@ -273,6 +290,7 @@ export function HomeView(props: HomeViewProps): JSX.Element {
                 {...loadState(feed, refetchFeed)}
                 label={t("Home")}
                 rowHeight={FEED_ROW_HEIGHT}
+                fadeEdges
                 selectedIndex={selected()}
                 onSelect={(index) => setSelectedId(items()[index]?.summary.block.id ?? null)}
                 onRowClick={() => setShown(true)}
@@ -312,12 +330,14 @@ export function HomeView(props: HomeViewProps): JSX.Element {
                     </span>
                     <span class="flex min-w-0 flex-1 flex-col">
                       <span class="truncate" classList={{ "font-medium": item.unread }}>
-                        {displayTitle(item.summary.block)}
+                        {feedTitle(item, context())}
                         <Show when={item.unread}>
                           <span class="sr-only">, {t("Unread")}</span>
                         </Show>
                       </span>
-                      <span class="truncate text-meta text-muted">{feedDetail(item)}</span>
+                      <span class="truncate text-meta text-muted">
+                        {feedDetail(item, context())}
+                      </span>
                     </span>
                     <span class="shrink-0 font-mono text-mono text-faint tabular-nums">
                       {shortTime(new Date(item.summary.block.updated_at))}

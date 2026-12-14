@@ -59,7 +59,7 @@ Every action has a button, a click or a right-click menu. Keyboard shortcuts exi
 
 ### Home
 
-Two columns: today's agenda (join a call from its Meet link) and recent Drive files on the left; the inbox and "What changed", one feed of everything that changed grouped by time, on the right. "All activity" opens the feed's filters by read state and kind; clicking an item shows a live preview, and a right-click archives it, with undo. Right-click a card's header to move it, send it to the other column or hide it; "Add card" brings back hidden cards, Forges, Agents and Recent docs among them.
+Two columns: today's agenda (join a call from its Meet link), the Trello cards due today (tick one to complete it) and recent Drive files on the left; the inbox and "What changed", one feed of everything that changed grouped by time and saying what happened, on the right. "All activity" opens the feed's filters by read state and kind; clicking an item shows a live preview, and a right-click archives it, with undo. Right-click a card's header to move it, send it to the other column or hide it; "Add card" brings back hidden cards, Forges, Agents and Recent docs among them.
 
 "Only what matters" narrows Home to unread items, and Refresh reloads every card.
 

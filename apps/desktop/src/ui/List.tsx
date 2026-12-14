@@ -8,12 +8,14 @@ import {
   type JSX,
   Match,
   on,
+  onCleanup,
   Show,
   Switch,
 } from "solid-js";
 import { t } from "../i18n";
 import { scaledPixels } from "../theme/appearance";
 import { ErrorState, SkeletonRows } from "./Feedback";
+import { trackScrollEdges } from "./scroll-fade";
 
 interface ListProps<T> {
   items: readonly T[];
@@ -45,6 +47,8 @@ interface ListProps<T> {
   onRetry?: () => void;
   /** Under the last row, scrolling with them. */
   footer?: JSX.Element;
+  /** Fades the rows out at an edge that has more to scroll to, instead of a hard cut. */
+  fadeEdges?: boolean;
 }
 
 type Row = { type: "section"; label: string } | { type: "item"; index: number };
@@ -289,7 +293,10 @@ function ListBody<T>(props: ListProps<T>): JSX.Element {
 
   return (
     <div
-      ref={scrollElement}
+      ref={(element) => {
+        scrollElement = element;
+        if (props.fadeEdges) onCleanup(trackScrollEdges(element));
+      }}
       role="listbox"
       tabIndex={0}
       data-autofocus
@@ -299,6 +306,7 @@ function ListBody<T>(props: ListProps<T>): JSX.Element {
       onPointerDown={() => setKeyed(false)}
       data-keyed={keyed() ? "" : undefined}
       class="group h-full overflow-y-auto py-1 outline-none"
+      classList={{ "scroll-fade": props.fadeEdges }}
     >
       <div class="relative w-full" style={{ height: `${virtualizer.getTotalSize()}px` }}>
         <For each={virtualizer.getVirtualItems()}>

@@ -19,9 +19,6 @@ const dateFormat = () =>
 
 /** Feed section for an item, relative to `now`, in the user's local time. */
 export function timeGroup(at: Date, now: Date = clock()): string {
-  const minutes = (now.getTime() - at.getTime()) / 60_000;
-  if (minutes < 10) return t("A few minutes ago");
-  if (minutes < 60) return t("Last hour");
   const today = startOfDay(now);
   if (at.getTime() >= today) {
     const hour = at.getHours();
@@ -30,6 +27,8 @@ export function timeGroup(at: Date, now: Date = clock()): string {
   }
   const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1).getTime();
   if (at.getTime() >= yesterday) return t("Yesterday");
+  const weekAgo = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 7).getTime();
+  if (at.getTime() >= weekAgo) return t("Last week");
   const label = dateFormat().format(at);
   return label.charAt(0).toUpperCase() + label.slice(1);
 }
