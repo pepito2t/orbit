@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, describe, expect, it } from "vitest";
 import type { MailView } from "../bindings";
+import { notifyDataChanged } from "./blocks";
 import { attachmentKind, MailThread } from "./MailThread";
 import { dismissToast, toast } from "./state";
 
@@ -66,5 +67,44 @@ describe("MailThread attachments", () => {
     expect(attachmentKind("Q1.XLSX")).toBe("sheet");
     expect(attachmentKind("scan.pdf")).toBe("pdf");
     expect(attachmentKind("README")).toBe("other");
+  });
+});
+
+describe("MailThread order", () => {
+  const older: MailView = {
+    ...message,
+    id: "m0",
+    body: "First mail.",
+    attachments: [],
+    sent_at: "2026-01-01T10:00:00Z",
+  };
+  const newer: MailView = {
+    ...message,
+    id: "m1",
+    body: "Latest reply.",
+    attachments: [],
+    sent_at: "2026-01-02T10:00:00Z",
+  };
+
+  it("shows the newest message first and keeps it in place when the data refreshes", async () => {
+    let fetches = 0;
+    mockIPC((command) => {
+      if (command === "mail_thread") {
+        fetches += 1;
+        return [{ ...older }, { ...newer }];
+      }
+      if (command === "mail_accounts") return [];
+      return null;
+    });
+    render(() => <MailThread id="t1" archived={false} />);
+    const latest = await screen.findByText("Latest reply.");
+    const first = screen.getByText("First mail.");
+    expect(latest.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    const before = fetches;
+    notifyDataChanged();
+    await waitFor(() => expect(fetches).toBeGreaterThan(before));
+    await new Promise((settle) => setTimeout(settle, 50));
+    expect(screen.getByText("Latest reply.")).toBe(latest);
   });
 });

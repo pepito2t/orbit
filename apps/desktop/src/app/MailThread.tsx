@@ -7,6 +7,7 @@ import Reply from "lucide-solid/icons/reply";
 import Star from "lucide-solid/icons/star";
 import {
   createEffect,
+  createMemo,
   createResource,
   createSignal,
   For,
@@ -147,6 +148,15 @@ export function MailThread(props: {
     () => ({ id: props.id, version: dataVersion() }),
     ({ id }) => threadMessages(id),
   );
+
+  /** Newest first. A refetch keeps unchanged messages as they are, so their HTML frames don't reload and the scroll stays put. */
+  const newestFirst = createMemo<MailView[]>((previous) => {
+    const kept = new Map(previous.map((message) => [message.id, message]));
+    return [...(ready(messages) ?? [])].reverse().map((message) => {
+      const old = kept.get(message.id);
+      return old && JSON.stringify(old) === JSON.stringify(message) ? old : message;
+    });
+  }, []);
 
   let opened: string | null = null;
   createEffect(() => {
@@ -396,7 +406,7 @@ export function MailThread(props: {
         <Show when={messages.state === "pending"}>
           <SkeletonText label={t("Thread")} lines={6} />
         </Show>
-        <For each={ready(messages)}>{(message) => <MailMessage message={message} />}</For>
+        <For each={newestFirst()}>{(message) => <MailMessage message={message} />}</For>
       </div>
       <Show when={ready(messages)}>
         {(loaded) => (
