@@ -54,7 +54,7 @@ describe("WhatsAppSettings", () => {
     mockWhatsApp();
     render(() => <WhatsAppSettings />);
     expect(await screen.findByRole("button", { name: "Link WhatsApp" })).toBeTruthy();
-    expect(screen.getByRole("note").textContent).toContain("unofficial WhatsApp client");
+    expect(screen.getByRole("note").textContent).toContain("through an unofficial client");
   });
 
   it("shows the QR code, follows its rotation, then shows the link", async () => {

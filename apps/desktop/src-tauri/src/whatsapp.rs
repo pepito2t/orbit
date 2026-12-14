@@ -57,6 +57,9 @@ const PHOTO_MAX_AGE: Duration = Duration::from_secs(7 * 24 * 3600);
 const SIGN_OUT_TIMEOUT: Duration = Duration::from_secs(10);
 /// The address book arrives as one event per contact: their names are saved together.
 const NAMES_SAVE_DELAY: Duration = Duration::from_secs(2);
+/// Media downloads at once: a chat full of photos fetches them a few at a time, as WhatsApp Web
+/// does, rather than all together.
+static MEDIA_DOWNLOADS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(3);
 
 #[derive(Default)]
 pub struct WhatsAppState {
@@ -1041,6 +1044,10 @@ async fn message_media(
     };
     let stem = media_cache::stem("whatsapp", chat, message);
     let path = media_cache::cached(dir, &stem, async {
+        let _permit = MEDIA_DOWNLOADS
+            .acquire()
+            .await
+            .map_err(|_| failed(WhatsAppError::Unreachable))?;
         let bytes = client.download(&reference, kind).await.map_err(failed)?;
         let mime = reference
             .mime
@@ -1184,6 +1191,7 @@ pub(crate) async fn search(state: &WhatsAppState, query: &str, limit: usize) -> 
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::AtomicUsize;
     use std::sync::Mutex as StdMutex;
 
     use orbit_whatsapp::{BoxFuture, HistoryChat, MediaRef};
@@ -1202,6 +1210,8 @@ mod tests {
         quoted: StdMutex<Vec<String>>,
         reactions: StdMutex<Vec<(String, String)>>,
         downloads: StdMutex<Vec<String>>,
+        downloading: AtomicUsize,
+        most_downloading: AtomicUsize,
     }
 
     impl WhatsAppApi for Fake {
@@ -1242,7 +1252,13 @@ mod tests {
             _: MediaKind,
         ) -> BoxFuture<'a, Result<Vec<u8>, WhatsAppError>> {
             lock(&self.downloads).push(media.direct_path.clone());
-            Box::pin(async { Ok(vec![1, 2, 3]) })
+            Box::pin(async {
+                let now = self.downloading.fetch_add(1, Ordering::SeqCst) + 1;
+                self.most_downloading.fetch_max(now, Ordering::SeqCst);
+                tokio::time::sleep(Duration::from_millis(5)).await;
+                self.downloading.fetch_sub(1, Ordering::SeqCst);
+                Ok(vec![1, 2, 3])
+            })
         }
         fn send_file<'a>(
             &'a self,
@@ -1507,6 +1523,35 @@ mod tests {
         message_media(&state, &dir, ANA, "v1").await.unwrap();
         assert_eq!(*lock(&fake.downloads), ["/v/voice"]);
         assert!(message_media(&state, &dir, ANA, "t1").await.is_err());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_chat_of_photos_downloads_a_few_at_a_time() {
+        let (state, fake) = signed_in();
+        for index in 0..8 {
+            let mut photo = message(ANA, &format!("p{index}"), "", false);
+            photo.media = Some(MediaKind::Photo);
+            photo.media_ref = Some(Box::new(MediaRef {
+                direct_path: format!("/p/{index}"),
+                media_key: String::new(),
+                file_sha256: String::new(),
+                file_enc_sha256: String::new(),
+                file_length: 3,
+                mime: Some("image/jpeg".into()),
+                file_name: None,
+            }));
+            state.handle(WhatsAppEvent::Message(photo), NOW);
+        }
+        let dir = std::env::temp_dir().join(format!("orbit-wa-media-{}", uuid::Uuid::now_v7()));
+
+        let ids: Vec<String> = (0..8).map(|index| format!("p{index}")).collect();
+        let shown =
+            futures::future::join_all(ids.iter().map(|id| message_media(&state, &dir, ANA, id)))
+                .await;
+        assert!(shown.iter().all(Result::is_ok));
+        assert_eq!(lock(&fake.downloads).len(), 8);
+        assert!(fake.most_downloading.load(Ordering::SeqCst) <= 3);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

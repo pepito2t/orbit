@@ -462,14 +462,15 @@ fn mute_until(end: Option<i64>) -> i64 {
 }
 
 /// Asks, at pairing only, for a year of history and to be answered for older messages later:
-/// the library's documented "full sync" row, which has to name the Windows desktop app.
+/// the library's documented "full sync" row, which has to name the Windows desktop app. The OS
+/// name matches that row, so the device looks like the client it claims to be.
 fn device_props() -> DevicePropsOverride {
     let mut history = default_history_sync_config();
     history.full_sync_days_limit = Some(365);
     history.on_demand_ready = Some(true);
     history.complete_on_demand_ready = Some(true);
     DevicePropsOverride::new()
-        .with_os("Orbit")
+        .with_os("Windows")
         .with_platform_type(wa::device_props::PlatformType::UWP)
         .with_require_full_sync(true)
         .with_history_sync_config(history)
