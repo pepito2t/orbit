@@ -2532,6 +2532,8 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
   set_agent_chat_fast: () => null,
   agent_message_counts: () => ({ [LAUNCH_CHAT]: 6, [uuid(41)]: 12, [uuid(43)]: 8, [uuid(44)]: 14 }),
   code_agents: () => CODE_AGENTS,
+  choose_code_agent_path: () => false,
+  clear_code_agent_path: () => null,
   code_session: () => CODE_SESSION,
   code_children: () => [],
 

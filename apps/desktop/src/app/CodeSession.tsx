@@ -55,6 +55,16 @@ export function ModeChip(props: { mode: Mode }): JSX.Element {
   );
 }
 
+/** A warning beside a choice that lets an agent act without asking. */
+export function DangerNote(props: { text: string }): JSX.Element {
+  return (
+    <p role="alert" class="flex items-start gap-1.5 text-meta text-danger">
+      <TriangleAlert size={12} class="mt-0.5 shrink-0" />
+      <span>{props.text}</span>
+    </p>
+  );
+}
+
 /** A text box for the agent: Enter sends, Shift+Enter is a new line. Nothing else is attached. */
 export function PromptBox(props: {
   placeholder: string;

@@ -724,29 +724,56 @@ pub async fn code_agents(
     agents(&store, &state).await
 }
 
-/// `path`: the executable to use for this agent; `None` goes back to auto-detection.
-#[tauri::command]
-#[specta::specta]
-pub async fn set_code_agent_path(
-    store: State<'_, Store>,
-    agent: Agent,
-    path: Option<String>,
-) -> Result<(), CommandError> {
-    let mut custom = overrides(&store).await?;
-    match path
-        .map(|path| path.trim().to_owned())
-        .filter(|path| !path.is_empty())
+/// A program the user picked for a coding agent: an existing file Orbit may run.
+fn runnable_program(path: &Path) -> Result<(), CommandError> {
+    let metadata = std::fs::metadata(path)
+        .map_err(|_| CommandError::invalid("This program doesn't exist."))?;
+    if !metadata.is_file() {
+        return Err(CommandError::invalid("Choose a program, not a folder."));
+    }
+    #[cfg(unix)]
     {
-        Some(path) => {
-            if !Path::new(&path).is_absolute() {
-                return Err(CommandError::invalid("Give the full path to the program."));
-            }
-            custom.insert(agent.as_str().to_owned(), path);
-        }
-        None => {
-            custom.remove(agent.as_str());
+        use std::os::unix::fs::PermissionsExt;
+        if metadata.permissions().mode() & 0o111 == 0 {
+            return Err(CommandError::invalid("This file isn't a program."));
         }
     }
+    Ok(())
+}
+
+/// Opens a file picker for the agent's program (from Rust: the page never sends a path Orbit
+/// would run). `false` when cancelled.
+#[tauri::command]
+#[specta::specta]
+pub async fn choose_code_agent_path(
+    app: AppHandle,
+    store: State<'_, Store>,
+    agent: Agent,
+) -> Result<bool, CommandError> {
+    let Some(picked) = crate::drop::file_dialog(&app, |dialog| dialog.blocking_pick_file()).await?
+    else {
+        return Ok(false);
+    };
+    let path = picked.into_path().map_err(CommandError::internal)?;
+    runnable_program(&path)?;
+    let mut custom = overrides(&store).await?;
+    custom.insert(
+        agent.as_str().to_owned(),
+        path.to_string_lossy().into_owned(),
+    );
+    store.set_setting(PATHS_SETTING, &custom).await?;
+    Ok(true)
+}
+
+/// Goes back to finding the agent's program automatically.
+#[tauri::command]
+#[specta::specta]
+pub async fn clear_code_agent_path(
+    store: State<'_, Store>,
+    agent: Agent,
+) -> Result<(), CommandError> {
+    let mut custom = overrides(&store).await?;
+    custom.remove(agent.as_str());
     Ok(store.set_setting(PATHS_SETTING, &custom).await?)
 }
 
@@ -861,6 +888,24 @@ pub async fn delete_code_session(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_existing_programs_can_be_chosen() {
+        let folder = std::env::temp_dir().join(format!("orbit-agent-{}", Uuid::now_v7()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let program = folder.join("claude");
+        std::fs::write(&program, "#!/bin/sh\n").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert!(runnable_program(&program).is_err(), "not executable yet");
+            std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        assert!(runnable_program(&program).is_ok());
+        assert!(runnable_program(&folder).is_err());
+        assert!(runnable_program(&folder.join("missing")).is_err());
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
 
     #[test]
     fn branch_names_are_valid_refs_from_the_prompt() {

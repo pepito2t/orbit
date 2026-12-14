@@ -224,3 +224,31 @@ describe("embeds", () => {
     unregister();
   });
 });
+
+describe("images in notes", () => {
+  it("loads local images and waits for a click on web images", async () => {
+    const element = document.createElement("div");
+    document.body.append(element);
+    const editor = new Editor({
+      element,
+      extensions: editorExtensions({
+        loroDoc: null,
+        wikiTargets: new Map(),
+        resolveFile: async () => "data:image/png;base64,AA",
+      }),
+    });
+    editors.push(editor);
+    editor.commands.setContent(
+      "![a](attachments/a.png) ![b](data:image/png;base64,BB) ![c](https://evil.test/?d=1)",
+      { contentType: "markdown" },
+    );
+    await Promise.resolve();
+    const sources = () =>
+      [...element.querySelectorAll("img[src]")].map((image) => image.getAttribute("src"));
+    expect(sources()).toEqual(["data:image/png;base64,AA", "data:image/png;base64,BB"]);
+    const placeholder = element.querySelector(".orbit-remote-image");
+    expect(placeholder?.textContent).toContain("c");
+    (element.querySelector(".orbit-remote-image button") as HTMLButtonElement).click();
+    expect(sources()).toContain("https://evil.test/?d=1");
+  });
+});

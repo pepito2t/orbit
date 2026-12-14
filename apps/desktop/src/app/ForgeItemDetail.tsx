@@ -302,7 +302,11 @@ export function ForgeItemDetail(props: {
                       when={shown().body.trim()}
                       fallback={<p class="text-sm text-muted italic">{t("No description.")}</p>}
                     >
-                      <ForgeMarkdown text={shown().body} label={t("Description")} />
+                      <ForgeMarkdown
+                        text={shown().body}
+                        label={t("Description")}
+                        site={shown().url}
+                      />
                     </Show>
                   </CommentCard>
                   <Timeline
@@ -555,6 +559,7 @@ function Timeline(props: { detail: ItemDetailView; onFiles?: () => void }): JSX.
               <Show when={entry.body.trim()}>
                 <ForgeMarkdown
                   text={entry.body}
+                  site={props.detail.url}
                   label={t("Comment by {author}", { author: entry.author.login })}
                 />
               </Show>

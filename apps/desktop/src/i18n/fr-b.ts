@@ -412,6 +412,8 @@ export const FR_B: Readonly<Record<string, string>> = {
   "Or drop files on this window": "Ou dépose des fichiers sur cette fenêtre",
   "Couldn't attach the file.": "Impossible de joindre le fichier.",
   "Image not available on this device": "Image indisponible sur cet appareil",
+  "Image from the web": "Image du web",
+  "Load image": "Charger l’image",
   "This note is read-only in Orbit: add the file in Obsidian.":
     "Cette note est en lecture seule dans Orbit : ajoute le fichier dans Obsidian.",
   "Couldn't add the file to the doc.": "Impossible d'ajouter le fichier au doc.",

@@ -823,6 +823,12 @@
     font-size: 0.85em;
   }
 
+  .orbit-editor .orbit-remote-image {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5em;
+  }
+
   .orbit-editor h4,
   .orbit-editor h5,
   .orbit-editor h6 {

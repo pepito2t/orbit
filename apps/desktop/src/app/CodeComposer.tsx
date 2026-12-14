@@ -4,7 +4,7 @@ import { t } from "../i18n";
 import { checkbox } from "../ui/inputs";
 import { openApps } from "./AppsSettings";
 import { ready } from "./blocks";
-import { ModeChip, PromptBox } from "./CodeSession";
+import { DangerNote, PromptBox } from "./CodeSession";
 import { AGENT_NAMES, modeLabel } from "./code";
 import { errorMessage } from "./errors";
 import { remoteHost } from "./git";
@@ -142,10 +142,11 @@ export function CodeComposer(props: { onStarted: (id: string) => void }): JSX.El
               {t("In a separate copy (its own branch)")}
             </label>
             <Show when={mode() === "auto"}>
-              <div class="flex items-center gap-2 text-meta text-danger">
-                <ModeChip mode="auto" />
-                <span>{t("The agent edits files and runs commands without asking.")}</span>
-              </div>
+              <DangerNote
+                text={t(
+                  "Auto runs any command without asking. A malicious repository could make the agent read your Orbit data (mail, messages) and send it out. Use it only on code you trust.",
+                )}
+              />
             </Show>
             <PromptBox placeholder={t("What should the agent do?")} autofocus onSend={start} />
           </Show>
