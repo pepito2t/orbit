@@ -134,6 +134,7 @@ const RESEARCH = addBlock(3, "doc", "Onboarding research summary", 60 * 20);
 const PRICING_COPY = addBlock(4, "doc", "Pricing page copy", 60 * 26, { unread: true });
 const ROADMAP = addBlock(5, "doc", "Q1 roadmap", 60 * 50, { in_vault: true });
 addBlock(6, "doc", "Support playbook", 60 * 74, { in_vault: true });
+const READING_TRACKER = addBlock(7, "doc", "Reading tracker", 60 * 80, { in_vault: true });
 
 const PRICING_TASK = addBlock(10, "task", "Finalize pricing tiers", 18, {
   status: "in_progress",
@@ -265,6 +266,37 @@ Research backing the new onboarding: ${link(RESEARCH)}.`,
 - ${link(RENAME_BUG)} stays the top bug.`,
   [RESEARCH]: `Twelve interviews, three patterns. People want their first doc to exist before they sign up.`,
   [PRICING_COPY]: `Three tiers: Solo, Team, Business. Lead with the free trial.`,
+  [READING_TRACKER]: `Books for the team shelf, by status.
+
+\`\`\`base
+filters:
+  and:
+    - file.inFolder("Reading")
+    - file.ext == "md"
+properties:
+  file.name:
+    displayName: Book
+  note.author:
+    displayName: Author
+  note.rating:
+    displayName: Rating
+views:
+  - type: table
+    name: Shelf
+    groupBy:
+      property: status
+      direction: ASC
+    order:
+      - file.name
+      - author
+      - rating
+      - started
+    columnSize:
+      file.name: 260
+      note.author: 180
+\`\`\`
+
+Ask in #reading before buying a copy.`,
   [ROADMAP]: `Offline mode, shared inboxes, calendar scheduling links. The ==offline mode== ships first, <span style="color: var(--color-green)">on track</span>.
 
 > [!tip] Scope

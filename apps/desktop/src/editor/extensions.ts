@@ -1,5 +1,4 @@
 import type { AnyExtension } from "@tiptap/core";
-import { CodeBlockLowlight } from "@tiptap/extension-code-block-lowlight";
 import { TaskItem } from "@tiptap/extension-list";
 import { TableKit } from "@tiptap/extension-table";
 import { Placeholder } from "@tiptap/extensions";
@@ -11,6 +10,7 @@ import { common, createLowlight } from "lowlight";
 import { Marked, type marked } from "marked";
 import { t } from "../i18n";
 import { Callout, CalloutTitle } from "./callout";
+import { CodeBlockWidgets } from "./code-widgets";
 import { Embed } from "./embeds";
 import { FootnoteDefinition, FootnoteReference } from "./footnote";
 import { OrbitImage } from "./image";
@@ -53,7 +53,7 @@ export function editorExtensions(setup: EditorSetup): AnyExtension[] {
       link: { openOnClick: false },
       codeBlock: false,
     }),
-    CodeBlockLowlight.configure({ lowlight, defaultLanguage: null }),
+    CodeBlockWidgets.configure({ lowlight, defaultLanguage: null, docId: setup.docId ?? null }),
     Highlight,
     TextColor,
     CalloutTitle,

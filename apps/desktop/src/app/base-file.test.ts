@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { addColumn, filterExpression, moveColumn, setColumnWidth, sortBy } from "./base-edit";
+import {
+  addColumn,
+  columnsOf,
+  filterExpression,
+  moveColumn,
+  propertyLabel,
+  setColumnWidth,
+  sortBy,
+} from "./base-edit";
 import { evaluateExpression, UnsupportedExpression } from "./base-expr";
 import { type NoteRecord, newBaseText, parseBase, runView, serializeBase } from "./base-file";
 import { parseProperties } from "./front-matter";
@@ -145,5 +153,71 @@ describe("expressions", () => {
     expect(run(filterExpression("priority", ">", "1"))).toBe(true);
     expect(run(filterExpression("tags", "does not contain", "work"))).toBe(false);
     expect(run(filterExpression("my prop", "is empty", ""))).toBe(true);
+  });
+});
+
+const PARTS_BASE = `filters:
+  and:
+    - file.inFolder("Golf III/Préparation/Pièces")
+    - file.ext == "md"
+    - or:
+        - 'qte > 0'
+        - not:
+            - 'qte == 0'
+properties:
+  file.name:
+    displayName: Pièce
+  note.qte:
+    displayName: Qté
+views:
+  - type: table
+    name: Tout
+    groupBy:
+      property: section
+      direction: DESC
+    order:
+      - file.name
+      - qte
+      - note.ref
+`;
+
+const PARTS = [
+  note("Golf III/Préparation/Pièces/Disque.md", "section: Freins\nqte: 2\nref: D1\n"),
+  // Decomposed accents, as macOS file names can come back.
+  note("Golf III/Pre\u0301paration/Pie\u0300ces/Joint.md", "section: Moteur\nqte: 1\n"),
+  note("Golf III/Préparation/Pièces/Vieux.md", "section: Moteur\nqte: 0\n"),
+  note("Golf III/Préparation/Budget.md", "section: Moteur\nqte: 4\n"),
+  note("Golf III/Préparation/Pièces Old/Durite.md", "section: Moteur\nqte: 3\n"),
+];
+
+describe("an Obsidian ```base block", () => {
+  const base = parseBase(PARTS_BASE);
+  const view = base.views[0];
+  if (!view) throw new Error("a view");
+
+  it("keeps the notes of the folder with accents and spaces, through and / or / not", () => {
+    const result = runView(base, view, PARTS);
+    expect(result.unsupported).toEqual([]);
+    expect(result.count).toBe(2);
+  });
+
+  it("reads file.ext as md", () => {
+    expect(evaluateExpression('file.ext == "md"', { file: { ext: "md" }, note: {} })).toBe(true);
+  });
+
+  it("groups by a bare property name in the asked direction", () => {
+    const groups = runView(base, view, PARTS).groups;
+    expect(groups.map((group) => group.value)).toEqual(["Moteur", "Freins"]);
+    expect(groups.map((group) => group.notes.length)).toEqual([1, 1]);
+  });
+
+  it("orders columns as written, `x` and `note.x` alike", () => {
+    expect(columnsOf(view)).toEqual(["file.name", "qte", "ref"]);
+  });
+
+  it("titles columns with displayName, for note and file properties", () => {
+    expect(propertyLabel(base, "file.name", {})).toBe("Pièce");
+    expect(propertyLabel(base, "qte", {})).toBe("Qté");
+    expect(propertyLabel(base, "ref", {})).toBe("ref");
   });
 });

@@ -69,4 +69,7 @@ export const FR_NOTES_BASES: Readonly<Record<string, string>> = {
   "is not": "n'est pas",
   "is not empty": "n'est pas vide",
   "{count} filters": "{count} filtres",
+  "Edit source": "Modifier la source",
+  "This base can't be read: {reason}": "Cette base est illisible : {reason}",
+  "Bases need a vault note": "Les bases demandent une note de coffre",
 };

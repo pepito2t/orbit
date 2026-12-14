@@ -248,6 +248,16 @@ const SHOTS: Shot[] = [
     crops: [{ name: "cards", target: (page) => page.locator("main"), margin: 0, maxHeight: 520 }],
   },
   {
+    // A ```base block in a note, drawn as the base it describes.
+    name: "note-inline-base",
+    route: { type: "block", id: "5e1d0c2a-7b3f-4c1e-9a6d-000000000007" },
+    onDemand: true,
+    prepare: async (page) => {
+      await visible(page.locator(".orbit-code-widget").getByRole("grid").getByText("Shape Up"));
+    },
+    crops: [{ name: "editor", target: (page) => page.locator("main"), margin: 0 }],
+  },
+  {
     name: "doc-live-preview",
     route: { type: "block", id: "5e1d0c2a-7b3f-4c1e-9a6d-000000000005" },
     onDemand: true,
