@@ -17,7 +17,7 @@ import {
   Show,
   Switch,
 } from "solid-js";
-import { commands, type NoteRow } from "../bindings";
+import { commands, type NoteRow, type PlainFileText } from "../bindings";
 import { t } from "../i18n";
 import { ErrorState, SkeletonRows } from "../ui/Feedback";
 import { menuContent, menuItem, primaryButton } from "../ui/inputs";
@@ -59,13 +59,27 @@ function toRecord(row: NoteRow): NoteRecord {
 
 const folderOf = (path: string) => (path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "");
 
+/** A base given as text rather than read from `path`: a ```base block of a note. */
+export interface BaseSource {
+  text: string;
+  save: (text: string) => void;
+}
+
 /** A `.base` file: its views over the folder's notes, edited in place and saved to the file. */
 export function BaseView(
-  props: FileViewProps & { embedded?: boolean; view?: string },
+  props: FileViewProps & { embedded?: boolean; view?: string; source?: BaseSource },
 ): JSX.Element {
   const [file, { refetch: reloadFile }] = createResource(
-    () => ({ vault: props.vault, path: props.path, version: dataVersion() }),
-    ({ vault, path }) => commands.readPlainFile(vault, path),
+    () => ({
+      vault: props.vault,
+      path: props.path,
+      inline: props.source?.text,
+      version: dataVersion(),
+    }),
+    ({ vault, path, inline }): Promise<PlainFileText> =>
+      inline === undefined
+        ? commands.readPlainFile(vault, path)
+        : Promise.resolve({ text: inline, modified_ms: 0 }),
   );
   const [rows, { mutate: setRows, refetch: reloadRows }] = createResource(
     () => ({ vault: props.vault, version: dataVersion() }),
@@ -110,6 +124,11 @@ export function BaseView(
   const save = (next: BaseFile) => {
     setBase(next);
     const text = serializeBase(next);
+    if (props.source) {
+      lastText = text;
+      props.source.save(text);
+      return;
+    }
     savesInFlight++;
     saving = saving.then(async () => {
       try {

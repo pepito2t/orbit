@@ -10,11 +10,13 @@ import {
 } from "solid-js";
 import { render } from "solid-js/web";
 import { commands, type VaultTree } from "../bindings";
+import { registerCodeWidget } from "../editor/code-widgets";
 import { registerEmbed } from "../editor/embeds";
 import { t } from "../i18n";
 import { SheetFile } from "../sheet/SheetFile";
 import { EmptyState } from "../ui/Feedback";
 import { BaseView } from "./BaseView";
+import { parseBase } from "./base-file";
 import { dataVersion, ready } from "./blocks";
 import type { FileViewProps } from "./FileView";
 import { type PlainKind, plainKindOf } from "./plain-files";
@@ -100,6 +102,69 @@ function FileEmbed(props: { docId: string | null; target: string; view?: string 
       </Show>
     </Show>
   );
+}
+
+/** A ```base block of the note `docId`, run over the notes of its vault. */
+function InlineBase(props: { docId: string | null; text: string; save: (text: string) => void }) {
+  setMountedEmbeds((count) => count + 1);
+  onCleanup(() => setMountedEmbeds((count) => count - 1));
+  const note = createMemo(() => {
+    const current = ready(trees);
+    if (!current) return undefined;
+    for (const tree of current) {
+      const file = tree.files.find((candidate) => candidate.id === props.docId);
+      if (file) return `${tree.vault.id}\n${file.path}`;
+    }
+    return null;
+  });
+  return (
+    <Show when={note() !== undefined}>
+      <Show
+        when={note()}
+        keyed
+        fallback={<EmptyState title={t("Bases need a vault note")} message="" />}
+      >
+        {(key) => {
+          const [vault = "", path = ""] = key.split("\n");
+          return (
+            <BaseView
+              vault={vault}
+              path={path}
+              paneIndex={-1}
+              focused={false}
+              embedded
+              source={{ text: props.text, save: (text) => props.save(text) }}
+            />
+          );
+        }}
+      </Show>
+    </Show>
+  );
+}
+
+function baseProblem(source: string): string | null {
+  try {
+    parseBase(source);
+    return null;
+  } catch (error) {
+    const reason = error instanceof Error ? (error.message.split("\n")[0] ?? "") : "";
+    return t("This base can't be read: {reason}", { reason });
+  }
+}
+
+/** Draws ```base blocks of notes as the base they describe, over the note's vault. */
+export function registerInlineBases(): () => void {
+  return registerCodeWidget("base", {
+    problem: baseProblem,
+    mount: ({ docId, source, dom, setSource }) => {
+      const [text, setText] = createSignal(source);
+      const dispose = render(
+        () => <InlineBase docId={docId} text={text()} save={setSource} />,
+        dom,
+      );
+      return { update: setText, destroy: dispose };
+    },
+  });
 }
 
 /** `View` of `![[x.base#View|alias]]`. */

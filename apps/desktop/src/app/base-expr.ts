@@ -268,8 +268,11 @@ function normalizeTag(tag: unknown): string {
 function fileMethod(file: Record<string, unknown>, name: string, args: unknown[]): unknown {
   switch (name) {
     case "inFolder": {
-      const folder = String(args[0] ?? "").replace(/^\/+|\/+$/g, "");
-      const own = String(file.folder ?? "");
+      // macOS may hand back decomposed accents (NFD) for a path typed composed in the base.
+      const folder = String(args[0] ?? "")
+        .replace(/^\/+|\/+$/g, "")
+        .normalize("NFC");
+      const own = String(file.folder ?? "").normalize("NFC");
       return folder === "" || own === folder || own.startsWith(`${folder}/`);
     }
     case "hasTag": {

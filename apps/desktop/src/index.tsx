@@ -5,7 +5,7 @@ import { createResource, ErrorBoundary, type JSX, Show } from "solid-js";
 import { render } from "solid-js/web";
 import { AgentWindow } from "./app/AgentWindow";
 import { App } from "./app/App";
-import { registerFileEmbeds } from "./app/file-embeds";
+import { registerFileEmbeds, registerInlineBases } from "./app/file-embeds";
 import { GuideDialog } from "./app/Guide";
 import { flushSavesOnQuit } from "./app/pending-saves";
 import { StartupError } from "./app/StartupError";
@@ -106,5 +106,6 @@ const detachedAgent = new URLSearchParams(window.location.search).get("view") ==
 if (!detachedAgent) {
   flushSavesOnQuit();
   registerFileEmbeds();
+  registerInlineBases();
 }
 render(() => (detachedAgent ? <AgentWindow /> : <Root />), root);

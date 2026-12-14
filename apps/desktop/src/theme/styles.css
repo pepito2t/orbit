@@ -927,6 +927,51 @@
     white-space: normal;
   }
 
+  .orbit-editor .orbit-code-widget {
+    position: relative;
+    margin: 0.5em 0;
+  }
+
+  .orbit-editor .orbit-code-widget-view {
+    height: 22rem;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
+    background: var(--bg);
+    white-space: normal;
+  }
+
+  .orbit-editor .orbit-code-widget-edit {
+    position: absolute;
+    right: 0.5em;
+    bottom: 0.5em;
+    padding: 0.1em 0.6em;
+    border: 1px solid var(--border);
+    border-radius: var(--r-pill);
+    background: var(--bg-elev-1);
+    color: var(--text-muted);
+    font-size: 0.8em;
+    opacity: 0;
+  }
+
+  .orbit-editor .orbit-code-widget-edit:focus-visible,
+  .orbit-editor .orbit-code-widget:hover .orbit-code-widget-edit {
+    opacity: 1;
+  }
+
+  .orbit-editor .orbit-code-widget-error {
+    margin: 0.3em 0 0;
+    color: var(--danger);
+    font-size: 0.85em;
+  }
+
+  .orbit-editor .orbit-code-widget:not(.is-editing):not(.is-invalid) > pre,
+  .orbit-editor .orbit-code-widget:is(.is-editing, .is-invalid) > .orbit-code-widget-view,
+  .orbit-editor .orbit-code-widget:is(.is-editing, .is-invalid) > .orbit-code-widget-edit,
+  .orbit-editor .orbit-code-widget:not(.is-invalid) > .orbit-code-widget-error {
+    display: none;
+  }
+
   .orbit-editor .orbit-embed-chip {
     display: inline-block;
     padding: 0 0.5em;
