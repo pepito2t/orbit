@@ -1,0 +1,8 @@
+# Only RustSec advisories are checked for now (`cargo deny check advisories`, CI job "audit").
+[advisories]
+version = 2
+yanked = "warn"
+ignore = [
+    { id = "RUSTSEC-2026-0543", reason = "chrono is unmaintained with no successor yet; pulled in by orbit-calendar, icalendar, rrule and async-imap. Not a vulnerability: revisit when a replacement exists." },
+    { id = "RUSTSEC-2026-0555", reason = "chrono-tz is unmaintained with no successor yet; pulled in by orbit-calendar, icalendar and rrule. Not a vulnerability: revisit when a replacement exists." },
+]

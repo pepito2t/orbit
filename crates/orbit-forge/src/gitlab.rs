@@ -283,12 +283,7 @@ impl GitLab {
     }
 
     pub fn host(&self) -> String {
-        let without_scheme = self.api.split("://").nth(1).unwrap_or(&self.api);
-        without_scheme
-            .split('/')
-            .next()
-            .unwrap_or(without_scheme)
-            .to_owned()
+        crate::host_of(&self.api)
     }
 
     fn get(&self, path: &str) -> reqwest::RequestBuilder {

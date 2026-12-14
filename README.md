@@ -239,6 +239,7 @@ Google Drive (turned on per Google account) shows My Drive and its folders (unde
 - Passwords, tokens and API keys go to the OS keychain, never into the database.
 - Settings › Data shows what each service keeps on this device and empties the photo and media caches. "Export everything" writes your `settings.json` and a copy of the database to a folder you pick, without any password, token or key; "Import settings" puts an exported `settings.json` back.
 - The network is used for the GitHub sign-in, the services you link (mail, calendar, Drive, Telegram, WhatsApp, Trello, forges, the AI provider you chose), Mozilla's mail settings database when an address's provider is unknown, Gravatar for senders' photos in Mail (a SHA-256 hash of each sender's address; off in Settings › Apps › Mail), update checks, the contributor list in Settings › About, and multi-device sync if you turn it on.
+- Multi-device sync is encrypted in transit (HTTPS) but not end to end: the sync server can read your docs, notes, tasks and tags. See [PRIVACY.md](PRIVACY.md).
 - No telemetry.
 
 ## Build from source

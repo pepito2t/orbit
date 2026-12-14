@@ -443,7 +443,7 @@ async fn opencode_runs_a_private_server_and_answers_its_permission_requests() {
     assert_eq!(sessions, ["ses_1"]);
     let argv = std::fs::read_to_string(dir.join("argv")).unwrap();
     assert!(
-        argv.starts_with("serve\n--hostname\n127.0.0.1\n--port\n"),
+        argv.starts_with("serve\n--hostname\n127.0.0.1\n--port\n0\n"),
         "{argv}"
     );
     let env = std::fs::read_to_string(dir.join("env")).unwrap();

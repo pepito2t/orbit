@@ -50,7 +50,7 @@ pub fn authorize_url(key: &str, return_url: Option<&str>) -> Result<String, Trel
     let mut url = reqwest::Url::parse_with_params(
         "https://trello.com/1/authorize",
         &[
-            ("expiration", "never"),
+            ("expiration", "30days"),
             ("scope", "read,write"),
             ("response_type", "token"),
             ("name", "Orbit"),

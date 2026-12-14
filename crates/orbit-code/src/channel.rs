@@ -7,11 +7,17 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use serde_json::json;
-use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader};
+use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader};
 use tokio::task::JoinHandle;
 
 use crate::approval::ANSWER_TIMEOUT;
 use crate::{secret, CodeError};
+
+/// A question carries a tool's input (a whole file for a write), so the cap is generous; it
+/// bounds what a local stranger can make the app hold before the token is checked.
+const QUESTION_CAP: u64 = 1024 * 1024;
+/// The helper writes its line at once: a connection that dawdles is not ours.
+const QUESTION_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// How an MCP server for this turn is started: the Orbit binary with `flag <address>`, the token
 /// in its environment (set by the CLI from the 0600 config, never in an argv).
@@ -160,7 +166,8 @@ where
     Ok((address, task))
 }
 
-/// One question line in, one answer line out. An unreadable line gets the handler's own refusal.
+/// One question line in, one answer line out. An unreadable line gets the handler's own refusal;
+/// a line too long or too slow is dropped unanswered.
 async fn answer<S, F, Fut>(stream: S, token: String, handle: F)
 where
     S: AsyncRead + AsyncWrite + Unpin,
@@ -169,9 +176,25 @@ where
 {
     let mut stream = BufReader::new(stream);
     let mut line = String::new();
-    if let Err(error) = stream.read_line(&mut line).await {
-        tracing::debug!(%error, "channel question unreadable");
-        line.clear();
+    let read = tokio::time::timeout(
+        QUESTION_TIMEOUT,
+        (&mut stream).take(QUESTION_CAP).read_line(&mut line),
+    )
+    .await;
+    match read {
+        Err(_) => {
+            tracing::debug!("channel question too slow");
+            return;
+        }
+        Ok(Ok(count)) if count as u64 >= QUESTION_CAP && !line.ends_with('\n') => {
+            tracing::debug!("channel question too long");
+            return;
+        }
+        Ok(Ok(_)) => {}
+        Ok(Err(error)) => {
+            tracing::debug!(%error, "channel question unreadable");
+            line.clear();
+        }
     }
     let reply = handle(line, token).await;
     if let Err(error) = stream
@@ -211,4 +234,39 @@ async fn talk<S: AsyncRead + AsyncWrite + Unpin>(stream: S, line: &str) -> std::
     .await
     .map_err(|_| std::io::Error::from(std::io::ErrorKind::TimedOut))??;
     Ok(reply)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::Arc;
+
+    async fn asked(question: Vec<u8>) -> (bool, String) {
+        let (mut client, server) = tokio::io::duplex(64 * 1024);
+        let called = Arc::new(AtomicBool::new(false));
+        let flag = called.clone();
+        let server = tokio::spawn(answer(server, "t".into(), move |_line, _token| {
+            flag.store(true, Ordering::SeqCst);
+            async { "ok".to_owned() }
+        }));
+        // The server may stop reading early: a refused write is part of the answer.
+        let _ = client.write_all(&question).await;
+        server.await.unwrap();
+        let mut reply = String::new();
+        let _ = client.read_to_string(&mut reply).await;
+        (called.load(Ordering::SeqCst), reply)
+    }
+
+    #[tokio::test]
+    async fn a_question_line_is_answered() {
+        assert_eq!(asked(b"{}\n".to_vec()).await, (true, "ok\n".to_owned()));
+    }
+
+    #[tokio::test]
+    async fn an_oversized_line_is_dropped_before_the_handler() {
+        let mut question = vec![b'a'; QUESTION_CAP as usize + 10];
+        question.push(b'\n');
+        assert_eq!(asked(question).await, (false, String::new()));
+    }
 }

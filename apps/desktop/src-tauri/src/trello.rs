@@ -20,11 +20,12 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tauri::{AppHandle, State};
 use tauri_plugin_opener::OpenerExt;
+use tokio::io::{AsyncRead, AsyncReadExt};
 use tokio::net::TcpListener;
 use tokio::sync::Notify;
 
 use crate::error::CommandError;
-use crate::google::{read_path, respond, READ_TIMEOUT};
+use crate::google::{respond, READ_TIMEOUT};
 use crate::mail::secrets::{SecretError, Secrets};
 use crate::mail::MailSecrets;
 
@@ -616,55 +617,118 @@ pub async fn trello_status(
 }
 
 /// The page served at the return URL: Trello puts the token after `#`, which never reaches a
-/// server, so the page hands it over as a query.
+/// server. The page wipes it from the address bar and history, then posts it to `/token` in the
+/// body, so the token never sits in a URL the browser keeps or syncs.
 const RELAY_PAGE: &str = "<!doctype html><meta charset=utf-8><title>Orbit</title>\
-<script>location.replace('/token'+location.search+'&'+location.hash.slice(1))</script>";
-const DONE_PAGE: &str = "<!doctype html><meta charset=utf-8><title>Orbit</title>\
-<body style=\"font:16px system-ui;padding:3rem\"><p>Trello is connected. You can go back to Orbit.";
-const DENIED_PAGE: &str = "<!doctype html><meta charset=utf-8><title>Orbit</title>\
-<body style=\"font:16px system-ui;padding:3rem\"><p>Trello wasn't connected. You can close this tab.";
+<body style=\"font:16px system-ui;padding:3rem\"><script>\
+const fragment=location.hash.slice(1);\
+history.replaceState(null,'',location.pathname+location.search);\
+fetch('/token'+location.search,{method:'POST',body:fragment})\
+.then(r=>r.text()).then(t=>{document.body.innerHTML=t},\
+()=>{document.body.textContent='Orbit did not answer: go back to Orbit and try again.'})\
+</script>";
+const DONE_PAGE: &str = "<p>Trello is connected. You can go back to Orbit.";
+const DENIED_PAGE: &str = "<p>Trello wasn't connected. You can close this tab.";
+/// The request line and headers; the body only carries `token=…`.
+const HEAD_CAP: usize = 8192;
+const BODY_CAP: usize = 1024;
 
-/// Waits for Trello's redirect carrying our `state`, and returns the token in it.
+struct Request {
+    method: String,
+    /// The request target, e.g. "/token?state=…".
+    path: String,
+    body: String,
+}
+
+/// Reads one small HTTP request; anything larger than the caps is an error.
+async fn read_request(stream: &mut (impl AsyncRead + Unpin)) -> std::io::Result<Request> {
+    let too_large = || std::io::Error::new(std::io::ErrorKind::InvalidData, "request too large");
+    let mut buffer = Vec::new();
+    let mut chunk = [0u8; 1024];
+    let head_end = loop {
+        if let Some(at) = buffer.windows(4).position(|window| window == b"\r\n\r\n") {
+            break at + 4;
+        }
+        if buffer.len() > HEAD_CAP {
+            return Err(too_large());
+        }
+        let count = stream.read(&mut chunk).await?;
+        if count == 0 {
+            return Err(std::io::ErrorKind::UnexpectedEof.into());
+        }
+        buffer.extend_from_slice(&chunk[..count]);
+    };
+    let head = String::from_utf8_lossy(&buffer[..head_end]).into_owned();
+    let mut first = head.lines().next().unwrap_or_default().split_whitespace();
+    let method = first.next().unwrap_or_default().to_owned();
+    let path = first.next().unwrap_or("/").to_owned();
+    let length = head
+        .lines()
+        .filter_map(|line| line.split_once(':'))
+        .find(|(name, _)| name.trim().eq_ignore_ascii_case("content-length"))
+        .and_then(|(_, value)| value.trim().parse::<usize>().ok())
+        .unwrap_or(0);
+    if length > BODY_CAP {
+        return Err(too_large());
+    }
+    while buffer.len() < head_end + length {
+        let count = stream.read(&mut chunk).await?;
+        if count == 0 {
+            return Err(std::io::ErrorKind::UnexpectedEof.into());
+        }
+        buffer.extend_from_slice(&chunk[..count]);
+    }
+    let body = String::from_utf8_lossy(&buffer[head_end..head_end + length]).into_owned();
+    Ok(Request { method, path, body })
+}
+
+/// The value of `name` in a query or form body (`a=1&b=2`).
+fn form_value(form: &str, name: &str) -> Option<String> {
+    reqwest::Url::parse(&format!("http://127.0.0.1/?{form}"))
+        .ok()?
+        .query_pairs()
+        .find(|(key, _)| key == name)
+        .map(|(_, value)| value.into_owned())
+}
+
+/// Serves the relay page, then waits for it to post the token with our `state`. A token in a
+/// URL (an older relay, or anyone guessing) is never read.
 async fn wait_for_token(listener: &TcpListener, state: &str) -> Result<String, CommandError> {
     loop {
         let (mut stream, _) = listener.accept().await?;
-        let Ok(Ok(path)) = tokio::time::timeout(READ_TIMEOUT, read_path(&mut stream)).await else {
+        let Ok(Ok(request)) = tokio::time::timeout(READ_TIMEOUT, read_request(&mut stream)).await
+        else {
             continue;
         };
-        let url = match reqwest::Url::parse(&format!("http://127.0.0.1{path}")) {
-            Ok(url) => url,
-            Err(error) => {
-                tracing::debug!(%error, "ignored a request with an unreadable path");
-                continue;
-            }
-        };
-        let param = |name: &str| {
-            url.query_pairs()
-                .find(|(key, _)| key == name)
-                .map(|(_, value)| value.into_owned())
-        };
-        if param("state").as_deref() != Some(state) {
-            if let Err(error) = respond(&mut stream, "404 Not Found", "").await {
-                tracing::debug!(%error, "could not answer a stray request");
-            }
-            continue;
-        }
-        if url.path() != "/token" {
-            if let Err(error) = respond(&mut stream, "200 OK", RELAY_PAGE).await {
-                tracing::debug!(%error, "could not serve the relay page");
-            }
-            continue;
-        }
-        match param("token").filter(|token| !token.is_empty()) {
-            Some(token) => {
-                if let Err(error) = respond(&mut stream, "200 OK", DONE_PAGE).await {
-                    tracing::debug!(%error, "could not show the Trello done page");
+        let (route, query) = request
+            .path
+            .split_once('?')
+            .unwrap_or((request.path.as_str(), ""));
+        let ours = form_value(query, "state").as_deref() == Some(state);
+        match (request.method.as_str(), route, ours) {
+            ("GET", "/", true) => {
+                if let Err(error) = respond(&mut stream, "200 OK", RELAY_PAGE).await {
+                    tracing::debug!(%error, "could not serve the relay page");
                 }
-                return Ok(token);
             }
-            None => {
-                respond(&mut stream, "200 OK", DENIED_PAGE).await?;
-                return Err(CommandError::invalid("Access denied in Trello."));
+            ("POST", "/token", true) => {
+                return match form_value(&request.body, "token").filter(|token| !token.is_empty()) {
+                    Some(token) => {
+                        if let Err(error) = respond(&mut stream, "200 OK", DONE_PAGE).await {
+                            tracing::debug!(%error, "could not show the Trello done page");
+                        }
+                        Ok(token)
+                    }
+                    None => {
+                        respond(&mut stream, "200 OK", DENIED_PAGE).await?;
+                        Err(CommandError::invalid("Access denied in Trello."))
+                    }
+                };
+            }
+            _ => {
+                if let Err(error) = respond(&mut stream, "404 Not Found", "").await {
+                    tracing::debug!(%error, "could not answer a stray request");
+                }
             }
         }
     }
@@ -1094,6 +1158,68 @@ mod tests {
     use axum::routing::get;
     use axum::{Json, Router};
     use serde_json::json;
+
+    /// Sends one raw request to the relay and returns its whole answer.
+    async fn send(port: u16, request: &str) -> String {
+        use tokio::io::AsyncWriteExt;
+        let mut stream = tokio::net::TcpStream::connect(("127.0.0.1", port))
+            .await
+            .unwrap();
+        stream.write_all(request.as_bytes()).await.unwrap();
+        let mut answer = String::new();
+        stream.read_to_string(&mut answer).await.unwrap();
+        answer
+    }
+
+    fn post(path: &str, body: &str) -> String {
+        format!(
+            "POST {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: {}\r\n\r\n{body}",
+            body.len()
+        )
+    }
+
+    async fn relay() -> (u16, tokio::task::JoinHandle<Result<String, CommandError>>) {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let waiting = tokio::spawn(async move { wait_for_token(&listener, "s1").await });
+        (port, waiting)
+    }
+
+    #[tokio::test]
+    async fn the_relay_takes_the_token_only_from_a_post_with_our_state() {
+        let (port, waiting) = relay().await;
+        let page = send(port, "GET /?state=s1 HTTP/1.1\r\n\r\n").await;
+        assert!(page.starts_with("HTTP/1.1 200"), "{page}");
+        assert!(page.contains("method:'POST'") && page.contains("history.replaceState"));
+        let in_url = send(port, "GET /token?state=s1&token=leaked HTTP/1.1\r\n\r\n").await;
+        assert!(in_url.starts_with("HTTP/1.1 404"), "{in_url}");
+        let wrong_state = send(port, &post("/token?state=s2", "token=stolen")).await;
+        assert!(wrong_state.starts_with("HTTP/1.1 404"), "{wrong_state}");
+        let stray = send(port, "GET /?state=s2 HTTP/1.1\r\n\r\n").await;
+        assert!(stray.starts_with("HTTP/1.1 404"), "{stray}");
+        assert!(!waiting.is_finished());
+        let done = send(port, &post("/token?state=s1", "token=abc123")).await;
+        assert!(done.contains("Trello is connected"), "{done}");
+        assert_eq!(waiting.await.unwrap().ok().as_deref(), Some("abc123"));
+    }
+
+    #[tokio::test]
+    async fn the_relay_reports_a_refusal_and_drops_oversized_requests() {
+        let (port, waiting) = relay().await;
+        let huge = post("/token?state=s1", &"a".repeat(BODY_CAP + 1));
+        let mut stream = tokio::net::TcpStream::connect(("127.0.0.1", port))
+            .await
+            .unwrap();
+        use tokio::io::AsyncWriteExt;
+        stream.write_all(huge.as_bytes()).await.unwrap();
+        let mut answer = String::new();
+        let _ = stream.read_to_string(&mut answer).await;
+        assert!(answer.is_empty(), "{answer}");
+        assert!(!waiting.is_finished());
+        let denied = send(port, &post("/token?state=s1", "error=denied")).await;
+        assert!(denied.contains("wasn't connected"), "{denied}");
+        assert!(waiting.await.unwrap().is_err());
+    }
 
     fn empty() -> KanbanContent {
         KanbanContent {

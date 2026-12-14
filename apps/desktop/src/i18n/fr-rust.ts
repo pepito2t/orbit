@@ -67,7 +67,8 @@ export const FR_RUST: Readonly<Record<string, string>> = {
   "Drop the file again.": "Dépose le fichier à nouveau.",
   "Token refused: replace it in Settings.": "Jeton refusé : remplace-le dans les Réglages.",
   "Rate limit reached, will retry later.": "Limite d'appels atteinte, reprise plus tard.",
-  "Non-https address refused.": "Adresse non https refusée.",
+  "Use the instance's https:// address, without a user name or password in it.":
+    "Utilise l'adresse https:// de l'instance, sans nom d'utilisateur ni mot de passe.",
   "Forge unreachable.": "Forge injoignable.",
   "Unexpected response from the forge.": "Réponse inattendue de la forge.",
   "Token not found: reconnect the account.": "Jeton introuvable : reconnecte le compte.",

@@ -149,6 +149,13 @@ pub(crate) async fn send(
 pub fn checked_base(url: &str) -> Result<String, AiError> {
     let url = url.trim().trim_end_matches('/');
     let parsed = reqwest::Url::parse(url).map_err(|_| AiError::InsecureUrl)?;
+    // `https://user@host` would make the host ambiguous to a reader and send credentials along.
+    if !parsed.username().is_empty()
+        || parsed.password().is_some()
+        || parsed.host_str().is_none_or(str::is_empty)
+    {
+        return Err(AiError::InsecureUrl);
+    }
     let local = matches!(parsed.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"));
     match parsed.scheme() {
         "https" => Ok(url.to_owned()),
@@ -261,5 +268,9 @@ mod tests {
         assert!(super::checked_base("http://localhost.example.com/v1").is_err());
         assert!(super::checked_base("http://127.0.0.1.evil.com").is_err());
         assert!(super::checked_base("http://[::1]:11434/v1").is_ok());
+        assert!(super::checked_base("https://user@git.example.ch").is_err());
+        assert!(super::checked_base("https://user:pass@git.example.ch").is_err());
+        assert!(super::checked_base("https://").is_err());
+        assert!(super::checked_base("git.example.ch").is_err());
     }
 }

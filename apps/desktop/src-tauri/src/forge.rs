@@ -222,7 +222,9 @@ pub(crate) fn explain(signed_in: bool, error: &ForgeError) -> String {
             format!("The token lacks the \"{scopes}\" permission.")
         }
         ForgeError::RateLimited(_) => "Rate limit reached, will retry later.".into(),
-        ForgeError::InsecureUrl => "Non-https address refused.".into(),
+        ForgeError::InsecureUrl => {
+            "Use the instance's https:// address, without a user name or password in it.".into()
+        }
         ForgeError::Network(_) => "Forge unreachable.".into(),
         ForgeError::Protocol(_) => "Unexpected response from the forge.".into(),
         ForgeError::Rejected(reason) => format!("The forge refused: {reason}"),

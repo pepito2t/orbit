@@ -14,7 +14,7 @@ fake-server = []
 base64 = "0.22"
 async-imap = { version = "=0.12.0", default-features = false, features = ["runtime-tokio"] }
 futures = "0.3"
-lettre = { version = "=0.11.24", default-features = false, features = ["builder", "smtp-transport", "hostname", "tokio1", "tokio1-rustls", "rustls-platform-verifier", "aws-lc-rs"] }
+lettre = { version = "=0.11.26", default-features = false, features = ["builder", "smtp-transport", "hostname", "tokio1", "tokio1-rustls", "rustls-platform-verifier", "aws-lc-rs"] }
 mail-parser = "=1.0.3"
 quick-xml = "=0.42.0"
 rustls-platform-verifier = "0.7"
