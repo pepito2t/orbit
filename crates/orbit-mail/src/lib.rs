@@ -8,6 +8,7 @@ pub mod fake_server;
 mod idle;
 pub mod imap;
 mod parse;
+mod search;
 mod smtp;
 mod thread;
 
@@ -16,12 +17,13 @@ pub use idle::{backoff, watch_inbox, InboxEvent, IDLE_RENEW};
 pub use imap::{
     append_draft, append_message, batches, connect, delete_messages, features, fetch_attachment,
     fetch_batch, find_by_message_id, find_folders, gmail_copies, gmail_noise, list_changes,
-    list_older, message_ids, move_message, refetch, set_flag, transfer, uid_validity,
+    list_older, list_uids, message_ids, move_message, refetch, set_flag, transfer, uid_validity,
     uids_by_message_id, xoauth2_payload, Features, FetchedMessage, FolderRole, FolderState,
     ImapSession, Listing, MailFlag, RemoteFolder, RemoteMessage, Removed, MAX_MESSAGE_BYTES,
 };
 pub use lettre::Message;
 pub use parse::{attachment_data, parse_message, Address, Attachment, ParsedMessage};
+pub use search::{search_folder, SearchIn};
 pub use smtp::{
     build_draft, build_invite_reply, build_message, check_smtp, content_type_of, send, Outgoing,
     OutgoingFile, MAX_ATTACHMENTS_BYTES,

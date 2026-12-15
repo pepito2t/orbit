@@ -174,6 +174,7 @@ fn draft_row(local: &LocalDraft, draft: &Draft, account_email: String) -> Thread
         has_attachments: !draft.attachments.is_empty(),
         labels: Vec::new(),
         snoozed_until: None,
+        folder: None,
     }
 }
 

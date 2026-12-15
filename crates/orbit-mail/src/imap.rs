@@ -718,13 +718,28 @@ pub async fn list_older(
     if newest.is_empty() {
         return Ok((validity, Vec::new()));
     }
-    let set = newest
-        .iter()
-        .map(u32::to_string)
-        .collect::<Vec<_>>()
-        .join(",");
-    let listed = fetch_listing(session, set, listing_items(gmail), true).await?;
+    let listed = list_uids(session, newest, gmail).await?;
     Ok((validity, listed))
+}
+
+/// The messages of the selected folder with these UIDs, oldest first; those gone are left out.
+pub async fn list_uids(
+    session: &mut ImapSession,
+    uids: &[u32],
+    gmail: bool,
+) -> Result<Vec<RemoteMessage>, MailError> {
+    let mut listed = Vec::with_capacity(uids.len());
+    // In chunks: servers limit the length of a command.
+    for chunk in uids.chunks(UIDS_PER_COMMAND) {
+        let set = chunk
+            .iter()
+            .map(u32::to_string)
+            .collect::<Vec<_>>()
+            .join(",");
+        listed.extend(fetch_listing(session, set, listing_items(gmail), true).await?);
+    }
+    listed.sort_by_key(|message| message.uid);
+    Ok(listed)
 }
 
 /// Downloads these messages of `folder` again (oversized ones as headers only, as in a sync),
@@ -747,7 +762,7 @@ pub async fn refetch(
     fetch_batch(session, folder, &listed, false).await
 }
 
-const MESSAGE_ID_BATCH: usize = 500;
+const UIDS_PER_COMMAND: usize = 500;
 
 /// The Message-ID of each of `uids` in `folder` (headers only, nothing marked read), to find
 /// stored messages again after the server renumbered the folder. Messages without one are left out.
@@ -758,7 +773,7 @@ pub async fn message_ids(
 ) -> Result<Vec<(u32, String)>, MailError> {
     session.select(folder).await?;
     let mut found = Vec::with_capacity(uids.len());
-    for chunk in uids.chunks(MESSAGE_ID_BATCH) {
+    for chunk in uids.chunks(UIDS_PER_COMMAND) {
         let set = chunk
             .iter()
             .map(u32::to_string)

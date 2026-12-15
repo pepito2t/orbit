@@ -29,8 +29,6 @@ export const FR_MAIL: Readonly<Record<string, string>> = {
     "Une conversation mise en attente revient dans la boîte de réception.",
   "Pick a time in the future.": "Choisissez un moment à venir.",
   "Show only {account}": "Afficher seulement {account}",
-  "Search this list": "Chercher dans cette liste",
-  "Search sender, subject or text": "Chercher un expéditeur, un objet ou un texte",
   More: "Plus",
   "Show all mail": "Afficher tous les mails",
   "Show unread only": "Afficher seulement les non lus",

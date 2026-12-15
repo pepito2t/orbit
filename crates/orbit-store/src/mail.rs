@@ -14,8 +14,10 @@ use crate::StoreError;
 
 mod compose;
 mod invites;
+mod search;
 pub use compose::{DraftSave, LocalDraft, MailContact};
 pub use invites::{MailInvite, StoredInvite};
+pub use search::{SearchScope, ThreadSearch};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Endpoint {
@@ -195,6 +197,8 @@ pub struct ThreadSummary {
     pub labels: Vec<String>,
     /// When a snoozed conversation comes back to the inbox.
     pub snoozed_until: Option<OffsetDateTime>,
+    /// The server name of one folder it is in: the inbox, else the archive, else another one.
+    pub folder: Option<String>,
 }
 
 /// Stored as JSON; rows from before sizes were kept hold a bare name string.
@@ -394,6 +398,7 @@ pub struct HeldCounts {
 
 const VIEW_SNOOZED: &str = "snoozed";
 const VIEW_STARRED: &str = "starred";
+const VIEW_SEARCH: &str = "search";
 
 pub const ACTION_SEEN: &str = "seen";
 pub const ACTION_UNSEEN: &str = "unseen";
@@ -603,6 +608,7 @@ struct ThreadRow {
     has_attachments: i64,
     labels: String,
     snoozed_until: Option<i64>,
+    folder: Option<String>,
 }
 
 #[derive(sqlx::FromRow)]
@@ -1435,6 +1441,16 @@ impl SqliteMail {
     ) -> Result<(), StoreError> {
         let account = account.to_string();
         let mut transaction = crate::begin_write(&self.pool).await?;
+        let without_hole: Vec<(String,)> = sqlx::query_as(
+            "SELECT ms.message_id FROM mail_memberships ms
+             JOIN mail_folders f ON f.account_id = ms.account_id AND f.name = ms.folder
+             WHERE ms.account_id = ? AND ms.folder = ? AND ms.uid >= f.paged_to",
+        )
+        .bind(&account)
+        .bind(folder)
+        .fetch_all(&mut *transaction)
+        .await?;
+        let without_hole: Vec<String> = without_hole.into_iter().map(|(id,)| id).collect();
         sqlx::query(
             "UPDATE mail_memberships SET uid = NULL
              WHERE account_id = ? AND folder = ? AND via_label = 0",
@@ -1444,6 +1460,19 @@ impl SqliteMail {
         .execute(&mut *transaction)
         .await?;
         let mut touched = attach(&mut transaction, &account, folder, found).await?.1;
+        // A pinned oldest UID follows its messages; with none left, paging starts from the top.
+        sqlx::query(
+            "UPDATE mail_folders SET paged_to = coalesce(
+                 (SELECT min(uid) FROM mail_memberships WHERE account_id = ?1 AND folder = ?2
+                      AND message_id IN (SELECT value FROM json_each(?3))), ?4)
+             WHERE account_id = ?1 AND name = ?2 AND paged_to IS NOT NULL",
+        )
+        .bind(&account)
+        .bind(folder)
+        .bind(serde_json::to_string(&without_hole)?)
+        .bind(u32::MAX)
+        .execute(&mut *transaction)
+        .await?;
         let left: Vec<(String, String)> = sqlx::query_as(
             "SELECT ms.message_id, m.thread_id FROM mail_memberships ms
              JOIN mail_messages m ON m.id = ms.message_id
@@ -1502,16 +1531,74 @@ impl SqliteMail {
         row.map(|(folder, at)| Ok((folder, uid(at)?))).transpose()
     }
 
-    /// Oldest UID stored for this folder: the start of the range to reconcile.
+    /// The oldest UID of the stretch of this folder stored without a hole: the start of the range
+    /// to reconcile, and where older mail is paged from. Mail a search found further down does
+    /// not count.
     pub async fn oldest_uid(&self, account: Uuid, folder: &str) -> Result<Option<u32>, StoreError> {
         let (oldest,): (Option<i64>,) = sqlx::query_as(
-            "SELECT min(uid) FROM mail_memberships WHERE account_id = ? AND folder = ?",
+            "SELECT coalesce(
+                 (SELECT paged_to FROM mail_folders WHERE account_id = ?1 AND name = ?2),
+                 (SELECT min(uid) FROM mail_memberships WHERE account_id = ?1 AND folder = ?2))",
         )
         .bind(account.to_string())
         .bind(folder)
         .fetch_one(&self.pool)
         .await?;
         oldest.map(uid).transpose()
+    }
+
+    /// Fixes [`Self::oldest_uid`] where it stands, before mail from below it is stored out of
+    /// order; a folder that holds nothing starts after its last UID seen.
+    pub async fn pin_oldest_uid(&self, account: Uuid, folder: &str) -> Result<(), StoreError> {
+        sqlx::query(
+            "UPDATE mail_folders SET paged_to = coalesce(
+                 (SELECT min(uid) FROM mail_memberships WHERE account_id = ?1 AND folder = ?2),
+                 last_uid + 1)
+             WHERE account_id = ?1 AND name = ?2 AND paged_to IS NULL AND uid_validity <> 0",
+        )
+        .bind(account.to_string())
+        .bind(folder)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    /// Everything from `server_uid` up to the pinned oldest UID is now stored.
+    pub async fn lower_oldest_uid(
+        &self,
+        account: Uuid,
+        folder: &str,
+        server_uid: u32,
+    ) -> Result<(), StoreError> {
+        sqlx::query(
+            "UPDATE mail_folders SET paged_to = min(paged_to, ?3)
+             WHERE account_id = ?1 AND name = ?2",
+        )
+        .bind(account.to_string())
+        .bind(folder)
+        .bind(server_uid)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    /// Stored UIDs of this folder below `server_uid`, oldest first.
+    pub async fn uids_below(
+        &self,
+        account: Uuid,
+        folder: &str,
+        server_uid: u32,
+    ) -> Result<Vec<u32>, StoreError> {
+        let rows: Vec<(i64,)> = sqlx::query_as(
+            "SELECT uid FROM mail_memberships
+             WHERE account_id = ? AND folder = ? AND uid < ? ORDER BY uid",
+        )
+        .bind(account.to_string())
+        .bind(folder)
+        .bind(server_uid)
+        .fetch_all(&self.pool)
+        .await?;
+        rows.into_iter().map(|(value,)| uid(value)).collect()
     }
 
     pub async fn sender_rule(&self, address: &str) -> Result<Option<String>, StoreError> {
@@ -1864,7 +1951,7 @@ impl SqliteMail {
         limit: u32,
     ) -> Result<Vec<ThreadSummary>, StoreError> {
         let role = if archived { ROLE_ARCHIVE } else { ROLE_INBOX };
-        self.list_threads(Some(category), Some(role), None, account, limit, None)
+        self.list_threads(Some(category), Some(role), None, account, limit, None, None)
             .await
     }
 
@@ -1886,7 +1973,7 @@ impl SqliteMail {
         if role.is_none() && folder.is_none() && view.is_none() {
             return Ok(Vec::new());
         }
-        self.list_threads(category, role, folder, account, limit, view)
+        self.list_threads(category, role, folder, account, limit, view, None)
             .await
     }
 
@@ -1938,7 +2025,8 @@ impl SqliteMail {
     /// that is in no known folder (it left the inbox from another device). The inbox leaves
     /// out snoozed conversations. `view` lists, wherever they are, only the snoozed
     /// conversations ([`VIEW_SNOOZED`]) or the starred ones out of Trash and Spam
-    /// ([`VIEW_STARRED`]).
+    /// ([`VIEW_STARRED`]), or those of `only`, a JSON list of ids ([`VIEW_SEARCH`]).
+    #[allow(clippy::too_many_arguments)]
     async fn list_threads(
         &self,
         category: Option<&str>,
@@ -1947,6 +2035,7 @@ impl SqliteMail {
         account: Option<Uuid>,
         limit: u32,
         view: Option<&str>,
+        only: Option<&str>,
     ) -> Result<Vec<ThreadSummary>, StoreError> {
         let rows: Vec<ThreadRow> = sqlx::query_as(
             "SELECT t.block_id AS id, t.account_id, b.title AS subject, t.category, t.last_at,
@@ -1972,12 +2061,20 @@ impl SqliteMail {
                     (SELECT json_group_array(DISTINCT j.value)
                      FROM mail_messages m, json_each(m.labels_json) j
                      WHERE m.thread_id = t.block_id AND substr(j.value, 1, 1) <> '\\') AS labels,
-                    t.snoozed_until
+                    t.snoozed_until,
+                    (SELECT p.folder FROM mail_messages m
+                     JOIN mail_places p ON p.message_id = m.id
+                     LEFT JOIN mail_folders f ON f.account_id = p.account_id AND f.name = p.folder
+                     WHERE m.thread_id = t.block_id
+                     ORDER BY CASE f.role WHEN 'inbox' THEN 0 WHEN 'archive' THEN 1 ELSE 2 END,
+                              p.folder
+                     LIMIT 1) AS folder
                  FROM mail_threads t
                  JOIN blocks b ON b.id = t.block_id
                  JOIN mail_accounts a ON a.id = t.account_id
                  WHERE (?1 IS NULL OR t.category = ?1)
                    AND (?4 IS NULL OR t.account_id = ?4)
+                   AND (?7 IS NULL OR t.block_id IN (SELECT value FROM json_each(?7)))
                    AND CASE WHEN ?6 = 'snoozed' THEN t.snoozed_until IS NOT NULL
                        ELSE (?2 IS NOT 'inbox' OR t.snoozed_until IS NULL) END
                    AND (?6 IS NOT 'starred' OR (t.trashed = 0 AND EXISTS (
@@ -2006,6 +2103,7 @@ impl SqliteMail {
         .bind(account.map(|id| id.to_string()))
         .bind(limit)
         .bind(view)
+        .bind(only)
         .fetch_all(&self.pool)
         .await?;
         rows.into_iter()
@@ -2026,6 +2124,7 @@ impl SqliteMail {
                     has_attachments: row.has_attachments != 0,
                     labels: serde_json::from_str(&row.labels)?,
                     snoozed_until: row.snoozed_until.map(from_millis).transpose()?,
+                    folder: row.folder,
                 })
             })
             .collect()

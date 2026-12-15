@@ -2492,6 +2492,17 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
     )
       .sort((a, b) => b.view.last_at.localeCompare(a.view.last_at))
       .map((entry) => entry.view),
+  search_mail: (args) => {
+    // Plain words only: the demo has no index.
+    const words = (args.query as string).toLowerCase().split(/\s+/).filter(Boolean);
+    return THREADS.filter((entry) => {
+      const text = JSON.stringify(entry).toLowerCase();
+      return words.every((word) => text.includes(word));
+    })
+      .sort((a, b) => b.view.last_at.localeCompare(a.view.last_at))
+      .map((entry) => entry.view);
+  },
+  search_mail_server: () => ({ threads: [], more: false, failures: [] }),
   load_older_mail: () => 0,
   unsubscribe_mail: () => null,
   mail_invite: (args) => (args.message === `${uuid(31)}-m0` ? DEMO_INVITE : null),

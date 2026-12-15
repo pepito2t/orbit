@@ -436,8 +436,10 @@ export function placeOfPane(pane: number): MailPlace {
 }
 
 export function setPlaceOfPane(pane: number, place: MailPlace): void {
-  if (pane === 0) setMailPlace(place);
-  else setSplitPlaces(new Map(splitPlaces()).set(pane, place));
+  // A copy: picking the place already shown still counts as a pick (it leaves a search).
+  const picked = { ...place };
+  if (pane === 0) setMailPlace(picked);
+  else setSplitPlaces(new Map(splitPlaces()).set(pane, picked));
 }
 
 /** Folded sidebar rows: account ids and folder keys (`folder:<account>:<path>`). */
@@ -680,6 +682,9 @@ export async function threadMessages(id: string): Promise<MailView[]> {
   }
 }
 
+const withSubjects = (threads: ThreadView_Serialize[]): ThreadView_Serialize[] =>
+  threads.map((thread) => (thread.subject ? thread : { ...thread, subject: t("(no subject)") }));
+
 /** The newest `limit` conversations of a mailbox, a missing subject shown as such. */
 export async function loadThreads(
   mailbox: Mailbox,
@@ -687,8 +692,27 @@ export async function loadThreads(
   folder: string | null,
   limit: number | null = null,
 ): Promise<ThreadView_Serialize[]> {
-  const threads = await commands.mailThreads(mailbox, account, folder, limit);
-  return threads.map((thread) =>
-    thread.subject ? thread : { ...thread, subject: t("(no subject)") },
-  );
+  return withSubjects(await commands.mailThreads(mailbox, account, folder, limit));
+}
+
+/** Stored conversations matching a search, plus `also`, those the mail server matched. */
+export async function searchThreads(
+  query: string,
+  also: string[],
+  limit: number,
+): Promise<ThreadView_Serialize[]> {
+  return withSubjects(await commands.searchMail(query, also, limit));
+}
+
+/** Where a conversation met outside its mailbox (a search result) lives. */
+export function placeOfThread(
+  thread: { account_id: string; folder?: string | null },
+  folders: readonly MailFolderView[],
+): MailPlace {
+  const account = thread.account_id;
+  const folder = folders.find((own) => own.account_id === account && own.name === thread.folder);
+  if (!folder) return { account, mailbox: "inbox" };
+  return folder.role
+    ? { account, mailbox: folder.role }
+    : { account, mailbox: "folder", folder: folder.name };
 }

@@ -10,6 +10,7 @@ export type LanguageChoice = "system" | Locale;
 const EN: Readonly<Record<string, string>> = {
   "Archive (mailbox)": "Archive",
   "Forward (mail)": "Forward",
+  "Starred (mail)": "Starred",
 };
 const DICTIONARIES: Record<Locale, Readonly<Record<string, string>>> = { en: EN, fr: FR };
 

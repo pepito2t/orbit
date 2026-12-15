@@ -42,15 +42,15 @@ export function destinations(
 function sharedDestinations(
   threads: readonly ThreadView[],
   folders: readonly MailFolderView[],
-  place: MailPlace,
+  placeOf: (thread: ThreadView) => MailPlace,
 ): Destination[] {
   const key = (entry: Destination) => JSON.stringify(entry.target);
   const [first, ...rest] = threads;
   if (!first) return [];
   const others = rest.map(
-    (thread) => new Set(destinations(thread, folders, place).map((entry) => key(entry))),
+    (thread) => new Set(destinations(thread, folders, placeOf(thread)).map((entry) => key(entry))),
   );
-  return destinations(first, folders, place).filter((entry) =>
+  return destinations(first, folders, placeOf(first)).filter((entry) =>
     others.every((keys) => keys.has(key(entry))),
   );
 }
@@ -59,7 +59,8 @@ function sharedDestinations(
 export function MailMoveDialog(props: {
   threads: readonly ThreadView[];
   folders: readonly MailFolderView[];
-  place: MailPlace;
+  /** Where a thread is moved from: not offered. */
+  placeOf: (thread: ThreadView) => MailPlace;
   onClose: () => void;
   onMove: (threads: readonly ThreadView[], target: MailTarget, label: string) => void;
 }): JSX.Element {
@@ -76,7 +77,7 @@ export function MailMoveDialog(props: {
   );
   const items = createMemo(() => {
     const typed = query().trim().toLowerCase();
-    return sharedDestinations(props.threads, props.folders, props.place).filter((entry) =>
+    return sharedDestinations(props.threads, props.folders, props.placeOf).filter((entry) =>
       entry.label.toLowerCase().includes(typed),
     );
   });
