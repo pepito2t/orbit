@@ -23,15 +23,20 @@ function policy(remoteImages: boolean): string {
   return `default-src 'none'; style-src 'unsafe-inline'; font-src data:; img-src ${images}; form-action 'none'`;
 }
 
-/** A mail's HTML made safe to show in a sandboxed frame: sanitized, scripts and forms out, web images only when allowed. */
-export function mailFrame(html: string, allowRemoteImages: boolean, subject = ""): MailFrame {
-  const root = DOMPurify.sanitize(html, {
+/** A mail's whole document without scripts, forms or anything else active. */
+export function sanitizeMail(html: string): Element | null {
+  return DOMPurify.sanitize(html, {
     WHOLE_DOCUMENT: true,
     RETURN_DOM: true,
     FORBID_TAGS: FORBIDDEN_TAGS,
     // A link without a target navigates the frame itself, which the app's native guard opens in the browser.
     FORBID_ATTR: ["target", QUOTED],
   });
+}
+
+/** A mail's HTML made safe to show in a sandboxed frame: sanitized, scripts and forms out, web images only when allowed. */
+export function mailFrame(html: string, allowRemoteImages: boolean, subject = ""): MailFrame {
+  const root = sanitizeMail(html);
   const head = root?.querySelector("head")?.innerHTML ?? "";
   const content = root?.querySelector("body");
   const quoted = !!content && markQuotedHtml(content, subject);

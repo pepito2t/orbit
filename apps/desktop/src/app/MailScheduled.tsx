@@ -46,6 +46,7 @@ export function MailScheduled(props: {
         bcc: mail.draft.bcc,
         subject: mail.draft.subject,
         text: mail.draft.text,
+        html: mail.draft.html ?? undefined,
         replyTo: mail.draft.reply_to ?? null,
         fromDraft: mail.draft.from_draft ?? undefined,
         attachments: files,

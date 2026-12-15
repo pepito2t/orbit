@@ -15,6 +15,7 @@ import {
 import { intlLocale, t } from "../i18n";
 import { settingAt, writeSetting } from "../settings/settings-file";
 import { openExternal } from "./links";
+import { losesFormatting, quoteHtml, textToHtml } from "./mail-body";
 import { pendingSaves } from "./pending-saves";
 import { persistedSet } from "./persisted-set";
 
@@ -27,7 +28,9 @@ export interface ComposeInit {
   subject: string;
   replyTo: string | null;
   text?: string;
-  /** Below the text and the signature: the quoted original, or the forwarded message. */
+  /** The text with its formatting; `text` is ignored when set. */
+  html?: string;
+  /** HTML below the text and the signature: the quoted original, or the forwarded message. */
   quote?: string;
   /** Opens with the From account's signature (a new message, a reply, a forward). */
   signed?: boolean;
@@ -47,7 +50,7 @@ export interface ComposeInit {
   draftId?: string;
   /** A message whose attachments are downloaded into the composer (a server draft taken up). */
   filesFrom?: string;
-  /** Taken up from a formatted (HTML) draft: it goes out as plain text. */
+  /** Taken up from a draft with formatting the composer can't hold (tables, colours). */
   formattingDropped?: boolean;
 }
 
@@ -195,10 +198,10 @@ export function setSignature(accountId: string, signature: string): void {
 }
 
 /** What a message opens with: what was written, the "-- " signature, then the quote. */
-export function openingText(init: ComposeInit, accountId: string): string {
+export function openingHtml(init: ComposeInit, accountId: string): string {
   const signature = init.signed ? signatureOf(accountId).trimEnd() : "";
-  const signed = signature ? `\n\n-- \n${signature}` : "";
-  return `${init.text ?? ""}${signed}${init.quote ?? ""}`;
+  const signed = signature ? textToHtml(`\n-- \n${signature}`) : "";
+  return `${init.html ?? textToHtml(init.text ?? "")}${signed}${init.quote ?? ""}`;
 }
 
 /** A held message (undo send, send later) went out, or could not. */
@@ -240,17 +243,13 @@ function sentWhen(message: MailView): string {
   });
 }
 
-/** "On <date>, <name> wrote:" and the original, each line behind "> ". */
+/** "On <date>, <name> wrote:" and the original, quoted with its formatting. */
 export function quoteOf(message: MailView): string {
-  const lines = message.body
-    .trimEnd()
-    .split(/\r?\n/)
-    .map((line) => (line === "" || line.startsWith(">") ? `>${line}` : `> ${line}`));
   const intro = t("On {date}, {name} wrote:", {
     date: sentWhen(message),
     name: personName(message.from),
   });
-  return `\n\n${intro}\n${lines.join("\n")}`;
+  return textToHtml(`\n${intro}`) + quoteHtml(message);
 }
 
 /** A forward: no recipient yet, the original's headers and text, its files attached once fetched. */
@@ -269,7 +268,9 @@ export function forwardOf(message: MailView): ComposeInit {
     cc: "",
     subject: withPrefix("Fwd", message.subject),
     replyTo: null,
-    quote: `\n\n${header.join("\n")}\n\n${message.body.trimEnd()}`,
+    quote:
+      textToHtml(`\n${header.join("\n")}\n`) +
+      (message.html ? quoteHtml(message) : textToHtml(message.body.trimEnd())),
     signed: true,
     forwarding: message.id,
   };
@@ -277,7 +278,7 @@ export function forwardOf(message: MailView): ComposeInit {
 
 /**
  * A server draft taken up in the composer: its files are downloaded again (sending trashes the
- * draft), and formatting it had is announced as lost rather than dropped silently.
+ * draft), and formatting it loses is announced rather than dropped silently.
  */
 export function composeFromDraft(draft: MailView): ComposeInit {
   return {
@@ -287,9 +288,10 @@ export function composeFromDraft(draft: MailView): ComposeInit {
     subject: draft.subject,
     replyTo: null,
     text: draft.body,
+    html: draft.html ?? undefined,
     fromDraft: draft.id,
     filesFrom: draft.attachments.length > 0 ? draft.id : undefined,
-    formattingDropped: !!draft.html,
+    formattingDropped: !!draft.html && losesFormatting(draft.html),
   };
 }
 

@@ -589,7 +589,7 @@ describe("MailView", () => {
     const list = await screen.findByRole("listbox", { name: "Drafts" });
     await waitFor(() => expect(list.textContent).toContain("Plan"));
     press(list, { key: "Enter" });
-    // Its files come along and its formatting is announced: sending trashes the original.
+    // Its files and its formatting come along: sending trashes the original.
     await waitFor(() =>
       expect(composing()).toMatchObject({
         accountId: "a1",
@@ -598,7 +598,8 @@ describe("MailView", () => {
         text: "Half written",
         fromDraft: "d1",
         filesFrom: "d1",
-        formattingDropped: true,
+        html: "<p>Half <b>written</b></p>",
+        formattingDropped: false,
       }),
     );
   });

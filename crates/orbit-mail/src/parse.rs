@@ -336,6 +336,7 @@ Content-Type: text/html; charset=utf-8\r\n\
             bcc: Vec::new(),
             subject: "Files".into(),
             text: "Two files.".into(),
+            html: None,
             in_reply_to: None,
             references: Vec::new(),
             attachments: vec![

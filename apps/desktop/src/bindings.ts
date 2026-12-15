@@ -1280,6 +1280,11 @@ export type Draft_Deserialize = {
 	bcc?: string,
 	subject: string,
 	text: string,
+	/**
+	 *  The same message with its formatting; `None` when it has none. Missing in messages
+	 *  queued or saved before formatting existed.
+	 */
+	html?: string | null,
 	/**  The message this answers, to keep the reply in its conversation. */
 	reply_to?: string | null,
 	/**  Paths of files the user dropped or picked. */
@@ -1297,6 +1302,11 @@ export type Draft_Serialize = {
 	bcc: string,
 	subject: string,
 	text: string,
+	/**
+	 *  The same message with its formatting; `None` when it has none. Missing in messages
+	 *  queued or saved before formatting existed.
+	 */
+	html: string | null,
 	/**  The message this answers, to keep the reply in its conversation. */
 	reply_to: string | null,
 	/**  Paths of files the user dropped or picked. */

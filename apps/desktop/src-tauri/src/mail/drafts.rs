@@ -263,6 +263,7 @@ async fn draft_copy(store: &Store, account: &MailAccount, local: &LocalDraft) ->
             bcc: typed_addresses(&draft.bcc),
             subject: draft.subject.trim().to_owned(),
             text: draft.text,
+            html: draft.html,
             in_reply_to,
             references,
             attachments,
@@ -358,6 +359,7 @@ mod tests {
             bcc: String::new(),
             subject: "Plan".into(),
             text: text.into(),
+            html: Some(format!("<p><strong>{text}</strong></p>")),
             reply_to: None,
             attachments: Vec::new(),
             from_draft: None,
@@ -396,6 +398,8 @@ mod tests {
         sync_account(&store, &account, &secret).await.unwrap();
         assert_eq!(server.find("Drafts", "d1@orbit.test").len(), 1);
         assert_eq!(server.find("Drafts", "Second thoughts").len(), 1);
+
+        assert_eq!(server.find("Drafts", "<strong>Second thoughts").len(), 1);
 
         // The copy synced back is not listed next to the local draft.
         let listed = with_local_drafts(&store, None, Vec::new()).await.unwrap();

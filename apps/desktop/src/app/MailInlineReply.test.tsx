@@ -75,6 +75,19 @@ describe("MailInlineReply", () => {
     expect(screen.queryByRole("status")).toBeNull();
   });
 
+  it("quotes an HTML original with its formatting", async () => {
+    const queued = setup([{ ...received, html: "<h1>Numbers</h1>" }]);
+    fireEvent.input(await screen.findByRole("textbox", { name: "Reply" }), {
+      target: { value: "Ok" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(queued).toHaveLength(1));
+    expect(queued[0]).toMatchObject({
+      text: expect.stringMatching(/^Ok\n\nOn .+:\n> Numbers$/),
+      html: expect.stringContaining("<h1>Numbers</h1></blockquote>"),
+    });
+  });
+
   it("opens the full composer with what was typed", async () => {
     setup();
     const box = await screen.findByRole("textbox", { name: "Reply" });

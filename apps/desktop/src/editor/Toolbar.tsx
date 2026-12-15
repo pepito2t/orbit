@@ -20,7 +20,8 @@ import { createEffect, createSignal, For, type JSX, onCleanup, Show } from "soli
 import { Dynamic, Portal } from "solid-js/web";
 import { t } from "../i18n";
 import { platformLabel } from "../keymap/keymap";
-import { iconButton, menuContent, menuItem } from "../ui/inputs";
+import { menuContent, menuItem } from "../ui/inputs";
+import { ActionButton, toolButton, useEditorState } from "./ActionButton";
 import {
   BLOCK_ACTIONS,
   type EditorAction,
@@ -32,44 +33,7 @@ import {
 import { CODE_LANGUAGES } from "./extensions";
 import { colorValue, TEXT_COLORS } from "./marks";
 
-/** Re-reads the editor's state on every transaction (active marks, the block under the cursor). */
-function useEditorState(editor: Editor) {
-  const [version, setVersion] = createSignal(0);
-  const bump = () => setVersion((n) => n + 1);
-  editor.on("transaction", bump);
-  onCleanup(() => editor.off("transaction", bump));
-  return <T,>(read: (editor: Editor) => T): T => {
-    version();
-    return read(editor);
-  };
-}
-
-const toolButton = `${iconButton} size-7 aria-pressed:bg-selected aria-pressed:text-text`;
 const Divider = () => <span aria-hidden="true" class="mx-1 h-4 w-px shrink-0 bg-border" />;
-
-const tooltip = (action: EditorAction) =>
-  action.shortcut ? `${t(action.label)} (${platformLabel(action.shortcut)})` : t(action.label);
-
-function ActionButton(props: {
-  action: EditorAction;
-  editor: Editor;
-  read: ReturnType<typeof useEditorState>;
-}): JSX.Element {
-  return (
-    <button
-      type="button"
-      aria-label={t(props.action.label)}
-      title={tooltip(props.action)}
-      aria-pressed={props.action.active ? props.read(props.action.active) : undefined}
-      // Keeps the editor's selection: a toolbar click must not blur it first.
-      onMouseDown={(event) => event.preventDefault()}
-      onClick={() => props.action.run(props.editor)}
-      class={toolButton}
-    >
-      <Dynamic component={props.action.icon} size={15} />
-    </button>
-  );
-}
 
 function ColorMenu(props: { editor: Editor }): JSX.Element {
   return (
