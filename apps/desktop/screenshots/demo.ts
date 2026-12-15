@@ -2246,6 +2246,7 @@ const matches = (entry: DemoBlock, query: unknown): boolean =>
   entry.block.title.toLowerCase().includes(String(query ?? "").toLowerCase());
 
 const HANDLERS: Record<string, (args: Args) => unknown> = {
+  open_external: () => null,
   startup_error: () => null,
   current_user: () => USER,
   update_profile: (args) => ({ ...USER, ...args }),

@@ -14,6 +14,7 @@ import { CodeBlockWidgets } from "./code-widgets";
 import { Embed } from "./embeds";
 import { FootnoteDefinition, FootnoteReference } from "./footnote";
 import { OrbitImage } from "./image";
+import { LinkClick } from "./link-click";
 import { LoroCollab } from "./loro";
 import { TableFast, TaskListFast } from "./markdown-scan";
 import { Highlight, TextColor } from "./marks";
@@ -54,6 +55,7 @@ export function editorExtensions(setup: EditorSetup): AnyExtension[] {
       codeBlock: false,
     }),
     CodeBlockWidgets.configure({ lowlight, defaultLanguage: null, docId: setup.docId ?? null }),
+    LinkClick,
     Highlight,
     TextColor,
     CalloutTitle,
