@@ -13,6 +13,7 @@ import {
   placeTarget,
   replyTarget,
   replyTo,
+  SIDEBAR_BOXES,
   setSignature,
   threadMessages,
 } from "./mail";
@@ -167,6 +168,7 @@ describe("mailEntries", () => {
     expect(keys([account("a"), account("b"), account("cal", false)])).toEqual([
       "all:inbox",
       "all:snoozed",
+      "all:starred",
       "all:sent",
       "all:drafts",
       "all:archive",
@@ -231,6 +233,7 @@ describe("mailEntries", () => {
     expect(rows(entries)).toEqual([
       "Inbox 3",
       "Snoozed",
+      "Starred",
       "Sent",
       "Drafts",
       "Archive (mailbox)",
@@ -258,22 +261,17 @@ describe("mailEntries", () => {
 
   it("folds a parent folder", () => {
     const collapsed = new Set(["folder:a:Projects"]);
-    expect(rows(mailEntries([account("a")], [], collapsed, FOLDERS)).slice(6)).toEqual([
-      "a:inbox",
-      "Clients",
-      "Projects",
-      "Travel/2026",
-    ]);
+    expect(
+      rows(mailEntries([account("a")], [], collapsed, FOLDERS)).slice(SIDEBAR_BOXES.length),
+    ).toEqual(["a:inbox", "Clients", "Projects", "Travel/2026"]);
   });
 
   it("folds an account's folders under its row", () => {
     const accounts = [account("a"), account("b")];
     const all = [...FOLDERS, folder("b", "Receipts")];
-    expect(rows(mailEntries(accounts, [], new Set(["a"]), all)).slice(6)).toEqual([
-      "a:inbox",
-      "b:inbox",
-      "Receipts",
-    ]);
+    expect(
+      rows(mailEntries(accounts, [], new Set(["a"]), all)).slice(SIDEBAR_BOXES.length),
+    ).toEqual(["a:inbox", "b:inbox", "Receipts"]);
   });
 
   it("splits a folder name only where a listed parent ends", () => {
@@ -283,13 +281,9 @@ describe("mailEntries", () => {
       folder("a", "Clients"),
       folder("a", "Clients/ACME"),
     ];
-    expect(rows(mailEntries([account("a")], [], new Set(), crew)).slice(6)).toEqual([
-      "a:inbox",
-      "<crew/>",
-      "  Hackathon",
-      "Clients",
-      "  ACME",
-    ]);
+    expect(
+      rows(mailEntries([account("a")], [], new Set(), crew)).slice(SIDEBAR_BOXES.length),
+    ).toEqual(["a:inbox", "<crew/>", "  Hackathon", "Clients", "  ACME"]);
     expect(folderLabel(crew[1] as MailFolderView, crew)).toBe("Hackathon");
     expect(folderLabel(crew[0] as MailFolderView, crew)).toBe("<crew/>");
   });

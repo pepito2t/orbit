@@ -14,7 +14,7 @@ pub(crate) const SOON: time::Duration = time::Duration::minutes(15);
 
 #[derive(Debug, Default, PartialEq, Eq, Serialize, specta::Type)]
 pub struct BadgeCounts {
-    /// Inbox conversations with unread Important mail.
+    /// Inbox conversations with unread mail, as the Inbox row of the Mail sidebar counts them.
     pub mail: u32,
     /// A timed event starts within 15 minutes.
     pub event_soon: bool,
@@ -57,7 +57,7 @@ pub async fn badge_counts(
 ) -> Result<BadgeCounts, CommandError> {
     let now = OffsetDateTime::now_utc();
     Ok(BadgeCounts {
-        mail: store.mail().unread_threads("signal").await?,
+        mail: store.mail().unread_inbox_threads().await?,
         event_soon: !store
             .calendar()
             .starting_between(millis(now), millis(now + SOON))

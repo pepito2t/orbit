@@ -227,6 +227,7 @@ export const commands = {
 	/**  The photos of `emails`, in the same order; `null` where there is none (initials then). */
 	mailSenderPhotos: (emails: string[], options?: InvokeOptions) => __TAURI_INVOKE<(string | null)[]>("mail_sender_photos", { emails }, options),
 	mailUnreadCounts: (options?: InvokeOptions) => __TAURI_INVOKE<MailUnread_Serialize[]>("mail_unread_counts", undefined, options),
+	mailHeldCounts: (options?: InvokeOptions) => __TAURI_INVOKE<MailHeldCounts>("mail_held_counts", undefined, options),
 	mailThread: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<MailView_Serialize[]>("mail_thread", { id }, options),
 	/**
 	 *  Fetches, once, the bodies of the conversation's messages stored before Orbit kept HTML, then
@@ -718,7 +719,7 @@ export type Backlink_Serialize = {
 };
 
 export type BadgeCounts = {
-	/**  Inbox conversations with unread Important mail. */
+	/**  Inbox conversations with unread mail, as the Inbox row of the Mail sidebar counts them. */
 	mail: number,
 	/**  A timed event starts within 15 minutes. */
 	event_soon: boolean,
@@ -2182,6 +2183,12 @@ export type MailFolderView_Serialize = {
 	selectable: boolean,
 };
 
+/**  Conversations Snoozed and Drafts hold, for their sidebar counts. */
+export type MailHeldCounts = {
+	snoozed: number,
+	drafts: number,
+};
+
 export type MailSecurity = "tls" | "starttls" | "plain";
 
 /**  Incoming and outgoing servers found for an address. */
@@ -2301,7 +2308,7 @@ export type MailView_Serialize = {
  *  A list of the Mail sidebar: the inbox (whole, or one category), a special folder, or one
  *  of the user's folders (named apart).
  */
-export type Mailbox = "inbox" | "signal" | "noise" | "archive" | "sent" | "drafts" | "spam" | "trash" | "folder" | "snoozed";
+export type Mailbox = "inbox" | "signal" | "noise" | "archive" | "sent" | "drafts" | "spam" | "trash" | "folder" | "snoozed" | "starred";
 
 export type MentionInput = {
 	target: string,

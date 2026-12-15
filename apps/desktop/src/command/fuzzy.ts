@@ -1,4 +1,5 @@
-function normalize(text: string): string {
+/** Lower case without accents, so "ecole" finds "École". */
+export function normalize(text: string): string {
   return text
     .normalize("NFD")
     .replace(/\p{Diacritic}/gu, "")

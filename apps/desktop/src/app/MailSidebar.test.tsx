@@ -32,10 +32,11 @@ const folder = (account_id: string, display: string, role: MailFolderRole | null
   selectable: true,
 });
 
-function mockMail(folders: unknown[] = []) {
+function mockMail(folders: unknown[] = [], asked: string[] = []) {
   mockIPC((command) => {
+    asked.push(command);
     if (command === "mail_folders") return folders;
-    if (command === "mail_threads") return [{ id: "t1" }, { id: "t2" }];
+    if (command === "mail_held_counts") return { snoozed: 2, drafts: 1 };
     if (command === "mail_accounts") {
       return [account("a1", "work@orbit.test"), account("a2", "home@orbit.test")];
     }
@@ -61,17 +62,28 @@ describe("MailSidebar", () => {
     await waitFor(() => expect(list.textContent).toContain("home@orbit.test"));
     expect(selectedText()).toBe("Inbox3");
     expect(list.textContent).toContain("Snoozed2");
-    expect(list.textContent).toContain("Drafts2");
+    expect(list.textContent).toContain("Starred");
+    expect(list.textContent).toContain("Drafts1");
     expect(list.textContent).not.toContain("Important");
     expect(list.textContent).not.toContain("Spam");
     expect(list.textContent).toContain("Accounts");
     expect(list.textContent).not.toContain("Labels");
 
-    for (let step = 0; step < 6; step++) fireEvent.keyDown(list, { key: "j" });
+    for (let step = 0; step < 7; step++) fireEvent.keyDown(list, { key: "j" });
     expect(mailPlace()).toEqual({ account: "a1", mailbox: "inbox" });
     expect(selectedText()).toContain("work@orbit.test2");
     fireEvent.keyDown(list, { key: "j" });
     expect(mailPlace()).toEqual({ account: "a2", mailbox: "inbox" });
+  });
+
+  it("counts Snoozed and Drafts with one count query, without listing their threads", async () => {
+    const asked: string[] = [];
+    mockMail([], asked);
+    render(() => <MailSidebar />);
+    const list = await screen.findByRole("listbox", { name: "Mailboxes" });
+    await waitFor(() => expect(list.textContent).toContain("Snoozed2"));
+    expect(asked).toContain("mail_held_counts");
+    expect(asked).not.toContain("mail_threads");
   });
 
   it("follows a place chosen from the thread list", async () => {

@@ -1,0 +1,26 @@
+/** French texts of the mail list's selection and its keys. */
+export const FR_MAIL_SELECT: Readonly<Record<string, string>> = {
+  Select: "Sélectionner",
+  "Select all": "Tout sélectionner",
+  "Selected threads": "Fils sélectionnés",
+  "{count} selected": "{count} sélectionnés",
+  "Clear the selection": "Effacer la sélection",
+  "{label} ({count} threads)": "{label} ({count} fils)",
+  "{count} threads archived": "{count} fils archivés",
+  "{count} threads moved back to the inbox": "{count} fils remis dans la boîte de réception",
+  "{count} threads moved to trash": "{count} fils mis à la corbeille",
+  "{count} threads back in the inbox: not spam":
+    "{count} fils remis dans la boîte de réception : pas indésirables",
+  "{count} threads marked as spam": "{count} fils marqués comme indésirables",
+  "{count} threads moved to {folder}": "{count} fils déplacés vers {folder}",
+  "Star / remove star": "Ajouter / retirer l'étoile",
+  "Mark as read / unread": "Marquer comme lu / non lu",
+  "Mark as spam / not spam": "Marquer comme indésirable / pas indésirable",
+  "Select / unselect the thread": "Sélectionner / désélectionner le fil",
+  "Select all threads": "Sélectionner tous les fils",
+  "Next thread": "Fil suivant",
+  "Previous thread": "Fil précédent",
+  "Go to the mailboxes": "Aller aux boîtes",
+  "Next mailbox": "Boîte suivante",
+  "Previous mailbox": "Boîte précédente",
+};

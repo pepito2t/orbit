@@ -183,6 +183,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             mail::mail_threads,
             mail_photos::mail_sender_photos,
             mail::mail_unread_counts,
+            mail::mail_held_counts,
             mail::mail_thread,
             mail::load_mail_bodies,
             mail::open_mail_thread,

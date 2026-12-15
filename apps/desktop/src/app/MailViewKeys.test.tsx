@@ -3,12 +3,14 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { MailAccountView, MailView as Message, ThreadView } from "../bindings";
+import { createKeymap } from "../keymap/keymap";
 import { writeSetting } from "../settings/settings-file";
 import { initialLayout } from "./layout";
 import { MailSidebar } from "./MailSidebar";
 import { MailView } from "./MailView";
 import { composing, setComposing, setMailPlace } from "./mail";
-import { updateLayout } from "./state";
+import { mailCommands } from "./mail-keys";
+import { toast, undoLast, updateLayout } from "./state";
 
 // jsdom has no layout: pretend the pane is wide enough for the reading pane.
 let paneWidth = 1200;
@@ -17,9 +19,15 @@ Object.defineProperty(HTMLElement.prototype, "clientWidth", {
   get: () => paneWidth,
 });
 
-beforeEach(() => setMailPlace({ account: null, mailbox: "signal" }));
+// The mail keys go through the app's keymap, listening on the window as in the app.
+const keymap = createKeymap(mailCommands);
+beforeEach(() => {
+  setMailPlace({ account: null, mailbox: "signal" });
+  window.addEventListener("keydown", keymap.handleKeyDown);
+});
 
 afterEach(() => {
+  window.removeEventListener("keydown", keymap.handleKeyDown);
   paneWidth = 1200;
   document.documentElement.style.fontSize = "";
   clearMocks();
@@ -147,12 +155,16 @@ const THREAD_KEYS: [string, string, (calls: Call[], id: string) => void][] = [
       }),
   ],
   [
-    "m",
-    "moves the sender to Other",
-    (calls) =>
-      expect(called(calls, "set_sender_category")[0]?.args).toMatchObject({
-        address: "camille@x.ch",
-      }),
+    "{Shift>}U{/Shift}",
+    "marks unread",
+    (calls, id) =>
+      expect(called(calls, "set_mail_thread_seen")[0]?.args).toEqual({ id, seen: false }),
+  ],
+  [
+    "{Shift>}I{/Shift}",
+    "marks read",
+    (calls, id) =>
+      expect(called(calls, "set_mail_thread_seen")[0]?.args).toEqual({ id, seen: true }),
   ],
   [
     "t",
@@ -356,7 +368,6 @@ describe("Mail row menu", () => {
       "Snooze…",
       "Move to…",
       "Mark as spam",
-      "Move sender to Other",
       "Create Trello card",
     ]);
   });
@@ -405,5 +416,99 @@ describe("Mail row menu", () => {
     await user.click(await screen.findByRole("menuitem", { name: /Open/ }));
     const reader = await screen.findByRole("article", { name: "Promo" });
     await waitFor(() => expect(document.activeElement).toBe(reader));
+  });
+});
+
+describe("Mail selection", () => {
+  const bar = () => screen.queryByRole("toolbar", { name: "Selected threads" });
+
+  it("x ticks threads; the bar archives them together and one undo brings them back", async () => {
+    const { calls, user } = await setup();
+    await user.keyboard("xjx");
+    await waitFor(() => expect(bar()?.textContent).toContain("2 selected"));
+    await user.click(within(bar() as HTMLElement).getByRole("button", { name: "Archive" }));
+    await waitFor(() =>
+      expect(called(calls, "archive_mail_thread").map((call) => call.args)).toEqual([
+        { id: "t1", archived: true },
+        { id: "t2", archived: true },
+      ]),
+    );
+    await waitFor(() => expect(toast()?.message).toBe("2 threads archived"));
+    expect(bar()).toBeNull();
+    await undoLast();
+    expect(called(calls, "archive_mail_thread").map((call) => call.args)).toContainEqual({
+      id: "t2",
+      archived: false,
+    });
+  });
+
+  it("keys act on every ticked thread: Shift+I marks them read", async () => {
+    const { calls, user } = await setup();
+    await user.keyboard("xjx{Shift>}I{/Shift}");
+    await waitFor(() =>
+      expect(called(calls, "set_mail_thread_seen").map((call) => call.args)).toEqual([
+        { id: "t1", seen: true },
+        { id: "t2", seen: true },
+      ]),
+    );
+  });
+
+  it("Ctrl+click ticks, Shift+click ticks the range, Esc clears; a plain Shift+click opens a split", async () => {
+    const { user, list } = await setup();
+    await user.keyboard("{Control>}");
+    await user.click(within(list).getByText("Budget Q1"));
+    await user.keyboard("{/Control}");
+    expect(bar()?.textContent).toContain("1 selected");
+    expect(screen.queryByRole("article")).toBeNull();
+    await user.keyboard("{Shift>}");
+    await user.click(within(list).getByText("Promo"));
+    await user.keyboard("{/Shift}");
+    expect(bar()?.textContent).toContain("2 selected");
+    await user.keyboard("{Escape}");
+    expect(bar()).toBeNull();
+
+    await user.keyboard("{Shift>}");
+    await user.click(within(list).getByText("Promo"));
+    await user.keyboard("{/Shift}");
+    expect(bar()).toBeNull();
+  });
+
+  it("the row's box ticks with the mouse, and Select all ticks every thread", async () => {
+    const { user, list } = await setup();
+    await user.click(within(list).getAllByRole("checkbox", { name: "Select" })[1] as HTMLElement);
+    expect(bar()?.textContent).toContain("1 selected");
+    expect(screen.queryByRole("article")).toBeNull();
+    await user.click(within(bar() as HTMLElement).getByRole("checkbox", { name: "Select all" }));
+    expect(bar()?.textContent).toContain("2 selected");
+    await user.click(
+      within(bar() as HTMLElement).getByRole("button", { name: "Clear the selection" }),
+    );
+    expect(bar()).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "More" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Select all" }));
+    await waitFor(() => expect(bar()?.textContent).toContain("2 selected"));
+  });
+});
+
+describe("Mail list search and boxes", () => {
+  it("/ opens the search, which ignores accents and case", async () => {
+    const { user, list } = await setup();
+    await user.keyboard("/");
+    const search = await screen.findByRole("searchbox", { name: "Search this list" });
+    await waitFor(() => expect(document.activeElement).toBe(search));
+    await user.type(search, "PRÔMO");
+    await waitFor(() => expect(list.textContent).not.toContain("Budget Q1"));
+    expect(list.textContent).toContain("Promo");
+    await user.clear(search);
+    await user.type(search, "chiffres sont prets");
+    await waitFor(() => expect(list.textContent).toContain("Budget Q1"));
+  });
+
+  it("3 opens Starred, a list of every account's starred threads", async () => {
+    const { calls, user } = await setup();
+    await user.keyboard("3");
+    await screen.findByRole("listbox", { name: "Starred" });
+    expect(called(calls, "mail_threads").map((call) => call.args.mailbox)).toContain("starred");
   });
 });

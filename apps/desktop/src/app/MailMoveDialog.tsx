@@ -38,19 +38,36 @@ export function destinations(
   return [...special, ...mine];
 }
 
-/** "Move to…": type to filter, ↓ goes to the list (↑/↓, j/k), Enter moves. */
+/** Where every one of the threads can go: across accounts, only the special folders they share. */
+function sharedDestinations(
+  threads: readonly ThreadView[],
+  folders: readonly MailFolderView[],
+  place: MailPlace,
+): Destination[] {
+  const key = (entry: Destination) => JSON.stringify(entry.target);
+  const [first, ...rest] = threads;
+  if (!first) return [];
+  const others = rest.map(
+    (thread) => new Set(destinations(thread, folders, place).map((entry) => key(entry))),
+  );
+  return destinations(first, folders, place).filter((entry) =>
+    others.every((keys) => keys.has(key(entry))),
+  );
+}
+
+/** "Move to…": type to filter, ↓ goes to the list (↑/↓, j/k), Enter moves. Empty `threads`: closed. */
 export function MailMoveDialog(props: {
-  thread: ThreadView | null;
+  threads: readonly ThreadView[];
   folders: readonly MailFolderView[];
   place: MailPlace;
   onClose: () => void;
-  onMove: (thread: ThreadView, target: MailTarget, label: string) => void;
+  onMove: (threads: readonly ThreadView[], target: MailTarget, label: string) => void;
 }): JSX.Element {
   const [query, setQuery] = createSignal("");
   const [index, setIndex] = createSignal(0);
   createEffect(
     on(
-      () => props.thread,
+      () => props.threads,
       () => {
         setQuery("");
         setIndex(0);
@@ -58,25 +75,23 @@ export function MailMoveDialog(props: {
     ),
   );
   const items = createMemo(() => {
-    const thread = props.thread;
-    if (!thread) return [];
     const typed = query().trim().toLowerCase();
-    return destinations(thread, props.folders, props.place).filter((entry) =>
+    return sharedDestinations(props.threads, props.folders, props.place).filter((entry) =>
       entry.label.toLowerCase().includes(typed),
     );
   });
   const choose = (at: number) => {
-    const thread = props.thread;
+    const threads = props.threads;
     const entry = items()[at];
-    if (!thread || !entry) return;
+    if (threads.length === 0 || !entry) return;
     props.onClose();
-    props.onMove(thread, entry.target, entry.label);
+    props.onMove(threads, entry.target, entry.label);
   };
   let list: HTMLDivElement | undefined;
 
   return (
     <Dialog
-      open={props.thread !== null}
+      open={props.threads.length > 0}
       onOpenChange={(open) => !open && props.onClose()}
       title={t("Move to…")}
       class="max-w-sm p-2"

@@ -37,3 +37,5 @@ ADR 0029 showed Inbox, Sent, Archived and Trash as views over what Orbit stored,
 - A conversation can appear in several lists (Inbox and a label, a folder and Archive), as in Gmail.
 - No new dependency: async-imap already exposes CONDSTORE, MODSEQ and raw UID FETCH modifiers; VANISHED is read from its unsolicited-response channel.
 - Tested against an in-memory IMAP server (`orbit-mail`'s `fake-server` feature), not against Gmail, iCloud, Fastmail, Dovecot or Exchange themselves. Whether Gmail bumps HIGHESTMODSEQ for label changes is not documented; the periodic full listing covers it.
+
+Update (Starred): the sidebar's Starred box is a local query, not a synced folder: the conversations with a message carrying \Flagged (synced both ways, as above), from every folder and account except those only in Trash or Spam. The server's own \Flagged view (Gmail's [Gmail]/Starred) stays left out, so nothing is downloaded twice; moving a conversation out of Starred moves it from every folder it is in.

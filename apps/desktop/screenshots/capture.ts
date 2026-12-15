@@ -339,12 +339,30 @@ const SHOTS: Shot[] = [
     route: { type: "module", module: "mail" },
     onDemand: true,
     prepare: async (page) => {
-      await page.getByRole("listbox", { name: "Mailboxes" }).getByText("Other").click();
-      await page.getByRole("listbox", { name: "Other" }).getByText("Analytics Weekly").click();
+      // The list is virtualized: search brings the digest into view.
+      await page.getByRole("button", { name: "Search this list" }).click();
+      await page.getByRole("searchbox", { name: "Search this list" }).fill("analytics");
+      await page.getByRole("listbox", { name: "Inbox" }).getByText("Analytics Weekly").click();
       await visible(page.getByText("Load images"));
       await visible(
         page.frameLocator("iframe").getByText("Active workspaces grew for the fourth week"),
       );
+    },
+  },
+  {
+    name: "mail-select",
+    route: { type: "module", module: "mail" },
+    onDemand: true,
+    storage: { "orbit.mail.place": JSON.stringify({ account: null, mailbox: "inbox" }) },
+    prepare: async (page) => {
+      const list = page.getByRole("listbox", { name: "Inbox" });
+      await visible(list.getByText("Re: Launch date for Lumen 2.0"));
+      // A row's box shows on hover; once one is ticked, every row shows its box.
+      await list.getByRole("option").nth(0).hover();
+      await list.getByRole("checkbox", { name: "Select" }).click();
+      await list.getByRole("checkbox", { name: "Select" }).nth(2).click();
+      await list.getByRole("option").nth(4).hover();
+      await visible(page.getByRole("toolbar", { name: "Selected threads" }));
     },
   },
   {

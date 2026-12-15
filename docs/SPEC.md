@@ -126,7 +126,7 @@ Visual language: dark by default, nearly monochrome, dense, typographic, in the 
 | Global search | / |
 | Go to Home / Mail / Docs / Tasks | g h / g m / g d / g t (sequences) |
 | Next / previous item | j / k (and arrows) |
-| Open | Enter; open in a new split: Shift+Enter or Shift+click |
+| Open | Enter; open in a new split: Shift+Enter or Shift+click (in Mail, Shift+click extends the ticked threads once one is ticked) |
 | Mark done / archive | e |
 | Snooze | h (in Mail) |
 | Undo | Cmd/Ctrl+Z |

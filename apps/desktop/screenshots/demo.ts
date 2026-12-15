@@ -773,6 +773,8 @@ function inMailbox(entry: DemoThread, mailbox: Mailbox, folder: unknown): boolea
       return entry.messages.some((message) => message.outgoing);
     case "folder":
       return entry.folder === folder;
+    case "starred":
+      return entry.view.starred;
     default:
       return false;
   }
@@ -2426,6 +2428,7 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
   load_older_mail: () => 0,
   unsubscribe_mail: () => null,
   mail_unread_counts: unreadCounts,
+  mail_held_counts: () => ({ snoozed: 0, drafts: 0 }),
   mail_sender_photos: (args) => (args.emails as string[]).map(() => null),
   mail_folders: () => MAIL_FOLDERS,
   move_mail_thread: () => null,
