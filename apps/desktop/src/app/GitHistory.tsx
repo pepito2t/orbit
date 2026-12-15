@@ -30,6 +30,10 @@ const HISTORY_LABEL = "History";
 
 const COMMIT_FILES_WIDTH = { initial: 256, min: 160, max: 480 };
 
+/** A branch, tag or merge on a commit's row; beside an open commit the subject takes the room. */
+const pill =
+  "hidden h-4.5 items-center truncate rounded-full px-1.5 text-[0.625rem] leading-4.5 @[640px]:block";
+
 function countLines(file: DiffView, kind: "added" | "removed"): number {
   return file.hunks.reduce(
     (sum, hunk) => sum + hunk.lines.filter((line) => line.kind === kind).length,
@@ -224,7 +228,7 @@ export function GitHistory(props: {
     // biome-ignore lint/a11y/noStaticElementInteractions: keys bubble up from the list and the diff inside
     <div class="relative flex min-h-0 flex-1" onKeyDown={onKeyDown}>
       <section
-        class="flex min-w-0 flex-1 flex-col overflow-hidden"
+        class="@container flex min-w-0 flex-1 flex-col overflow-hidden"
         classList={{ "border-r border-border": opened() || comparing() !== null || !!blame() }}
       >
         <PaneHeader>
@@ -315,9 +319,9 @@ export function GitHistory(props: {
                   {(ref) => (
                     <span
                       title={ref.replace("HEAD -> ", "")}
-                      class="max-w-48 min-w-0 shrink truncate rounded-sm px-1.5 text-meta"
+                      class={`${pill} max-w-48 min-w-0 shrink`}
                       classList={{
-                        "bg-accent-soft text-accent": !ref.startsWith("tag: "),
+                        "bg-info-soft text-kind-mail": !ref.startsWith("tag: "),
                         "bg-hover text-muted": ref.startsWith("tag: "),
                       }}
                     >
@@ -325,12 +329,22 @@ export function GitHistory(props: {
                     </span>
                   )}
                 </For>
-                <span class="flex w-24 shrink-0 items-center gap-1.5 text-meta text-muted">
+                <Show when={commit.parents.length > 1}>
+                  <span class={`${pill} shrink-0 bg-hover text-muted`}>{t("merge")}</span>
+                </Show>
+                <span
+                  title={commit.author}
+                  class="flex shrink-0 items-center gap-1.5 text-meta text-muted @[640px]:w-24"
+                >
                   <Avatar name={commit.author} size={20} />
-                  <span class="truncate text-row text-muted">{commit.author.split(" ")[0]}</span>
+                  <span class="hidden truncate text-row text-muted @[640px]:inline">
+                    {commit.author.split(" ")[0]}
+                  </span>
                 </span>
-                <span class="w-14 shrink-0 font-mono text-mono text-muted">{commit.short}</span>
-                <span class="w-20 shrink-0 truncate text-right font-mono text-mono text-muted">
+                <span class="hidden w-14 shrink-0 font-mono text-mono text-muted @[640px]:inline">
+                  {commit.short}
+                </span>
+                <span class="w-16 shrink-0 truncate text-right font-mono text-mono text-muted @[640px]:w-20">
                   {shortTime(new Date((commit.at ?? 0) * 1000))}
                 </span>
               </div>

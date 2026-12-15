@@ -155,6 +155,15 @@ fn history_branches_and_the_graph() {
     assert!(branches.iter().any(|b| b.name == "feature" && !b.current));
     let shown = git.commit_diff(&log[1].id).unwrap();
     assert_eq!(shown.len(), 1);
+    let merged = git.commit_diff(&log[0].id).unwrap();
+    assert_eq!(
+        merged
+            .iter()
+            .map(|file| file.path.as_str())
+            .collect::<Vec<_>>(),
+        ["f.md"],
+        "a merge shows what it brought in"
+    );
 }
 
 #[test]

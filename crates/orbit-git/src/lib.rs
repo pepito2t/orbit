@@ -443,11 +443,14 @@ impl Repo {
             .unwrap_or_else(|| FileDiff::empty(path)))
     }
 
-    /// Every file changed by a commit.
+    /// Every file changed by a commit; for a merge, what it brought into the branch it landed on
+    /// (git shows nothing for a merge without conflicts otherwise).
     pub fn commit_diff(&self, id: &str) -> Result<Vec<FileDiff>, GitError> {
         ops::check_id(id)?;
         Ok(parse_diff(&self.git(&[
             "show",
+            "-m",
+            "--first-parent",
             "--no-color",
             "--no-ext-diff",
             "--no-textconv",
