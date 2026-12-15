@@ -62,6 +62,47 @@ describe("ForgeAccounts", () => {
     expect(screen.queryByLabelText("GitHub code")).toBeNull();
   });
 
+  it("turns a repository off, filters the whole list, and puts the switch back on a failure", async () => {
+    const calls: unknown[] = [];
+    let fail = false;
+    mockIPC((command, args) => {
+      if (command === "forge_accounts") return [camille, { ...camille, id: "f2", login: "studio" }];
+      if (command === "forge_account_repos") {
+        return (args as { id: string }).id === "f2"
+          ? [{ repo: "studio/site", followed: true }]
+          : ["a", "b", "c", "d", "e", "f"].map((name) => ({
+              repo: `orbit/${name}`,
+              followed: true,
+            }));
+      }
+      if (command === "set_forge_repo_followed") {
+        if (fail) throw new Error("disk full");
+        calls.push(args);
+      }
+      return null;
+    });
+    render(() => <ForgeAccounts only="github" />);
+    expect(await screen.findByText("6 repositories · @camille")).toBeTruthy();
+    expect(screen.queryByText("orbit/f")).toBeNull();
+    const first = () => screen.getByRole("switch", { name: "orbit/a" }) as HTMLInputElement;
+    fireEvent.click(first());
+    await waitFor(() => expect(calls).toEqual([{ id: "f1", repo: "orbit/a", followed: false }]));
+    expect(first().checked).toBe(false);
+
+    fail = true;
+    fireEvent.click(first());
+    expect((await screen.findByRole("alert")).textContent).toContain("Couldn't save");
+    expect(first().checked).toBe(false);
+
+    fireEvent.click(screen.getByRole("button", { name: "Manage" }));
+    fireEvent.input(screen.getByLabelText("Filter repositories"), { target: { value: "/F" } });
+    expect(screen.getAllByRole("switch")).toHaveLength(1);
+    expect(screen.getByText("orbit/f")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Repositories of @studio" }));
+    expect(await screen.findByText("1 repository · @studio")).toBeTruthy();
+  });
+
   it("says why GitHub refused the sign-in", async () => {
     mockIPC((command) => {
       if (command === "forge_accounts") return [];

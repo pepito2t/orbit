@@ -498,6 +498,7 @@ mod tests {
             outgoing,
             sender: (!outgoing).then(|| "Ana".to_owned()),
             sender_id: None,
+            mentioned: false,
             text: format!("message {id}"),
             media: None,
             preview: None,

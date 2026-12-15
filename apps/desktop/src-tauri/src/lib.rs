@@ -273,6 +273,8 @@ fn specta_builder() -> Builder<tauri::Wry> {
             forge::cancel_forge_gitlab_sign_in,
             forge::remove_forge_account,
             forge::forge_inbox,
+            forge::forge_account_repos,
+            forge::set_forge_repo_followed,
             forge::forge_item,
             forge::sync_forges_now,
             forge::comment_on_forge_item,

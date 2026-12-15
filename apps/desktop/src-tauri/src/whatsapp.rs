@@ -468,7 +468,11 @@ fn notice(locale: Locale, chat_name: &str, message: &Message) -> Notice {
         _ => text,
     };
     Notice {
-        kind: NotificationKind::WhatsAppMessage,
+        kind: if message.is_direct() {
+            NotificationKind::WhatsAppDirect
+        } else {
+            NotificationKind::WhatsAppMessage
+        },
         block_id: None,
         dedupe_key: format!("whatsapp:{}:{}", message.chat, message.id),
         title: chat_name.to_owned(),
@@ -1383,6 +1387,7 @@ mod tests {
             outgoing,
             sender: (!outgoing).then(|| "Ben".to_owned()),
             sender_id: None,
+            mentioned: false,
             text: text.into(),
             media: None,
             preview: None,
@@ -1952,11 +1957,19 @@ mod tests {
         photo.media = Some(MediaKind::Photo);
         let group = notice(Locale::Fr, "Climbing club", &photo);
         assert_eq!(group.title, "Climbing club");
+        assert_eq!(group.kind, NotificationKind::WhatsAppMessage);
+        photo.mentioned = true;
+        assert_eq!(
+            notice(Locale::Fr, "Climbing club", &photo).kind,
+            NotificationKind::WhatsAppDirect
+        );
         assert_eq!(group.body, "Ben: Photo");
         assert_eq!(group.dedupe_key, format!("whatsapp:{CLUB}:m7"));
         assert_eq!(group.data.chat.as_deref(), Some(CLUB));
 
         let direct = message(ANA, "m8", "On my way", false);
-        assert_eq!(notice(Locale::En, "Ben", &direct).body, "On my way");
+        let direct = notice(Locale::En, "Ben", &direct);
+        assert_eq!(direct.body, "On my way");
+        assert_eq!(direct.kind, NotificationKind::WhatsAppDirect);
     }
 }

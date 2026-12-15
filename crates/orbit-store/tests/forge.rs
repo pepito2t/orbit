@@ -187,6 +187,55 @@ async fn an_item_in_one_inbox_keeps_its_account_when_another_account_sees_it() {
 }
 
 #[tokio::test]
+async fn a_repo_turned_off_leaves_the_inbox_and_comes_back_as_it_was() {
+    let (store, personal) = setup().await;
+    let work = ForgeAccount {
+        id: Uuid::now_v7(),
+        login: "thomas-work".into(),
+        ..store.forge().account(personal).await.unwrap()
+    };
+    store.forge().add_account(&work).await.unwrap();
+    let mut other = pr(3, "Elsewhere", "open", None);
+    other.repo = "orbit/site".into();
+    let items = [pr(12, "Shared", "open", None), other];
+    let forge = store.forge();
+    forge.record(personal, &items, true).await.unwrap();
+
+    forge
+        .set_repo_muted(personal, "Orbit/App", true)
+        .await
+        .unwrap();
+    forge
+        .set_repo_muted(personal, "Orbit/App", true)
+        .await
+        .unwrap();
+    assert_eq!(forge.muted_repos(personal).await.unwrap(), ["Orbit/App"]);
+    let shown = forge.inbox(None).await.unwrap();
+    assert_eq!(shown.len(), 1);
+    assert_eq!(shown[0].item.repo, "orbit/site");
+    assert_eq!(forge.whole_inbox(personal).await.unwrap().len(), 2);
+
+    forge
+        .set_repo_muted(personal, "orbit/app", false)
+        .await
+        .unwrap();
+    assert_eq!(forge.inbox(None).await.unwrap().len(), 2);
+
+    // Off for one account, the item shows through the other one that sees it.
+    forge
+        .set_repo_muted(personal, "orbit/app", true)
+        .await
+        .unwrap();
+    let mut seen_by_work = pr(12, "Shared", "open", None);
+    seen_by_work.involvement = "mentioned".into();
+    forge.record(work.id, &[seen_by_work], true).await.unwrap();
+    forge.record(personal, &items, true).await.unwrap();
+    let taken_over = forge.inbox(Some(work.id)).await.unwrap();
+    assert_eq!(taken_over.len(), 1);
+    assert_eq!(taken_over[0].item.involvement, "mentioned");
+}
+
+#[tokio::test]
 async fn an_item_is_indexed_with_its_repo_number_and_author() {
     let (store, account) = setup().await;
     store

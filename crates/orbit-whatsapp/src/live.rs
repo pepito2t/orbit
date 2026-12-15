@@ -771,6 +771,7 @@ pub fn message(
         outgoing,
         sender,
         sender_id,
+        mentioned: mentions(content, own),
         text,
         media,
         preview,
@@ -781,6 +782,17 @@ pub fn message(
         status: outgoing.then_some(Delivery::Sent),
         voice: voice(content),
         at,
+    })
+}
+
+/// Whether the message names one of the user's JIDs, or everyone (counted apart by WhatsApp).
+fn mentions(content: &wa::Message, own: &[String]) -> bool {
+    content.context_info().is_some_and(|context| {
+        context.non_jid_mentions.unwrap_or(0) > 0
+            || context.mentioned_jid.iter().any(|jid| {
+                jid.parse::<Jid>()
+                    .is_ok_and(|jid| own.contains(&jid.to_non_ad().to_string()))
+            })
     })
 }
 
@@ -1024,6 +1036,7 @@ impl WhatsAppApi for LiveWhatsApp {
                 outgoing: true,
                 sender: None,
                 sender_id: None,
+                mentioned: false,
                 text: text.to_owned(),
                 media: None,
                 preview: None,
@@ -1140,6 +1153,7 @@ impl WhatsAppApi for LiveWhatsApp {
                 outgoing: true,
                 sender: None,
                 sender_id: None,
+                mentioned: false,
                 text: text.to_owned(),
                 media: Some(kind),
                 preview: None,
@@ -1192,6 +1206,7 @@ impl WhatsAppApi for LiveWhatsApp {
                 outgoing: true,
                 sender: None,
                 sender_id: None,
+                mentioned: false,
                 text: String::new(),
                 media: Some(MediaKind::Voice),
                 preview: None,
@@ -1443,6 +1458,38 @@ mod tests {
             .preview,
             None
         );
+    }
+
+    #[test]
+    fn a_group_message_is_direct_when_it_names_the_user_or_everyone() {
+        let own = ["33600000009@s.whatsapp.net".to_owned(), "77@lid".to_owned()];
+        let group = |mentioned: &[&str], everyone: Option<u32>| {
+            let mut context = wa::ContextInfo::default();
+            context.mentioned_jid = mentioned.iter().map(|jid| (*jid).to_owned()).collect();
+            context.non_jid_mentions = everyone;
+            let mut extended = wa::message::ExtendedTextMessage::default();
+            extended.text = Some("Coming?".into());
+            extended.context_info = MessageField::some(context);
+            let mut content = wa::Message::default();
+            content.extended_text_message = MessageField::some(extended);
+            message(
+                "id".into(),
+                "1203630@g.us".into(),
+                false,
+                None,
+                None,
+                7,
+                &content,
+                &own,
+            )
+            .unwrap()
+            .is_direct()
+        };
+        assert!(group(&["33600000009@s.whatsapp.net"], None));
+        assert!(group(&["1@lid", "77@lid"], None));
+        assert!(group(&[], Some(1)));
+        assert!(!group(&["33600000001@s.whatsapp.net"], None));
+        assert!(!group(&[], None));
     }
 
     #[test]

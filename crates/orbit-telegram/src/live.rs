@@ -908,6 +908,7 @@ impl TelegramApi for LiveTelegram {
                     Update::NewMessage(raw) => {
                         return Ok(TelegramEvent::Message(Incoming {
                             chat_name: raw.peer().map(peer_name).unwrap_or_default(),
+                            mentioned: raw.mentioned(),
                             message: self.remember(&raw),
                         }))
                     }

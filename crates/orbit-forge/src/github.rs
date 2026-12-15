@@ -76,6 +76,11 @@ impl From<SearchAnswer> for Vec<WireIssue> {
 }
 
 #[derive(Deserialize)]
+struct WireRepo {
+    full_name: String,
+}
+
+#[derive(Deserialize)]
 struct WireHead {
     sha: String,
 }
@@ -320,6 +325,13 @@ impl GitHub {
                 .query(&[("q", query), ("sort", "updated")])
         })
         .await
+    }
+
+    /// The repositories the user works in, last pushed first.
+    pub async fn repos(&self) -> Result<Vec<String>, ForgeError> {
+        let (repos, _) =
+            pages::<Vec<WireRepo>, _>(INBOX_PAGES, |_| self.get("/user/repos?sort=pushed")).await?;
+        Ok(repos.into_iter().map(|repo| repo.full_name).collect())
     }
 
     /// Open issues and pull requests involving `login`, each once (the strongest reason wins),

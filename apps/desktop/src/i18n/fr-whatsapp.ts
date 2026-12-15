@@ -32,8 +32,8 @@ export const FR_WHATSAPP: Readonly<Record<string, string>> = {
   "Couldn't load older messages.": "Impossible de charger les messages plus anciens.",
   "Older messages can't be kept on this computer.":
     "Les messages plus anciens ne peuvent pas être gardés sur cet ordinateur.",
-  "A message in a chat you haven't muted in WhatsApp.":
-    "Un message dans une conversation que tu n'as pas mise en sourdine dans WhatsApp.",
+  "The rest of the groups you haven't muted in WhatsApp.":
+    "Le reste des groupes que tu n'as pas mis en sourdine dans WhatsApp.",
   "Link a device": "Connecter un appareil",
   "On your phone, open WhatsApp › Settings › Linked devices › Link a device and scan the QR code Orbit shows, or link with your phone number and type the code Orbit gives.":
     "Sur ton téléphone, ouvre WhatsApp › Réglages › Appareils connectés › Connecter un appareil et scanne le QR code qu'Orbit affiche, ou connecte-toi avec ton numéro et tape le code qu'Orbit donne.",

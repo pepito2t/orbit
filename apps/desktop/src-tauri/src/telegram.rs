@@ -189,7 +189,10 @@ fn media_label(locale: Locale, kind: MediaKind) -> &'static str {
 }
 
 /// The banner for a new message: the chat as title, the sender first in a group.
-fn notice(locale: Locale, chat_name: &str, message: &Message) -> Notice {
+fn notice(locale: Locale, incoming: &Incoming) -> Notice {
+    let Incoming {
+        chat_name, message, ..
+    } = incoming;
     let text = match (message.text.trim(), message.media) {
         ("", Some(kind)) => media_label(locale, kind).to_owned(),
         (text, _) => text.to_owned(),
@@ -199,10 +202,14 @@ fn notice(locale: Locale, chat_name: &str, message: &Message) -> Notice {
         _ => text,
     };
     Notice {
-        kind: NotificationKind::TelegramMessage,
+        kind: if incoming.is_direct() {
+            NotificationKind::TelegramDirect
+        } else {
+            NotificationKind::TelegramMessage
+        },
         block_id: None,
         dedupe_key: format!("telegram:{}:{}", message.chat, message.id),
-        title: chat_name.to_owned(),
+        title: chat_name.clone(),
         body,
         data: NoticeData {
             chat: Some(message.chat.to_string()),
@@ -321,7 +328,7 @@ fn listen(app: &AppHandle, generation: u64) {
                     changed(&app, Some(incoming.message.chat));
                     if notify {
                         let locale = notifications::locale(&store).await;
-                        let notice = notice(locale, &incoming.chat_name, &incoming.message);
+                        let notice = notice(locale, &incoming);
                         notifications::notify(&app, &store, vec![notice]).await;
                     }
                 }
@@ -600,6 +607,7 @@ fn record_sent(app: &AppHandle, state: &TelegramState, chat: i64, sent: Message)
         .unwrap_or_default();
     state.record(&Incoming {
         chat_name: name,
+        mentioned: false,
         message: sent.clone(),
     });
     changed(app, Some(chat));
@@ -1186,6 +1194,11 @@ mod tests {
 
     #[test]
     fn a_banner_names_the_chat_and_the_sender_in_a_group() {
+        let incoming = |chat_name: &str, mentioned: bool, message: &Message| Incoming {
+            chat_name: chat_name.into(),
+            mentioned,
+            message: message.clone(),
+        };
         let message = Message {
             id: 7,
             chat: -10042,
@@ -1199,18 +1212,26 @@ mod tests {
             file: None,
             at: 0,
         };
-        let group = notice(Locale::Fr, "Climbing club", &message);
+        let group = notice(Locale::Fr, &incoming("Climbing club", false, &message));
+        assert_eq!(group.kind, NotificationKind::TelegramMessage);
+        assert_eq!(
+            notice(Locale::Fr, &incoming("Climbing club", true, &message)).kind,
+            NotificationKind::TelegramDirect
+        );
         assert_eq!(group.title, "Climbing club");
         assert_eq!(group.body, "Ana: Photo");
         assert_eq!(group.dedupe_key, "telegram:-10042:7");
         assert_eq!(group.data.chat.as_deref(), Some("-10042"));
 
         let direct = Message {
+            chat: 42,
             sender: Some("Ana".into()),
             text: "On my way".into(),
             media: None,
             ..message
         };
-        assert_eq!(notice(Locale::En, "Ana", &direct).body, "On my way");
+        let direct = notice(Locale::En, &incoming("Ana", false, &direct));
+        assert_eq!(direct.body, "On my way");
+        assert_eq!(direct.kind, NotificationKind::TelegramDirect);
     }
 }

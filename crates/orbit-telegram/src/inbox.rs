@@ -156,6 +156,7 @@ mod tests {
     fn incoming(message: Message) -> Incoming {
         Incoming {
             chat_name: "Someone new".into(),
+            mentioned: false,
             message,
         }
     }

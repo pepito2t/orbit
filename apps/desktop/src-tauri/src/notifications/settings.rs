@@ -56,8 +56,12 @@ pub enum NotificationKind {
     ForgeAssigned,
     #[serde(rename = "forge.merged")]
     ForgeMerged,
+    #[serde(rename = "telegram.direct")]
+    TelegramDirect,
     #[serde(rename = "telegram.message")]
     TelegramMessage,
+    #[serde(rename = "whatsapp.direct")]
+    WhatsAppDirect,
     #[serde(rename = "whatsapp.message")]
     WhatsAppMessage,
     #[serde(rename = "agent.confirm")]
@@ -75,7 +79,7 @@ pub enum NotificationKind {
 use NotificationKind as K;
 
 impl NotificationKind {
-    pub const ALL: [NotificationKind; 24] = [
+    pub const ALL: [NotificationKind; 26] = [
         K::MailImportant,
         K::MailDirect,
         K::MailVip,
@@ -93,7 +97,9 @@ impl NotificationKind {
         K::ForgeMentioned,
         K::ForgeAssigned,
         K::ForgeMerged,
+        K::TelegramDirect,
         K::TelegramMessage,
+        K::WhatsAppDirect,
         K::WhatsAppMessage,
         K::AgentConfirm,
         K::AgentDone,
@@ -121,7 +127,9 @@ impl NotificationKind {
             K::ForgeMentioned => "forge.mentioned",
             K::ForgeAssigned => "forge.assigned",
             K::ForgeMerged => "forge.merged",
+            K::TelegramDirect => "telegram.direct",
             K::TelegramMessage => "telegram.message",
+            K::WhatsAppDirect => "whatsapp.direct",
             K::WhatsAppMessage => "whatsapp.message",
             K::AgentConfirm => "agent.confirm",
             K::AgentDone => "agent.done",
@@ -299,6 +307,19 @@ impl NotificationSettings {
         }
         let mut settings: NotificationSettings =
             serde_json::from_value(value.clone()).unwrap_or_default();
+        // One rule covered every message of a chat app before: what it said still holds for both.
+        for (direct, message) in [
+            (K::TelegramDirect, K::TelegramMessage),
+            (K::WhatsAppDirect, K::WhatsAppMessage),
+        ] {
+            if !settings.rules.iter().any(|rule| rule.kind == direct) {
+                let rule = KindRule {
+                    kind: direct,
+                    ..settings.rule(message)
+                };
+                settings.rules.push(rule);
+            }
+        }
         settings.rules = NotificationKind::ALL
             .iter()
             .map(|kind| settings.rule(*kind))
@@ -425,6 +446,26 @@ mod tests {
             Delivery::System
         );
         assert_eq!(settings.rule(K::ForgeCiFailed).delivery, Delivery::System);
+    }
+
+    #[test]
+    fn a_chat_app_turned_off_before_direct_messages_existed_stays_off() {
+        let settings = NotificationSettings::from_stored(serde_json::json!({
+            "rules": [{ "kind": "whatsapp.message", "delivery": "muted", "sound": true }]
+        }));
+        assert_eq!(settings.rule(K::WhatsAppDirect).delivery, Delivery::Muted);
+        assert!(settings.rule(K::WhatsAppDirect).sound);
+        assert_eq!(settings.rule(K::TelegramDirect).delivery, Delivery::System);
+        let mentions_only = NotificationSettings::from_stored(serde_json::json!({
+            "rules": [
+                { "kind": "whatsapp.direct", "delivery": "system", "sound": false },
+                { "kind": "whatsapp.message", "delivery": "muted", "sound": false }
+            ]
+        }));
+        assert_eq!(
+            mentions_only.rule(K::WhatsAppDirect).delivery,
+            Delivery::System
+        );
     }
 
     #[test]

@@ -240,6 +240,11 @@ async fn refused_or_signed_out(response: reqwest::Response, refusal: &str) -> Fo
     }
 }
 
+#[derive(Deserialize)]
+struct WireProject {
+    path_with_namespace: String,
+}
+
 /// `https://gitlab.com/group/project/-/merge_requests/5` → `group/project`. `api` is the
 /// API address: a GitLab served under a sub-path (`https://corp/gitlab`) keeps it out of the repo.
 fn repo_of(web_url: &str, api: &str) -> String {
@@ -331,6 +336,20 @@ impl GitLab {
 
     async fn list(&self, path: &str) -> Result<(Vec<WireItem>, bool), ForgeError> {
         pages::<Vec<WireItem>, _>(INBOX_PAGES, |_| self.get(path)).await
+    }
+
+    /// The projects the user is a member of, last active first.
+    pub async fn repos(&self) -> Result<Vec<String>, ForgeError> {
+        let (projects, _) = pages::<Vec<WireProject>, _>(INBOX_PAGES, |_| {
+            self.get(
+                "/projects?membership=true&archived=false&simple=true&order_by=last_activity_at",
+            )
+        })
+        .await?;
+        Ok(projects
+            .into_iter()
+            .map(|project| project.path_with_namespace)
+            .collect())
     }
 
     /// Open merge requests and issues involving `login`, each once, with pipeline states.
