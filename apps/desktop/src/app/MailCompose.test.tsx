@@ -6,6 +6,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { writeSetting } from "../settings/settings-file";
 import { handleDrop } from "./drop";
 import { MailCompose, reopenDraft } from "./MailCompose";
+// Loaded on demand by the composer: loading it here first keeps the tests from waiting for it.
+import "./MailEditor";
 import { composing, SAVE_DELAY_MS, setComposing, setSignature, UNDO_SEND } from "./mail";
 import { mailBody, textToHtml } from "./mail-body";
 import { tomorrowAt } from "./reminders";
