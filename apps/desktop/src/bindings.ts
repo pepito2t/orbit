@@ -600,8 +600,10 @@ export const commands = {
 	telegramSend: (chat: number | null, text: string, replyTo: number | null, options?: InvokeOptions) => __TAURI_INVOKE<TelegramMessage_Serialize>("telegram_send", { chat, text, replyTo }, options),
 	/**  The user's reaction to a message, replacing theirs; an empty `emoji` takes it back. */
 	telegramReact: (chat: number | null, message: number, emoji: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("telegram_react", { chat, message, emoji }, options),
-	/**  A message's media, downloaded the first time it is asked for. */
+	/**  A message's media, to show it. */
 	telegramMedia: (chat: number | null, message: number, options?: InvokeOptions) => __TAURI_INVOKE<MessageMedia_Serialize>("telegram_media", { chat, message }, options),
+	/**  Downloads a message's media; returns its key, to open or save it. */
+	telegramMediaFile: (chat: number | null, message: number, options?: InvokeOptions) => __TAURI_INVOKE<string>("telegram_media_file", { chat, message }, options),
 	/**
 	 *  Sends a file the user picked or dropped: a small image as a photo, anything else as a
 	 *  document; `caption` is the composer's text. A JPEG, PNG, HEIC or WebP goes without its
@@ -636,9 +638,20 @@ export const commands = {
 	whatsappOlder: (chat: string, before: string | null, options?: InvokeOptions) => __TAURI_INVOKE<WhatsAppOlder_Serialize>("whatsapp_older", { chat, before }, options),
 	whatsappSend: (chat: string, text: string, replyTo: string | null, options?: InvokeOptions) => __TAURI_INVOKE<WhatsAppMessage_Serialize>("whatsapp_send", { chat, text, replyTo }, options),
 	whatsappReact: (chat: string, message: string, emoji: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("whatsapp_react", { chat, message, emoji }, options),
+	/**  A message's media, to show it. Chats ask for it as they show, so the phone is left alone. */
 	whatsappMedia: (chat: string, message: string, options?: InvokeOptions) => __TAURI_INVOKE<MessageMedia_Serialize>("whatsapp_media", { chat, message }, options),
-	/**  Opens a cached media with the system's app for it. */
-	messageMediaOpen: (key: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("message_media_open", { key }, options),
+	/**
+	 *  Downloads a message's media, the user having asked for it; returns its key, to open or save
+	 *  it.
+	 */
+	whatsappMediaFile: (chat: string, message: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("whatsapp_media_file", { chat, message }, options),
+	/**  Saves a copy of a cached media in Downloads, under a free name; returns that name. */
+	messageMediaDownload: (key: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("message_media_download", { key }, options),
+	/**
+	 *  Opens a cached media with the system's app for it. `false`, and nothing opened, when its type
+	 *  could run code and the user has not `confirmed`.
+	 */
+	messageMediaOpen: (key: string, confirmed: boolean, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("message_media_open", { key, confirmed }, options),
 	/**  Saves a copy of a cached media where the user chooses; `false` when they cancel. */
 	messageMediaSave: (key: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("message_media_save", { key }, options),
 	/**  Sends a file the user picked or dropped: a photo with `caption` under it, or a file. */
@@ -2498,7 +2511,7 @@ export type MessageMedia = MessageMedia_Serialize | MessageMedia_Deserialize;
 
 /**  A message's media, ready for the window. */
 export type MessageMedia_Deserialize = {
-	/**  The cached file's name, to open or save it. */
+	/**  Names the cached file, to open or save it. */
 	key: string,
 	mime: string,
 	/**  A `data:` URL, unless the file is too large to show. */
@@ -2507,7 +2520,7 @@ export type MessageMedia_Deserialize = {
 
 /**  A message's media, ready for the window. */
 export type MessageMedia_Serialize = {
-	/**  The cached file's name, to open or save it. */
+	/**  Names the cached file, to open or save it. */
 	key: string,
 	mime: string,
 	/**  A `data:` URL, unless the file is too large to show. */
@@ -3359,6 +3372,25 @@ export type TelegramChat_Serialize = {
 	phone: string | null,
 };
 
+/**  What is known of a media before it is downloaded. */
+export type TelegramFile = TelegramFile_Serialize | TelegramFile_Deserialize;
+
+/**  What is known of a media before it is downloaded. */
+export type TelegramFile_Deserialize = {
+	/**  As its sender named it: not safe as a path. */
+	name?: string | null,
+	/**  Bytes. */
+	size: number | null,
+};
+
+/**  What is known of a media before it is downloaded. */
+export type TelegramFile_Serialize = {
+	/**  As its sender named it: not safe as a path. */
+	name: string | null,
+	/**  Bytes. */
+	size: number | null,
+};
+
 /**  What a message holds besides its text. The media is downloaded only when shown. */
 export type TelegramMedia = "photo" | "video" | "audio" | "voice" | "sticker" | "file" | "location" | "contact" | "poll" | 
 /**  A service message: someone joined, a message was pinned… */
@@ -3383,6 +3415,8 @@ export type TelegramMessage_Deserialize = {
 	reactions: TelegramReaction[],
 	/**  A voice message's length and waveform, from the message itself. */
 	voice?: TelegramVoice | null,
+	/**  The media as a file, when Orbit can download it. */
+	file?: TelegramFile_Deserialize | null,
 	/**  Unix seconds. */
 	at: number | null,
 };
@@ -3402,6 +3436,8 @@ export type TelegramMessage_Serialize = {
 	reactions: TelegramReaction[],
 	/**  A voice message's length and waveform, from the message itself. */
 	voice: TelegramVoice | null,
+	/**  The media as a file, when Orbit can download it. */
+	file: TelegramFile_Serialize | null,
 	/**  Unix seconds. */
 	at: number | null,
 };
@@ -3686,6 +3722,25 @@ export type WhatsAppChat_Serialize = {
 /**  How far a sent message got, in order: a later step never goes back. */
 export type WhatsAppDelivery = "sent" | "delivered" | "read";
 
+/**  What the window knows of a media before it is downloaded. */
+export type WhatsAppFile = WhatsAppFile_Serialize | WhatsAppFile_Deserialize;
+
+/**  What the window knows of a media before it is downloaded. */
+export type WhatsAppFile_Deserialize = {
+	/**  As its sender named it: not safe as a path. */
+	name?: string | null,
+	/**  Bytes. */
+	size: number | null,
+};
+
+/**  What the window knows of a media before it is downloaded. */
+export type WhatsAppFile_Serialize = {
+	/**  As its sender named it: not safe as a path. */
+	name: string | null,
+	/**  Bytes. */
+	size: number | null,
+};
+
 /**  Why a page of older messages came back empty. */
 export type WhatsAppHistoryEnd = 
 /**  The phone has nothing older: this is the start of the conversation. */
@@ -3735,6 +3790,11 @@ export type WhatsAppMessage_Deserialize = {
 	reply?: WhatsAppQuote_Deserialize | null,
 	/**  A photo's or video's small JPEG preview, base64. */
 	thumbnail?: string | null,
+	/**
+	 *  How to download the media. The window gets only its name and size, and asks for it by
+	 *  message.
+	 */
+	file?: WhatsAppFile_Deserialize | null,
 	reactions: WhatsAppReaction[],
 	/**  How far one of the user's messages got; `None` for received ones. */
 	status?: WhatsAppDelivery | null,
@@ -3760,6 +3820,11 @@ export type WhatsAppMessage_Serialize = {
 	reply: WhatsAppQuote_Serialize | null,
 	/**  A photo's or video's small JPEG preview, base64. */
 	thumbnail: string | null,
+	/**
+	 *  How to download the media. The window gets only its name and size, and asks for it by
+	 *  message.
+	 */
+	file: WhatsAppFile_Serialize | null,
 	reactions: WhatsAppReaction[],
 	/**  How far one of the user's messages got; `None` for received ones. */
 	status: WhatsAppDelivery | null,

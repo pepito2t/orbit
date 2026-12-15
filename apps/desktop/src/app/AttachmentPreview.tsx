@@ -29,6 +29,8 @@ interface AttachmentPreviewProps {
   files: HandedFile[] | null;
   chatName: string;
   caption: string;
+  /** An earlier send is still going. */
+  sending: boolean;
   onSend: (files: HandedFile[]) => void;
   onCancel: () => void;
 }
@@ -87,8 +89,9 @@ export function AttachmentPreview(props: AttachmentPreviewProps): JSX.Element {
           <button
             type="button"
             autofocus
+            disabled={props.sending}
             onClick={send}
-            class="h-8 rounded-md bg-accent px-3 text-accent-contrast"
+            class="h-8 rounded-md bg-accent px-3 text-accent-contrast disabled:opacity-50"
           >
             {t("Send")}
           </button>

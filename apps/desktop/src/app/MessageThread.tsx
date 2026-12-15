@@ -42,7 +42,7 @@ import { AttachmentPreview, createPendingFiles } from "./AttachmentPreview";
 import { dropHover, dropZone } from "./drop";
 import { errorMessage } from "./errors";
 import { openExternal } from "./links";
-import { type LoadMedia, MediaContent } from "./MediaContent";
+import { downloadMedia, type FetchMedia, type LoadMedia, MediaContent } from "./MediaContent";
 import { MessageActions, QuoteCard, ReactionRow, ReplyLabel } from "./MessageActions";
 import {
   chatTime,
@@ -263,9 +263,23 @@ function Bubble(props: {
   onShowQuote?: () => void;
   onReply: () => void;
   onReact: (emoji: string) => void;
+  onDownload: () => Promise<void>;
   loadMedia?: LoadMedia;
+  fetchMedia?: FetchMedia;
 }): JSX.Element {
   const message = () => props.item.message;
+  const actions = () => (
+    <MessageActions
+      onReply={props.onReply}
+      onReact={props.onReact}
+      // A document's card has its own Download button.
+      onDownload={
+        props.fetchMedia && message().file && message().media !== "file"
+          ? props.onDownload
+          : undefined
+      }
+    />
+  );
   const mine = () => message().outgoing;
   const theirsInGroup = () => props.group && !mine();
   const sender = () => message().sender ?? "";
@@ -299,9 +313,7 @@ function Bubble(props: {
             </Show>
           </div>
         </Show>
-        <Show when={mine()}>
-          <MessageActions onReply={props.onReply} onReact={props.onReact} />
-        </Show>
+        <Show when={mine()}>{actions()}</Show>
         <div
           class="flex min-w-0 max-w-[min(25rem,100%)] flex-col"
           classList={{ "items-end": mine(), "w-full": !mine() && !message().media }}
@@ -356,6 +368,7 @@ function Bubble(props: {
                     <MediaContent
                       message={message()}
                       load={load()}
+                      fetch={props.fetchMedia}
                       fallback={<MediaChip media={media()} />}
                     />
                   )}
@@ -368,9 +381,7 @@ function Bubble(props: {
             <Show when={message().preview}>{(preview) => <PreviewCard preview={preview()} />}</Show>
           </MessageBubble>
         </div>
-        <Show when={!mine()}>
-          <MessageActions onReply={props.onReply} onReact={props.onReact} />
-        </Show>
+        <Show when={!mine()}>{actions()}</Show>
       </div>
     </Show>
   );
@@ -414,6 +425,7 @@ function Thread(props: {
   onReply: (message: ThreadMessage) => void;
   onReact: (message: ThreadMessage, emoji: string) => void;
   loadMedia?: LoadMedia;
+  fetchMedia?: FetchMedia;
   /** A message to scroll to and mark, e.g. a search result; a new object each time. */
   reveal?: { id: string } | null;
 }): JSX.Element {
@@ -452,11 +464,25 @@ function Thread(props: {
     ),
   );
 
+  const download = async (message: ThreadMessage) => {
+    if (!props.fetchMedia) return;
+    try {
+      await downloadMedia(message, props.fetchMedia);
+    } catch (failure) {
+      showError(failure, t("Couldn't download the file."));
+    }
+  };
+
   const menuFor = (key: string): RowMenuItem[][] => {
     const message = byId().get(key);
     if (!message || message.media === "service") return [];
     return [
-      [{ label: t("Reply"), run: () => props.onReply(message) }],
+      [
+        { label: t("Reply"), run: () => props.onReply(message) },
+        ...(props.fetchMedia && message.file
+          ? [{ label: t("Download"), run: () => void download(message) }]
+          : []),
+      ],
       QUICK_REACTIONS.map((emoji) => ({
         label: t("React with {emoji}", { emoji }),
         run: () => props.onReact(message, emoji),
@@ -585,7 +611,9 @@ function Thread(props: {
                               }
                               onReply={() => props.onReply(message())}
                               onReact={(emoji) => props.onReact(message(), emoji)}
+                              onDownload={() => download(message())}
                               loadMedia={props.loadMedia}
+                              fetchMedia={props.fetchMedia}
                             />
                           );
                         }}
@@ -682,19 +710,27 @@ function Composer(props: {
     if (target) dropZone(target, (paths) => void files.review(commands.droppedFiles(paths)));
   });
 
+  /** Takes what was sent out of the chat's field, keeping what was typed since. */
+  const clearSent = (chat: string, sent: string) => {
+    const rest = (typed: string) =>
+      typed.trimStart().startsWith(sent) ? typed.trimStart().slice(sent.length).trimStart() : typed;
+    if (chat === current) setText(rest);
+    else saveDraft(chat, rest(draft(chat)));
+  };
+
   /** Each file goes in turn; the composer's text is the first one's caption. */
   const sendFiles = async (handed: HandedFile[]) => {
-    files.close();
     if (sending()) return;
+    files.close();
     setSending(true);
+    // The files go to this chat, also when another one opens meanwhile.
+    const { chatKey, onSendFile } = props;
     try {
       let caption = text().trim();
       for (const file of handed) {
-        await props.onSendFile(file.path, caption);
-        if (caption) {
-          caption = "";
-          setText("");
-        }
+        await onSendFile(file.path, caption);
+        if (caption) clearSent(chatKey, caption);
+        caption = "";
       }
     } catch (failure) {
       showError(failure, t("Couldn't send the file."));
@@ -707,9 +743,10 @@ function Composer(props: {
     const message = text().trim();
     if (!message || sending()) return;
     setSending(true);
+    const { chatKey } = props;
     try {
       await props.onSend(message);
-      setText("");
+      clearSent(chatKey, message);
     } catch (failure) {
       showError(failure, t("Couldn't send the message."));
     } finally {
@@ -796,6 +833,7 @@ function Composer(props: {
         files={files.pending()}
         chatName={props.chatName}
         caption={text().trim()}
+        sending={sending()}
         onSend={(handed) => void sendFiles(handed)}
         onCancel={files.close}
       />
@@ -987,12 +1025,15 @@ export function ChatPane(props: {
   attachLabel: string;
   /** `replyTo` is the answered message's id. */
   onSend: (text: string, replyTo: string | number | null) => Promise<unknown>;
+  /** Read once per send, so it must keep to the chat it was made for. */
   onSendFile: (path: string, caption: string) => Promise<unknown>;
   onSendVoice: (pcm: string) => Promise<unknown>;
   /** An empty `emoji` takes the user's reaction back. */
   onReact: (message: ThreadMessage, emoji: string) => Promise<unknown>;
   /** Without it, media show as a word. */
   loadMedia?: LoadMedia;
+  /** Without it, media can't be opened or saved from the thread. */
+  fetchMedia?: FetchMedia;
   /** The chat's messages holding a text, newest first. */
   onSearch: (query: string) => Promise<readonly ThreadMessage[]>;
 }): JSX.Element {
@@ -1149,6 +1190,7 @@ export function ChatPane(props: {
         onReply={(message) => setReplying(asQuote(message))}
         onReact={react}
         loadMedia={props.loadMedia}
+        fetchMedia={props.fetchMedia}
         reveal={reveal()}
       />
       <Composer

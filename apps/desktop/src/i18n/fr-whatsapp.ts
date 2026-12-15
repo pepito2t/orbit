@@ -67,6 +67,8 @@ export const FR_WHATSAPP: Readonly<Record<string, string>> = {
   "The message is gone.": "Le message n'existe plus.",
   "This media can't be downloaded any more: open it on your phone.":
     "Ce média ne peut plus être téléchargé : ouvre-le sur ton téléphone.",
+  "WhatsApp no longer has this media: use Download to ask your phone for it.":
+    "WhatsApp n'a plus ce média : utilise Télécharger pour le demander à ton téléphone.",
   "Call in {app}": "Appeler dans {app}",
   "Video call in {app}": "Appel vidéo dans {app}",
   "Opens the chat in {app}, to call from there":

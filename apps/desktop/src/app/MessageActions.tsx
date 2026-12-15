@@ -1,4 +1,5 @@
 import { Popover } from "@kobalte/core/popover";
+import Download from "lucide-solid/icons/download";
 import HeartPlus from "lucide-solid/icons/heart-plus";
 import Reply from "lucide-solid/icons/reply";
 import X from "lucide-solid/icons/x";
@@ -8,16 +9,24 @@ import { iconButton } from "../ui/inputs";
 import { QUICK_REACTIONS, type ThreadQuote, type ThreadReaction } from "./messaging";
 import { mediaLabel } from "./telegram";
 
-/** The buttons beside a bubble, shown on hover: reply, and react from a few common emoji. */
+/** The buttons beside a bubble, shown on hover: reply, react from a few common emoji, download. */
 export function MessageActions(props: {
   onReply: () => void;
   onReact: (emoji: string) => void;
+  /** For a message whose media can be saved. */
+  onDownload?: () => Promise<void>;
 }): JSX.Element {
   const [picking, setPicking] = createSignal(false);
+  const [downloading, setDownloading] = createSignal(false);
+  const download = async () => {
+    setDownloading(true);
+    await props.onDownload?.();
+    setDownloading(false);
+  };
   return (
     <div
       class="flex shrink-0 items-center self-center opacity-0 group-hover:opacity-100 focus-within:opacity-100"
-      classList={{ "opacity-100": picking() }}
+      classList={{ "opacity-100": picking() || downloading() }}
     >
       <button
         type="button"
@@ -53,6 +62,19 @@ export function MessageActions(props: {
           </Popover.Content>
         </Popover.Portal>
       </Popover>
+      <Show when={props.onDownload}>
+        <button
+          type="button"
+          aria-label={t("Download")}
+          title={t("Download")}
+          aria-busy={downloading()}
+          disabled={downloading()}
+          onClick={() => void download()}
+          class={`${iconButton} size-7`}
+        >
+          <Download size={14} />
+        </button>
+      </Show>
     </div>
   );
 }

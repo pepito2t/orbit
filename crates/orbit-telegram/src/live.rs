@@ -19,7 +19,7 @@ use tokio::sync::mpsc;
 
 use crate::{
     pack_waveform, session, unpack_waveform, Attachment, BoxFuture, Chat, ChatQuery, Downloaded,
-    Incoming, MediaKind, Message, Presence, Quote, Reaction, SignInStep, TelegramApi,
+    FileInfo, Incoming, MediaKind, Message, Presence, Quote, Reaction, SignInStep, TelegramApi,
     TelegramError, TelegramEvent, Upload, Voice, MEDIA_LIMIT,
 };
 
@@ -194,6 +194,31 @@ fn media_kind(media: Option<Media>) -> Option<MediaKind> {
     Some(kind)
 }
 
+/// The name and size of a media Orbit can download: a photo, or a document still on Telegram.
+fn file_info(media: Option<&Media>) -> Option<FileInfo> {
+    let document = match media? {
+        Media::Photo(photo) => {
+            return Some(FileInfo {
+                name: None,
+                size: u64::try_from(photo.size()?).ok()?,
+            })
+        }
+        Media::Document(document) => document,
+        Media::Sticker(sticker) => &sticker.document,
+        _ => return None,
+    };
+    let tl::enums::Document::Document(raw) = document.raw.document.as_ref()? else {
+        return None;
+    };
+    Some(FileInfo {
+        name: raw.attributes.iter().find_map(|attribute| match attribute {
+            tl::enums::DocumentAttribute::Filename(name) => Some(name.file_name.clone()),
+            _ => None,
+        }),
+        size: u64::try_from(raw.size).unwrap_or(0),
+    })
+}
+
 /// A voice message's length and waveform, as its document says.
 fn voice(media: Option<Media>) -> Option<Voice> {
     let Some(Media::Document(document)) = media else {
@@ -238,6 +263,7 @@ fn message(raw: &RawMessage) -> Message {
             _ => Vec::new(),
         },
         voice: voice(raw.media()),
+        file: file_info(raw.media().as_ref()),
         at: raw.date().as_second(),
     }
 }
@@ -682,12 +708,12 @@ impl TelegramApi for LiveTelegram {
                 .get_messages_by_id(peer, &[message])
                 .await
                 .map_err(invocation)?;
-            let media = found
+            let raw = found
                 .into_iter()
                 .flatten()
                 .next()
-                .and_then(|raw| raw.media())
                 .ok_or(TelegramError::NoMedia)?;
+            let media = raw.media().ok_or(TelegramError::NoMedia)?;
             let mime = match &media {
                 Media::Photo(_) => Some("image/jpeg"),
                 Media::Document(document) => document.mime_type(),
@@ -707,7 +733,12 @@ impl TelegramApi for LiveTelegram {
                     return Err(TelegramError::MediaTooLarge);
                 }
             }
-            Ok(Downloaded { bytes, mime })
+            Ok(Downloaded {
+                bytes,
+                mime,
+                name: file_info(Some(&media)).and_then(|file| file.name),
+                sent_at: raw.date().as_second(),
+            })
         })
     }
 
@@ -1012,6 +1043,51 @@ mod tests {
                 unread: 0
             })
         );
+    }
+
+    #[test]
+    fn a_document_gives_its_name_and_size_until_telegram_drops_it() {
+        let media = |document| {
+            Media::Document(grammers_client::media::Document::from_raw_media(
+                tl::types::MessageMediaDocument {
+                    nopremium: false,
+                    spoiler: false,
+                    video: false,
+                    round: false,
+                    voice: false,
+                    document,
+                    alt_documents: None,
+                    video_cover: None,
+                    video_timestamp: None,
+                    ttl_seconds: None,
+                },
+            ))
+        };
+        let plan = media(Some(tl::enums::Document::Document(tl::types::Document {
+            id: 1,
+            access_hash: 1,
+            file_reference: Vec::new(),
+            date: 0,
+            mime_type: "application/pdf".into(),
+            size: 1234,
+            thumbs: None,
+            video_thumbs: None,
+            dc_id: 2,
+            attributes: vec![tl::enums::DocumentAttribute::Filename(
+                tl::types::DocumentAttributeFilename {
+                    file_name: "Plan.pdf".into(),
+                },
+            )],
+        })));
+        assert_eq!(
+            file_info(Some(&plan)),
+            Some(FileInfo {
+                name: Some("Plan.pdf".into()),
+                size: 1234
+            })
+        );
+        assert_eq!(file_info(Some(&media(None))), None);
+        assert_eq!(file_info(None), None);
     }
 
     #[test]

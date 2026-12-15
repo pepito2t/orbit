@@ -1,6 +1,8 @@
 import { fireEvent, render, screen, waitFor, within } from "@solidjs/testing-library";
+import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { createSignal } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
+import { handleDrop } from "./drop";
 import { openExternal } from "./links";
 import { ChatPane } from "./MessageThread";
 import type { ThreadMessage } from "./messaging";
@@ -33,6 +35,9 @@ function renderPane(
     onReact?: (message: ThreadMessage, emoji: string) => Promise<unknown>;
     onSearch?: (query: string) => Promise<readonly ThreadMessage[]>;
     onSendVoice?: (pcm: string) => Promise<unknown>;
+    /** Sends to the chat it is called for, as the views do. */
+    sendFileTo?: (chat: string) => (path: string, caption: string) => Promise<unknown>;
+    fetchMedia?: (message: ThreadMessage) => Promise<string>;
   } = {},
 ) {
   const [list, setList] = createSignal(messages);
@@ -49,10 +54,12 @@ function renderPane(
       empty="Nothing yet"
       attachLabel="Attach a file"
       onSend={handlers.onSend ?? (async () => null)}
-      onSendFile={async () => null}
+      onSendFile={(handlers.sendFileTo ?? (() => async () => null))(chat())}
       onSendVoice={handlers.onSendVoice ?? (async () => null)}
       onReact={handlers.onReact ?? (async () => null)}
       onSearch={handlers.onSearch ?? (async () => [])}
+      loadMedia={() => new Promise(() => {})}
+      fetchMedia={handlers.fetchMedia}
     />
   ));
   return { setList, setChat };
@@ -282,5 +289,80 @@ describe("ChatPane", () => {
     fireEvent.click(screen.getByRole("button", { name: "Record a voice message" }));
     await waitFor(() => expect(toast()?.message).toMatch(/Allow it in System Settings/));
     expect(screen.queryByRole("group", { name: "Recording" })).toBeNull();
+  });
+
+  it("downloads a media from the button beside its bubble, and says when it can't", async () => {
+    mockIPC((command) => (command === "message_media_download" ? "Crag.jpg" : null));
+    const fetchMedia = vi
+      .fn<(message: ThreadMessage) => Promise<string>>()
+      .mockResolvedValueOnce("telegram-1-1")
+      .mockRejectedValueOnce({ kind: "invalid", message: "Telegram unreachable." });
+    renderPane(
+      [
+        message(1, { media: "photo", file: { name: null, size: 10 } }),
+        message(2),
+        message(3, { media: "location" }),
+      ],
+      true,
+      { fetchMedia },
+    );
+    // Only the photo has something to save.
+    const button = screen.getByRole("button", { name: "Download" });
+    fireEvent.click(button);
+    await waitFor(() => expect(toast()?.message).toBe("Saved to Downloads: Crag.jpg"));
+    await waitFor(() => expect(button.hasAttribute("disabled")).toBe(false));
+    fireEvent.click(button);
+    await waitFor(() => expect(toast()?.message).toBe("Telegram unreachable."));
+    clearMocks();
+  });
+
+  it("sends every dropped file to the chat it was dropped on, keeping what is typed since", async () => {
+    mockIPC((command, args) =>
+      command === "dropped_files"
+        ? (args as { paths: string[] }).paths.map((path) => ({
+            path,
+            name: path.slice(1),
+            size: 3,
+            keeps_metadata: false,
+          }))
+        : null,
+    );
+    const sent: string[][] = [];
+    let finishFirst = () => {};
+    const { setChat } = renderPane([message(1)], true, {
+      sendFileTo: (chat) => (path, caption) => {
+        sent.push([chat, path, caption]);
+        return sent.length > 1
+          ? Promise.resolve()
+          : new Promise<void>((resolve) => {
+              finishFirst = resolve;
+            });
+      },
+    });
+    const field = () => screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Message" });
+    fireEvent.input(field(), { target: { value: "Summit" } });
+    const pane = screen.getByRole("region", { name: "Crag" });
+    Object.defineProperty(document, "elementFromPoint", { configurable: true, value: () => pane });
+    handleDrop(["/a.jpg", "/b.pdf", "/c.zip"], 1, 1);
+    Reflect.deleteProperty(document, "elementFromPoint");
+    const preview = await screen.findByRole("dialog", { name: "Send to Crag" });
+    fireEvent.click(within(preview).getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+
+    fireEvent.input(field(), { target: { value: "Summit, and more" } });
+    setChat("chat:other");
+    fireEvent.input(field(), { target: { value: "Elsewhere" } });
+    finishFirst();
+    await waitFor(() =>
+      expect(sent).toEqual([
+        ["chat:1", "/a.jpg", "Summit"],
+        ["chat:1", "/b.pdf", ""],
+        ["chat:1", "/c.zip", ""],
+      ]),
+    );
+    expect(field().value).toBe("Elsewhere");
+    setChat("chat:1");
+    expect(field().value).toBe(", and more");
+    clearMocks();
   });
 });

@@ -1036,37 +1036,50 @@ pub async fn whatsapp_watch(
     client.watch(chat.as_deref()).await.map_err(failed)
 }
 
-/// A message's media, downloaded the first time it is asked for.
-async fn message_media(
+/// A media's type; WhatsApp's usual one for its kind when the message doesn't say.
+fn media_mime(kind: MediaKind, mime: Option<&str>) -> &str {
+    match (mime, kind) {
+        (Some(mime), _) if !mime.is_empty() && mime != "application/octet-stream" => mime,
+        (_, MediaKind::Photo) => "image/jpeg",
+        (_, MediaKind::Video) => "video/mp4",
+        (_, MediaKind::Voice) => "audio/ogg",
+        (_, MediaKind::Sticker) => "image/webp",
+        _ => "application/octet-stream",
+    }
+}
+
+/// A message's media in the cache, downloaded the first time it is asked for. `ask_phone`: see
+/// [`WhatsAppApi::download`].
+async fn media_path(
     state: &WhatsAppState,
     dir: &Path,
     chat: &str,
     message: &str,
-) -> Result<MessageMedia, CommandError> {
+    ask_phone: bool,
+) -> Result<PathBuf, CommandError> {
     let client = state.signed_in_client().map_err(failed)?;
     let target = find_message(state, chat, message)
         .await
         .ok_or_else(|| CommandError::invalid("The message is gone."))?;
-    let (Some(kind), Some(reference)) = (target.media, target.media_ref) else {
+    let (Some(kind), Some(reference)) = (target.media, target.media_ref.as_deref()) else {
         return Err(CommandError::invalid("This message has no media to show."));
     };
-    let stem = media_cache::stem("whatsapp", chat, message);
-    let path = media_cache::cached(dir, &stem, async {
+    let key = media_cache::key("whatsapp", chat, message);
+    media_cache::cached(dir, &key, async {
         let _permit = MEDIA_DOWNLOADS
             .acquire()
             .await
             .map_err(|_| failed(WhatsAppError::Unreachable))?;
-        let bytes = client.download(&reference, kind).await.map_err(failed)?;
-        let mime = reference
-            .mime
-            .clone()
-            .unwrap_or_else(|| "application/octet-stream".to_owned());
-        Ok((bytes, mime))
+        let bytes = client.download(&target, ask_phone).await.map_err(failed)?;
+        let mime = media_mime(kind, reference.mime.as_deref());
+        let name =
+            media_cache::file_name("WhatsApp", reference.file_name.as_deref(), mime, target.at);
+        Ok((bytes, name))
     })
-    .await?;
-    media_cache::media(&path).await
+    .await
 }
 
+/// A message's media, to show it. Chats ask for it as they show, so the phone is left alone.
 #[tauri::command]
 #[specta::specta]
 pub async fn whatsapp_media(
@@ -1075,7 +1088,23 @@ pub async fn whatsapp_media(
     chat: String,
     message: String,
 ) -> Result<MessageMedia, CommandError> {
-    message_media(&state, &media_cache::folder(&app)?, &chat, &message).await
+    let dir = media_cache::folder(&app)?;
+    media_cache::media(&media_path(&state, &dir, &chat, &message, false).await?).await
+}
+
+/// Downloads a message's media, the user having asked for it; returns its key, to open or save
+/// it.
+#[tauri::command]
+#[specta::specta]
+pub async fn whatsapp_media_file(
+    app: AppHandle,
+    state: State<'_, WhatsAppState>,
+    chat: String,
+    message: String,
+) -> Result<String, CommandError> {
+    let dir = media_cache::folder(&app)?;
+    let path = media_path(&state, &dir, &chat, &message, true).await?;
+    Ok(media_cache::key_of(&path))
 }
 
 /// File names from JIDs: digits, letters and dots stay, the rest becomes `_`.
@@ -1263,10 +1292,15 @@ mod tests {
         }
         fn download<'a>(
             &'a self,
-            media: &'a MediaRef,
-            _: MediaKind,
+            message: &'a Message,
+            _: bool,
         ) -> BoxFuture<'a, Result<Vec<u8>, WhatsAppError>> {
-            lock(&self.downloads).push(media.direct_path.clone());
+            lock(&self.downloads).extend(
+                message
+                    .media_ref
+                    .as_ref()
+                    .map(|media| media.direct_path.clone()),
+            );
             Box::pin(async {
                 let now = self.downloading.fetch_add(1, Ordering::SeqCst) + 1;
                 self.most_downloading.fetch_max(now, Ordering::SeqCst);
@@ -1533,11 +1567,53 @@ mod tests {
         state.handle(WhatsAppEvent::Message(message(ANA, "t1", "Hi", false)), NOW);
         let dir = std::env::temp_dir().join(format!("orbit-wa-media-{}", uuid::Uuid::now_v7()));
 
-        let shown = message_media(&state, &dir, ANA, "v1").await.unwrap();
+        let path = media_path(&state, &dir, ANA, "v1", false).await.unwrap();
+        let shown = media_cache::media(&path).await.unwrap();
         assert_eq!(shown.url.as_deref(), Some("data:audio/ogg;base64,AQID"));
-        message_media(&state, &dir, ANA, "v1").await.unwrap();
+        assert_eq!(
+            media_path(&state, &dir, ANA, "v1", true).await.unwrap(),
+            path
+        );
         assert_eq!(*lock(&fake.downloads), ["/v/voice"]);
-        assert!(message_media(&state, &dir, ANA, "t1").await.is_err());
+        assert!(media_path(&state, &dir, ANA, "t1", true).await.is_err());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_document_keeps_its_name_and_a_bare_photo_gets_one() {
+        let (state, _) = signed_in();
+        for (id, kind, mime, file_name) in [
+            (
+                "d1",
+                MediaKind::File,
+                Some("application/pdf"),
+                Some("../Plan.pdf"),
+            ),
+            ("p1", MediaKind::Photo, None, None),
+        ] {
+            let mut received = message(ANA, id, "", false);
+            received.media = Some(kind);
+            received.media_ref = Some(Box::new(MediaRef {
+                direct_path: "/v/file".into(),
+                media_key: String::new(),
+                file_sha256: String::new(),
+                file_enc_sha256: String::new(),
+                file_length: 3,
+                mime: mime.map(str::to_owned),
+                file_name: file_name.map(str::to_owned),
+            }));
+            state.handle(WhatsAppEvent::Message(received), NOW);
+        }
+        let dir = std::env::temp_dir().join(format!("orbit-wa-media-{}", uuid::Uuid::now_v7()));
+
+        let document = media_path(&state, &dir, ANA, "d1", true).await.unwrap();
+        assert_eq!(
+            document,
+            dir.join(media_cache::key("whatsapp", ANA, "d1"))
+                .join("Plan.pdf")
+        );
+        let photo = media_path(&state, &dir, ANA, "p1", true).await.unwrap();
+        assert_eq!(media_cache::media(&photo).await.unwrap().mime, "image/jpeg");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -1561,9 +1637,11 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("orbit-wa-media-{}", uuid::Uuid::now_v7()));
 
         let ids: Vec<String> = (0..8).map(|index| format!("p{index}")).collect();
-        let shown =
-            futures::future::join_all(ids.iter().map(|id| message_media(&state, &dir, ANA, id)))
-                .await;
+        let shown = futures::future::join_all(
+            ids.iter()
+                .map(|id| media_path(&state, &dir, ANA, id, false)),
+        )
+        .await;
         assert!(shown.iter().all(Result::is_ok));
         assert_eq!(lock(&fake.downloads).len(), 8);
         assert!(fake.most_downloading.load(Ordering::SeqCst) <= 3);

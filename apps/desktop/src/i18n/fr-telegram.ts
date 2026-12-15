@@ -81,6 +81,9 @@ export const FR_TELEGRAM: Readonly<Record<string, string>> = {
   "Couldn't react to the message.": "Impossible de réagir au message.",
   Media: "Média",
   "Couldn't save the file.": "Impossible d'enregistrer le fichier.",
+  "Couldn't download the file.": "Impossible de télécharger le fichier.",
+  "Saved to Downloads: {name}": "Enregistré dans Téléchargements : {name}",
+  "File saved": "Fichier enregistré",
   "Couldn't open the file.": "Impossible d'ouvrir le fichier.",
   "Couldn't load the media.": "Impossible de charger le média.",
   "Too large to show here: open or save it.":

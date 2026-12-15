@@ -52,6 +52,9 @@ function TelegramChatPane(props: { chat: TelegramChat }): JSX.Element {
     if (props.chat.unread > 0 && windowFocused()) void markRead();
   });
 
+  const sendFileTo = (chat: number) => (path: string, caption: string) =>
+    commands.telegramSendFile(chat, path, caption);
+
   return (
     <ChatPane
       chatKey={`telegram:${id()}`}
@@ -75,10 +78,11 @@ function TelegramChatPane(props: { chat: TelegramChat }): JSX.Element {
       onSend={(text, replyTo) =>
         commands.telegramSend(id(), text, replyTo === null ? null : Number(replyTo))
       }
-      onSendFile={(path, caption) => commands.telegramSendFile(id(), path, caption)}
+      onSendFile={sendFileTo(id())}
       onSendVoice={(pcm) => commands.telegramSendVoice(id(), pcm)}
       onReact={(message, emoji) => commands.telegramReact(id(), Number(message.id), emoji)}
       loadMedia={(message) => commands.telegramMedia(id(), Number(message.id))}
+      fetchMedia={(message) => commands.telegramMediaFile(id(), Number(message.id))}
       onSearch={(query) => commands.telegramSearch(id(), query)}
     />
   );

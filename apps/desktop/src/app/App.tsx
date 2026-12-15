@@ -228,7 +228,7 @@ export function App(): JSX.Element {
           <div
             role={current().tone === "error" ? "alert" : "status"}
             aria-live={current().tone === "error" ? "assertive" : "polite"}
-            class="fixed bottom-4 left-1/2 z-50 flex -translate-x-1/2 animate-pop-in items-center gap-2.5 rounded-card border bg-elev-2 px-3.5 py-2.5 text-row shadow-menu"
+            class="fixed bottom-4 left-1/2 z-60 flex -translate-x-1/2 animate-pop-in items-center gap-2.5 rounded-card border bg-elev-2 px-3.5 py-2.5 text-row shadow-menu"
             classList={{
               "max-w-md": !current().detail,
               "max-w-xl": !!current().detail,

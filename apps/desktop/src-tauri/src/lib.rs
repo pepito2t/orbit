@@ -40,6 +40,7 @@ mod orchestrator;
 mod plain_files;
 mod providers;
 mod quit;
+mod received_files;
 mod remote_folders;
 mod search;
 mod settings_file;
@@ -354,6 +355,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             telegram::telegram_send,
             telegram::telegram_react,
             telegram::telegram_media,
+            telegram::telegram_media_file,
             telegram::telegram_send_file,
             telegram::telegram_send_voice,
             telegram::telegram_mark_read,
@@ -370,6 +372,8 @@ fn specta_builder() -> Builder<tauri::Wry> {
             whatsapp::whatsapp_send,
             whatsapp::whatsapp_react,
             whatsapp::whatsapp_media,
+            whatsapp::whatsapp_media_file,
+            media_cache::message_media_download,
             media_cache::message_media_open,
             media_cache::message_media_save,
             whatsapp::whatsapp_send_file,

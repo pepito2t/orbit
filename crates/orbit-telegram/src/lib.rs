@@ -80,9 +80,23 @@ pub struct Message {
     pub reactions: Vec<Reaction>,
     /// A voice message's length and waveform, from the message itself.
     pub voice: Option<Voice>,
+    /// The media as a file, when Orbit can download it.
+    pub file: Option<FileInfo>,
     /// Unix seconds.
     #[cfg_attr(feature = "specta", specta(type = f64))]
     pub at: i64,
+}
+
+/// What is known of a media before it is downloaded.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename = "TelegramFile")]
+pub struct FileInfo {
+    /// As its sender named it: not safe as a path.
+    pub name: Option<String>,
+    /// Bytes.
+    #[cfg_attr(feature = "specta", specta(type = f64))]
+    pub size: u64,
 }
 
 /// A voice message's length and the bars to draw, each from 0 to 100.
@@ -260,6 +274,10 @@ pub const MEDIA_LIMIT: usize = 100 * 1024 * 1024;
 pub struct Downloaded {
     pub bytes: Vec<u8>,
     pub mime: String,
+    /// As its sender named it: not safe as a path.
+    pub name: Option<String>,
+    /// Unix seconds.
+    pub sent_at: i64,
 }
 
 /// How a file is sent: as a photo (compressed, shown inline) or as a document (kept as is).

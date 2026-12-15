@@ -2055,6 +2055,8 @@ const telegramSignedIn = (): boolean =>
 const MAYA_CHAT = 5_550_101;
 const TEAM_CHAT = -1_001_234_567;
 const seconds = (minutes: number): number => Math.floor((NOW - minutes * MINUTE) / 1000);
+/** Media Orbit can save, as both networks report them. */
+const DOWNLOADABLE = new Set(["photo", "video", "audio", "voice", "sticker", "file"]);
 const telegramMessage = (
   chat: number,
   id: number,
@@ -2070,6 +2072,7 @@ const telegramMessage = (
   reply: null,
   reactions: [],
   voice: null,
+  file: fields.media && DOWNLOADABLE.has(fields.media) ? { name: null, size: 240_000 } : null,
   at: seconds(minutes),
   ...fields,
 });
@@ -2106,6 +2109,11 @@ const MAYA_MESSAGES: TelegramMessage_Serialize[] = [
   telegramMessage(MAYA_CHAT, 44, 6, {
     text: "Can you send the deck before the pricing workshop?\nI'd like to read it on the train.",
     sender: "Maya Chen",
+  }),
+  telegramMessage(MAYA_CHAT, 46, 4, {
+    media: "file",
+    outgoing: true,
+    file: { name: "Pricing deck.pdf", size: 2_480_000 },
   }),
   telegramMessage(MAYA_CHAT, 45, 2, { media: "voice", outgoing: true, voice: voiceNote(23) }),
 ];
@@ -2201,6 +2209,7 @@ const whatsappMessage = (
   thumbnail: null,
   status: fields.outgoing ? "read" : null,
   voice: null,
+  file: fields.media && DOWNLOADABLE.has(fields.media) ? { name: null, size: 240_000 } : null,
   at: seconds(minutes),
   ...fields,
 });
@@ -2227,6 +2236,11 @@ const CLIMB_MESSAGES: WhatsAppMessage_Serialize[] = [
     media: "photo",
     text: "New rope arrived",
     sender: "Lea",
+  }),
+  whatsappMessage(CLIMB_CHAT, "c5b", 60 * 25 + 59, {
+    media: "file",
+    sender: "Lea",
+    file: { name: "Topo secteur nord.pdf", size: 1_260_000 },
   }),
   whatsappMessage(CLIMB_CHAT, "c6", 60 * 25 + 58, { text: "Shiny", sender: "Lea" }),
   whatsappMessage(CLIMB_CHAT, "c7", 60 * 2, {
@@ -2686,7 +2700,9 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
   telegram_send_voice: () => null,
   telegram_react: () => null,
   telegram_media: () => DEMO_PICTURE,
-  message_media_open: () => null,
+  telegram_media_file: () => DEMO_PICTURE.key,
+  message_media_open: () => true,
+  message_media_download: () => "Pricing deck.pdf",
   open_chat_app: () => null,
   message_media_save: () => false,
   telegram_send_code: () => null,
@@ -2719,6 +2735,8 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
   whatsapp_send: () => null,
   whatsapp_react: () => null,
   whatsapp_media: () => DEMO_PICTURE,
+  whatsapp_media_file: () => DEMO_PICTURE.key,
+  telegram_send_file: () => null,
   whatsapp_send_file: () => null,
   whatsapp_send_voice: () => null,
   whatsapp_sign_in: () => null,
