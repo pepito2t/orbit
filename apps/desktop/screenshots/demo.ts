@@ -2588,6 +2588,12 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
   }),
 
   forge_accounts: () => FORGE_ACCOUNTS,
+  forge_account_repos: () => [
+    { repo: "lumen/site", followed: true },
+    { repo: "orbit/orbit", followed: true },
+    { repo: "lumen/api", followed: false },
+  ],
+  set_forge_repo_followed: () => null,
   forge_inbox: (args) =>
     FORGE_INBOX.filter((item) => !args.account || item.account_id === args.account),
   forge_merge_options: () => ({

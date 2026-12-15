@@ -565,3 +565,30 @@ async fn github_ci_sees_a_failing_check_past_the_first_thirty_and_a_failing_stat
     );
     assert_eq!(ci_of_github(green, quiet).await, Some(CiState::Success));
 }
+
+#[tokio::test]
+async fn repositories_are_listed_by_their_full_name() {
+    let github = serve(Router::new().route(
+        "/user/repos",
+        get(|| async {
+            Json(json!([{ "full_name": "orbit/app" }, { "full_name": "orbit/site" }]))
+        }),
+    ))
+    .await;
+    assert_eq!(
+        GitHub::new(&github, "t").unwrap().repos().await.unwrap(),
+        ["orbit/app", "orbit/site"]
+    );
+    let gitlab = serve(Router::new().route(
+        "/projects",
+        get(|Query(query): Query<HashMap<String, String>>| async move {
+            assert_eq!(query.get("membership").map(String::as_str), Some("true"));
+            Json(json!([{ "path_with_namespace": "ops/tools/infra" }]))
+        }),
+    ))
+    .await;
+    assert_eq!(
+        GitLab::new(&gitlab, "t").unwrap().repos().await.unwrap(),
+        ["ops/tools/infra"]
+    );
+}

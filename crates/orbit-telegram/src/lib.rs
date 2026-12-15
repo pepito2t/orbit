@@ -178,7 +178,17 @@ pub struct Chat {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Incoming {
     pub chat_name: String,
+    /// Names the user, or replies to them.
+    pub mentioned: bool,
     pub message: Message,
+}
+
+impl Incoming {
+    /// Meant for the user: a one-to-one chat (its id is positive), or a mention or a reply to
+    /// them in a group.
+    pub fn is_direct(&self) -> bool {
+        self.message.chat > 0 || self.mentioned
+    }
 }
 
 /// What the live connection reports.

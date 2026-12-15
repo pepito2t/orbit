@@ -277,12 +277,20 @@ impl SqliteForge {
                      in_inbox)
                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                  ON CONFLICT (block_id) DO UPDATE SET
-                     account_id = CASE WHEN forge_items.in_inbox = 1 THEN forge_items.account_id
+                     account_id = CASE WHEN forge_items.in_inbox = 1 AND NOT EXISTS (
+                                           SELECT 1 FROM forge_muted_repos m
+                                           WHERE m.account_id = forge_items.account_id
+                                             AND m.repo = forge_items.repo)
+                                       THEN forge_items.account_id
                                        ELSE excluded.account_id END,
                      repo = excluded.repo, number = excluded.number, state = excluded.state,
                      url = excluded.url, author = excluded.author,
                      author_avatar = excluded.author_avatar,
-                     involvement = CASE WHEN forge_items.in_inbox = 0 AND excluded.in_inbox = 1
+                     involvement = CASE WHEN excluded.in_inbox = 1 AND (forge_items.in_inbox = 0
+                                            OR EXISTS (
+                                                SELECT 1 FROM forge_muted_repos m
+                                                WHERE m.account_id = forge_items.account_id
+                                                  AND m.repo = forge_items.repo))
                                         THEN excluded.involvement
                                         ELSE forge_items.involvement END,
                      ci = excluded.ci, additions = excluded.additions,
@@ -322,16 +330,57 @@ impl SqliteForge {
         Ok(known != 0)
     }
 
-    /// The inbox of one account or all, newest first.
+    /// The inbox of one account or all, newest first, without the repositories turned off.
     pub async fn inbox(&self, account: Option<Uuid>) -> Result<Vec<StoredItem>, StoreError> {
         let rows: Vec<ItemRow> = sqlx::query_as(item_query!(
             "WHERE f.in_inbox = 1 AND (?1 IS NULL OR f.account_id = ?1)
+               AND NOT EXISTS (SELECT 1 FROM forge_muted_repos m
+                               WHERE m.account_id = f.account_id AND m.repo = f.repo)
              ORDER BY f.updated_at DESC"
         ))
         .bind(account.map(|id| id.to_string()))
         .fetch_all(&self.pool)
         .await?;
         rows.into_iter().map(ItemRow::into_item).collect()
+    }
+
+    /// An account's inbox with the repositories turned off too: what a sync pass compares with,
+    /// so that turning one back on brings no old news.
+    pub async fn whole_inbox(&self, account: Uuid) -> Result<Vec<StoredItem>, StoreError> {
+        let rows: Vec<ItemRow> =
+            sqlx::query_as(item_query!("WHERE f.in_inbox = 1 AND f.account_id = ?"))
+                .bind(account.to_string())
+                .fetch_all(&self.pool)
+                .await?;
+        rows.into_iter().map(ItemRow::into_item).collect()
+    }
+
+    /// The repositories turned off for an account.
+    pub async fn muted_repos(&self, account: Uuid) -> Result<Vec<String>, StoreError> {
+        Ok(sqlx::query_scalar(
+            "SELECT repo FROM forge_muted_repos WHERE account_id = ? ORDER BY repo",
+        )
+        .bind(account.to_string())
+        .fetch_all(&self.pool)
+        .await?)
+    }
+
+    pub async fn set_repo_muted(
+        &self,
+        account: Uuid,
+        repo: &str,
+        muted: bool,
+    ) -> Result<(), StoreError> {
+        sqlx::query(if muted {
+            "INSERT INTO forge_muted_repos (account_id, repo) VALUES (?, ?) ON CONFLICT DO NOTHING"
+        } else {
+            "DELETE FROM forge_muted_repos WHERE account_id = ? AND repo = ?"
+        })
+        .bind(account.to_string())
+        .bind(repo)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
     }
 
     pub async fn item(&self, block: Uuid) -> Result<Option<StoredItem>, StoreError> {

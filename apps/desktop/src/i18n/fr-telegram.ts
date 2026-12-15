@@ -40,9 +40,12 @@ export const FR_TELEGRAM: Readonly<Record<string, string>> = {
   Location: "Position",
   Contact: "Contact",
   Poll: "Sondage",
-  "New messages": "Nouveaux messages",
-  "A message in a chat you haven't muted in Telegram.":
-    "Un message dans une conversation que tu n'as pas mise en sourdine dans Telegram.",
+  "Messages to you": "Messages pour toi",
+  "A private message, or a mention or a reply to you in a group.":
+    "Un message privé, ou une mention ou une réponse à toi dans un groupe.",
+  "Other group messages": "Autres messages de groupe",
+  "The rest of the groups and channels you haven't muted in Telegram.":
+    "Le reste des groupes et canaux que tu n'as pas mis en sourdine dans Telegram.",
   "Check the phone number: international format, like +33 6 12 34 56 78.":
     "Vérifie le numéro : au format international, comme +33 6 12 34 56 78.",
   "Wrong code: check it in Telegram and try again.":

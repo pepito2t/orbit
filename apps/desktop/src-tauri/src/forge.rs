@@ -87,6 +87,13 @@ impl Client {
         }
     }
 
+    async fn repos(&self) -> Result<Vec<String>, ForgeError> {
+        match &self.forge {
+            Forge::GitHub(client) => client.repos().await,
+            Forge::GitLab(client) => client.repos().await,
+        }
+    }
+
     pub(crate) async fn refresh(
         &self,
         kind: ItemKind,
@@ -321,6 +328,11 @@ fn inbox_changes(before: &[ItemRecord], after: &[ItemRecord], locale: Locale) ->
     notices
 }
 
+/// Forges ignore case in repository names.
+fn contains_repo(repos: &[String], repo: &str) -> bool {
+    repos.iter().any(|known| known.eq_ignore_ascii_case(repo))
+}
+
 fn merged_notice(item: &ItemRecord, locale: Locale) -> Notice {
     forge_notice(
         NotificationKind::ForgeMerged,
@@ -357,7 +369,7 @@ pub async fn sync_account(
         .collect();
     let before: Vec<ItemRecord> = store
         .forge()
-        .inbox(Some(account.id))
+        .whole_inbox(account.id)
         .await
         .map_err(store_error)?
         .into_iter()
@@ -373,10 +385,20 @@ pub async fn sync_account(
         .knows_items(account.id)
         .await
         .map_err(store_error)?;
+    let muted = store
+        .forge()
+        .muted_repos(account.id)
+        .await
+        .map_err(store_error)?;
     let mut notices = if first_pass {
         Vec::new()
     } else {
-        inbox_changes(&before, &inbox, locale)
+        let followed: Vec<ItemRecord> = inbox
+            .iter()
+            .filter(|item| !contains_repo(&muted, &item.repo))
+            .cloned()
+            .collect();
+        inbox_changes(&before, &followed, locale)
     };
     // The user's open pull requests that left the inbox: merged, or closed. The inbox is
     // recorded after them, so a pass that fails here looks at them again next time; one the
@@ -400,7 +422,7 @@ pub async fn sync_account(
         {
             Ok(item) => {
                 let item = record(&host, item);
-                if item.state == "merged" {
+                if item.state == "merged" && !contains_repo(&muted, &item.repo) {
                     notices.push(merged_notice(&item, locale));
                 }
                 refreshed.push(item);
@@ -1061,6 +1083,68 @@ pub async fn forge_inbox(
         .collect())
 }
 
+/// A repository in an account's settings; `followed` off keeps its items out of Orbit's lists.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
+pub struct ForgeRepoView {
+    pub repo: String,
+    pub followed: bool,
+}
+
+/// The account's repositories as the forge lists them, then those Orbit only knows from its
+/// inbox (the user takes part without being a member) or that were turned off.
+fn repo_list(listed: Vec<String>, known: Vec<String>, muted: &[String]) -> Vec<ForgeRepoView> {
+    let mut repos = listed;
+    for repo in known.iter().chain(muted) {
+        if !contains_repo(&repos, repo) {
+            repos.push(repo.clone());
+        }
+    }
+    repos
+        .into_iter()
+        .map(|repo| ForgeRepoView {
+            followed: !contains_repo(muted, &repo),
+            repo,
+        })
+        .collect()
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn forge_account_repos(
+    store: State<'_, Store>,
+    secrets: State<'_, MailSecrets>,
+    id: Uuid,
+) -> Result<Vec<ForgeRepoView>, CommandError> {
+    let account = store.forge().account(id).await?;
+    let client = account_client(&secrets, &account).await?;
+    let listed = client
+        .repos()
+        .await
+        .map_err(|error| client.failure("repos", &error))?;
+    let known = store
+        .forge()
+        .whole_inbox(id)
+        .await?
+        .into_iter()
+        .map(|stored| stored.item.repo)
+        .collect();
+    let muted = store.forge().muted_repos(id).await?;
+    Ok(repo_list(listed, known, &muted))
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn set_forge_repo_followed(
+    store: State<'_, Store>,
+    id: Uuid,
+    repo: String,
+    followed: bool,
+) -> Result<(), CommandError> {
+    store.forge().set_repo_muted(id, &repo, !followed).await?;
+    mark_seen(&store).await;
+    Ok(())
+}
+
 /// Details of an issue or pull request block (for its page), if this device knows them.
 #[tauri::command]
 #[specta::specta]
@@ -1681,6 +1765,76 @@ mod tests {
         );
         let backlinks = store.links().backlinks(pr_id).await.unwrap();
         assert_eq!(backlinks.len(), 1, "the doc shows in the PR's references");
+    }
+
+    #[test]
+    fn the_repo_list_adds_what_the_forge_leaves_out_and_marks_what_is_off() {
+        let view = |repo: &str, followed| ForgeRepoView {
+            repo: repo.into(),
+            followed,
+        };
+        assert_eq!(
+            repo_list(
+                vec!["orbit/app".into(), "orbit/site".into()],
+                vec![
+                    "Orbit/App".into(),
+                    "upstream/lib".into(),
+                    "upstream/lib".into()
+                ],
+                &["orbit/Site".into(), "left/behind".into()],
+            ),
+            [
+                view("orbit/app", true),
+                view("orbit/site", false),
+                view("upstream/lib", true),
+                view("left/behind", false),
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn a_repo_turned_off_brings_no_notice_then_or_when_turned_back_on() {
+        let store = Store::in_memory().await.unwrap();
+        let api = fake_github("orbit/app", 12, Arc::default()).await;
+        let work = account(&store, "github", api, "thomas").await;
+        let token = Credential::Token("token".into());
+        // The account already knows another item, so this is not its first pass.
+        let mut known = record(
+            &work.host,
+            Client::new("github", &work.api, &token)
+                .unwrap()
+                .refresh(ItemKind::PullRequest, "orbit/app", 12)
+                .await
+                .unwrap(),
+        );
+        known.block_id = Uuid::now_v7();
+        known.involvement = "assigned".into();
+        store
+            .forge()
+            .record(work.id, std::slice::from_ref(&known), true)
+            .await
+            .unwrap();
+        store
+            .forge()
+            .set_repo_muted(work.id, "orbit/app", true)
+            .await
+            .unwrap();
+        assert!(sync_account(&store, &work, &token)
+            .await
+            .unwrap()
+            .is_empty());
+        assert!(store.forge().inbox(None).await.unwrap().is_empty());
+
+        store
+            .forge()
+            .set_repo_muted(work.id, "orbit/app", false)
+            .await
+            .unwrap();
+        assert_eq!(store.forge().inbox(None).await.unwrap().len(), 1);
+        assert!(sync_account(&store, &work, &token)
+            .await
+            .unwrap()
+            .is_empty());
     }
 
     #[tokio::test]

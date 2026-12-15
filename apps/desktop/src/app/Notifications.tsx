@@ -85,8 +85,8 @@ export function useNotificationEvents(): void {
       const last = shown[shown.length - 1];
       // The update offer has its own toast; the chat on screen shows its messages.
       const onScreen =
-        (last?.kind === "telegram.message" && last.data.chat === String(telegramChat())) ||
-        (last?.kind === "whatsapp.message" && last.data.chat === whatsappChat());
+        (last?.kind.startsWith("telegram.") && last.data.chat === String(telegramChat())) ||
+        (last?.kind.startsWith("whatsapp.") && last.data.chat === whatsappChat());
       if (last && last.kind !== "system.update" && !onScreen) toast(last);
     }).catch((error: unknown) => {
       console.warn("cannot listen to notifications", error);

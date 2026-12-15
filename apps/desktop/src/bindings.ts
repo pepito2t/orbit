@@ -458,6 +458,8 @@ export const commands = {
 	cancelForgeGitlabSignIn: (options?: InvokeOptions) => __TAURI_INVOKE<null>("cancel_forge_gitlab_sign_in", undefined, options),
 	removeForgeAccount: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_forge_account", { id }, options),
 	forgeInbox: (account: string | null, options?: InvokeOptions) => __TAURI_INVOKE<ForgeItemView_Serialize[]>("forge_inbox", { account }, options),
+	forgeAccountRepos: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<ForgeRepoView[]>("forge_account_repos", { id }, options),
+	setForgeRepoFollowed: (id: string, repo: string, followed: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_forge_repo_followed", { id, repo, followed }, options),
 	/**  Details of an issue or pull request block (for its page), if this device knows them. */
 	forgeItem: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<ForgeItemView_Serialize | null>("forge_item", { id }, options),
 	syncForgesNow: (options?: InvokeOptions) => __TAURI_INVOKE<null>("sync_forges_now", undefined, options),
@@ -1766,6 +1768,12 @@ export type ForgeItemView_Serialize = {
 /**  Which forge, as the UI sees it. */
 export type ForgeKind = "github" | "gitlab";
 
+/**  A repository in an account's settings; `followed` off keeps its items out of Orbit's lists. */
+export type ForgeRepoView = {
+	repo: string,
+	followed: boolean,
+};
+
 export type GoogleClientView = {
 	client_id: string,
 	has_secret: boolean,
@@ -2620,7 +2628,7 @@ export type NoticeData_Serialize = {
 };
 
 /**  Every kind of notification Orbit makes. The serialized name is also the stored `source`. */
-export type NotificationKind = "mail.important" | "mail.direct" | "mail.vip" | "mail.other" | "mail.snoozed" | "calendar.reminder" | "calendar.invite" | "calendar.changed" | "calendar.rsvp" | "task.due" | "task.overdue" | "task.reminder" | "forge.review_requested" | "forge.ci_failed" | "forge.mentioned" | "forge.assigned" | "forge.merged" | "telegram.message" | "whatsapp.message" | "agent.confirm" | "agent.done" | "system.update" | "system.sync_error" | "system.reconnect";
+export type NotificationKind = "mail.important" | "mail.direct" | "mail.vip" | "mail.other" | "mail.snoozed" | "calendar.reminder" | "calendar.invite" | "calendar.changed" | "calendar.rsvp" | "task.due" | "task.overdue" | "task.reminder" | "forge.review_requested" | "forge.ci_failed" | "forge.mentioned" | "forge.assigned" | "forge.merged" | "telegram.direct" | "telegram.message" | "whatsapp.direct" | "whatsapp.message" | "agent.confirm" | "agent.done" | "system.update" | "system.sync_error" | "system.reconnect";
 
 export type NotificationSettings = NotificationSettings_Serialize | NotificationSettings_Deserialize;
 

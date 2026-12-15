@@ -141,6 +141,7 @@ fn message(row: Row) -> Message {
         outgoing,
         sender,
         sender_id,
+        mentioned: false,
         text,
         media: media.and_then(|media| serde_json::from_str::<MediaKind>(&media).ok()),
         preview: preview
@@ -476,6 +477,7 @@ pub(crate) mod tests {
             outgoing: false,
             sender: Some("Ana".into()),
             sender_id: None,
+            mentioned: false,
             text: format!("message {id}"),
             media: None,
             preview: None,

@@ -72,13 +72,21 @@ const KIND_TEXTS: Record<NotificationKind, { title: string; hint: string }> = {
   "forge.mentioned": { title: "Mentions", hint: "Someone mentions you." },
   "forge.assigned": { title: "Assignments", hint: "An issue or pull request is assigned to you." },
   "forge.merged": { title: "Merged pull requests", hint: "One of your pull requests is merged." },
+  "telegram.direct": {
+    title: "Messages to you",
+    hint: "A private message, or a mention or a reply to you in a group.",
+  },
   "telegram.message": {
-    title: "New messages",
-    hint: "A message in a chat you haven't muted in Telegram.",
+    title: "Other group messages",
+    hint: "The rest of the groups and channels you haven't muted in Telegram.",
+  },
+  "whatsapp.direct": {
+    title: "Messages to you",
+    hint: "A private message, or a mention or a reply to you in a group.",
   },
   "whatsapp.message": {
-    title: "New messages",
-    hint: "A message in a chat you haven't muted in WhatsApp.",
+    title: "Other group messages",
+    hint: "The rest of the groups you haven't muted in WhatsApp.",
   },
   "agent.confirm": {
     title: "Agent waiting for you",
@@ -124,6 +132,8 @@ type Level = "all" | "mentions" | "off" | "custom";
 /** The kinds "Mentions" keeps for each app: what is addressed to you. */
 const MENTIONS: Record<string, NotificationKind[]> = {
   mail: ["mail.direct", "mail.vip", "mail.snoozed"],
+  whatsapp: ["whatsapp.direct"],
+  telegram: ["telegram.direct"],
   calendar: ["calendar.reminder", "calendar.invite"],
   forge: ["forge.review_requested", "forge.mentioned", "forge.assigned"],
   agent: ["agent.confirm"],

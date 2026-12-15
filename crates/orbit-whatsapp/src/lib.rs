@@ -166,6 +166,9 @@ pub struct Message {
     /// The sender's JID in a group: read receipts there name the author.
     #[serde(skip)]
     pub sender_id: Option<String>,
+    /// Names the user, or everyone in the group. Known for live messages only.
+    #[serde(skip)]
+    pub mentioned: bool,
     /// The text, or a media's caption.
     pub text: String,
     pub media: Option<MediaKind>,
@@ -213,6 +216,13 @@ pub enum Delivery {
 }
 
 impl Message {
+    /// Meant for the user: a one-to-one chat, or a mention or a reply to them in a group.
+    pub fn is_direct(&self) -> bool {
+        !is_group(&self.chat)
+            || self.mentioned
+            || self.reply.as_ref().is_some_and(|quote| quote.mine)
+    }
+
     /// Sets `sender`'s reaction, replacing their previous one; an empty `emoji` removes it.
     pub fn react(&mut self, sender: Option<&str>, emoji: &str) {
         self.reactions
@@ -527,6 +537,7 @@ mod tests {
             outgoing: false,
             sender: None,
             sender_id: None,
+            mentioned: false,
             text: String::new(),
             media: None,
             preview: None,

@@ -105,6 +105,26 @@ describe("notification settings", () => {
     await waitFor(() => expect(saved.at(-1)?.paused_until).toBeNull());
   });
 
+  it("keeps only the messages to you when WhatsApp is set to mentions", async () => {
+    const saved: NotificationSettings_Serialize[] = [];
+    mockIPC((command, args) => {
+      if (command === "notification_settings") return settings;
+      if (command === "mail_accounts") return [];
+      if (command === "set_notification_settings") {
+        saved.push((args as { settings: NotificationSettings_Serialize }).settings);
+      }
+      return null;
+    });
+    render(() => <NotificationSettingsPanel />);
+    const whatsapp = await screen.findByRole("group", { name: "WhatsApp notifications" });
+    fireEvent.click(within(whatsapp).getByRole("button", { name: "Mentions" }));
+    await waitFor(() => expect(saved).toHaveLength(1));
+    const delivery = (kind: string) => saved[0]?.rules.find((rule) => rule.kind === kind)?.delivery;
+    expect(delivery("whatsapp.direct")).toBe("system");
+    expect(delivery("whatsapp.message")).toBe("muted");
+    expect(delivery("telegram.message")).toBe("system");
+  });
+
   it("reads Mail as All while Mail in Other stays off, and leaves it alone", async () => {
     const saved: NotificationSettings_Serialize[] = [];
     const otherOff = {

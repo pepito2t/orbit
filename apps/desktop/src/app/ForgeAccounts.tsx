@@ -18,6 +18,7 @@ import {
 import { dataVersion, notifyDataChanged, ready } from "./blocks";
 import { createDeviceSignIn, DeviceCodePanel, type DeviceSignIn } from "./DeviceCode";
 import { errorMessage } from "./errors";
+import { ForgeRepos } from "./ForgeRepos";
 import { GuideLauncher } from "./Guide";
 import { showSuccess } from "./state";
 import { relativeTime } from "./time-groups";
@@ -63,6 +64,8 @@ export function ForgeAccounts(props: { only?: ForgeKind }): JSX.Element {
   const [all] = createResource(dataVersion, () => commands.forgeAccounts());
   const accounts = () =>
     (ready(all) ?? []).filter((account) => !props.only || account.kind === props.only);
+  const [pickedId, setPicked] = createSignal<string | null>(null);
+  const picked = () => accounts().find((account) => account.id === pickedId()) ?? accounts()[0];
   const [kind, setKind] = createSignal<ForgeKind | null>(null);
   const [instance, setInstance] = createSignal("");
   const [token, setToken] = createSignal("");
@@ -277,27 +280,43 @@ export function ForgeAccounts(props: { only?: ForgeKind }): JSX.Element {
         <ul class="flex flex-col gap-1">
           <For each={accounts()}>
             {(account) => (
-              <li class="flex items-center gap-3 rounded-tile border border-border bg-elev-2 py-1 pr-1.5 pl-2.5">
-                <Avatar name={account.name ?? account.login} src={account.avatar} size={26} />
-                <div class="flex min-w-0 flex-1 flex-col">
-                  <span class="truncate font-medium">{`@${account.login}`}</span>
-                  <span
-                    class="truncate text-meta"
-                    classList={{
-                      "text-danger": !!account.last_error,
-                      "text-muted": !account.last_error,
-                    }}
-                  >
-                    {account.host} ·{" "}
-                    {account.from_cli
-                      ? `${t("via {cli}", { cli: CLI[account.kind].name })} · `
-                      : ""}
-                    {(account.last_error && t(account.last_error)) ||
-                      (account.last_sync_at
-                        ? t("Synced {time}", { time: relativeTime(new Date(account.last_sync_at)) })
-                        : t("First sync…"))}
+              <li
+                class="flex items-center gap-3 rounded-tile border border-border py-1 pr-1.5 pl-2.5"
+                classList={{
+                  "bg-hover": accounts().length > 1 && picked()?.id === account.id,
+                  "bg-elev-2": accounts().length === 1 || picked()?.id !== account.id,
+                }}
+              >
+                <button
+                  type="button"
+                  aria-label={t("Repositories of {login}", { login: `@${account.login}` })}
+                  aria-pressed={picked()?.id === account.id}
+                  class="flex min-w-0 flex-1 items-center gap-3 rounded-key text-left"
+                  onClick={() => setPicked(account.id)}
+                >
+                  <Avatar name={account.name ?? account.login} src={account.avatar} size={26} />
+                  <span class="flex min-w-0 flex-1 flex-col">
+                    <span class="truncate font-medium">{`@${account.login}`}</span>
+                    <span
+                      class="truncate text-meta"
+                      classList={{
+                        "text-danger": !!account.last_error,
+                        "text-muted": !account.last_error,
+                      }}
+                    >
+                      {account.host} ·{" "}
+                      {account.from_cli
+                        ? `${t("via {cli}", { cli: CLI[account.kind].name })} · `
+                        : ""}
+                      {(account.last_error && t(account.last_error)) ||
+                        (account.last_sync_at
+                          ? t("Synced {time}", {
+                              time: relativeTime(new Date(account.last_sync_at)),
+                            })
+                          : t("First sync…"))}
+                    </span>
                   </span>
-                </div>
+                </button>
                 <Show when={account.reconnect && oneClick(account.kind)}>
                   <button type="button" class={smallButton} onClick={() => open(account.kind)}>
                     {t("Reconnect")}
@@ -381,6 +400,7 @@ export function ForgeAccounts(props: { only?: ForgeKind }): JSX.Element {
           </Show>
         )}
       </Show>
+      <Show when={picked()}>{(account) => <ForgeRepos account={account()} />}</Show>
       <For each={shown().filter(oneClick)}>
         {(choice) => (
           <>
