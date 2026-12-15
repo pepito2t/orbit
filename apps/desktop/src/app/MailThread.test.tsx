@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { MailView } from "../bindings";
 import { createKeymap } from "../keymap/keymap";
 import { notifyDataChanged } from "./blocks";
-import { attachmentKind } from "./MailAttachment";
+import { attachmentKind } from "./FileCard";
 import { MailThread } from "./MailThread";
 import { mailCommands } from "./mail-keys";
 import { dismissToast, toast } from "./state";

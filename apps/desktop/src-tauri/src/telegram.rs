@@ -15,8 +15,8 @@ use orbit_store::Store;
 use orbit_telegram::inbox::Inbox;
 use orbit_telegram::live::LiveTelegram;
 use orbit_telegram::{
-    Attachment, Chat, ChatQuery, Downloaded, Incoming, MediaKind, Message, Presence, SignInStep,
-    TelegramApi, TelegramError, TelegramEvent, Upload,
+    Attachment, Chat, ChatQuery, Incoming, MediaKind, Message, Presence, SignInStep, TelegramApi,
+    TelegramError, TelegramEvent, Upload,
 };
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -525,7 +525,30 @@ pub async fn telegram_send(
     Ok(record_sent(&app, &state, chat, sent))
 }
 
-/// A message's media, downloaded the first time it is asked for.
+/// A message's media in the cache, downloaded the first time it is asked for.
+async fn media_path(
+    app: &AppHandle,
+    state: &TelegramState,
+    chat: f64,
+    message: i32,
+) -> Result<PathBuf, CommandError> {
+    let chat = chat_id(chat);
+    let client = state.signed_in_client().map_err(failed)?;
+    let key = media_cache::key("telegram", &chat.to_string(), &message.to_string());
+    media_cache::cached(&media_cache::folder(app)?, &key, async {
+        let media = client.download(chat, message).await.map_err(failed)?;
+        let name = media_cache::file_name(
+            "Telegram",
+            media.name.as_deref(),
+            &media.mime,
+            media.sent_at,
+        );
+        Ok((media.bytes, name))
+    })
+    .await
+}
+
+/// A message's media, to show it.
 #[tauri::command]
 #[specta::specta]
 pub async fn telegram_media(
@@ -534,15 +557,20 @@ pub async fn telegram_media(
     chat: f64,
     message: i32,
 ) -> Result<MessageMedia, CommandError> {
-    let chat = chat_id(chat);
-    let client = state.signed_in_client().map_err(failed)?;
-    let stem = media_cache::stem("telegram", &chat.to_string(), &message.to_string());
-    let path = media_cache::cached(&media_cache::folder(&app)?, &stem, async {
-        let Downloaded { bytes, mime } = client.download(chat, message).await.map_err(failed)?;
-        Ok((bytes, mime))
-    })
-    .await?;
-    media_cache::media(&path).await
+    media_cache::media(&media_path(&app, &state, chat, message).await?).await
+}
+
+/// Downloads a message's media; returns its key, to open or save it.
+#[tauri::command]
+#[specta::specta]
+pub async fn telegram_media_file(
+    app: AppHandle,
+    state: State<'_, TelegramState>,
+    chat: f64,
+    message: i32,
+) -> Result<String, CommandError> {
+    let path = media_path(&app, &state, chat, message).await?;
+    Ok(media_cache::key_of(&path))
 }
 
 /// The user's reaction to a message, replacing theirs; an empty `emoji` takes it back.
@@ -878,7 +906,11 @@ mod tests {
         ) -> BoxFuture<'a, Result<Vec<Message>, TelegramError>> {
             Box::pin(async { Ok(Vec::new()) })
         }
-        fn download(&self, _: i64, _: i32) -> BoxFuture<'_, Result<Downloaded, TelegramError>> {
+        fn download(
+            &self,
+            _: i64,
+            _: i32,
+        ) -> BoxFuture<'_, Result<orbit_telegram::Downloaded, TelegramError>> {
             Box::pin(async { Err(TelegramError::NoMedia) })
         }
         fn send_voice<'a>(
@@ -913,6 +945,7 @@ mod tests {
                     reply: None,
                     reactions: Vec::new(),
                     voice: None,
+                    file: None,
                     at: 0,
                 })
             })
@@ -1163,6 +1196,7 @@ mod tests {
             reply: None,
             reactions: Vec::new(),
             voice: None,
+            file: None,
             at: 0,
         };
         let group = notice(Locale::Fr, "Climbing club", &message);

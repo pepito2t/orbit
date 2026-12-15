@@ -16,12 +16,55 @@ import { commands, type MessageMedia } from "../bindings";
 import { t } from "../i18n";
 import { Dialog } from "../ui/Dialog";
 import { smallButton } from "../ui/inputs";
+import { errorMessage } from "./errors";
+import { createFileActions, FileCard } from "./FileCard";
 import type { ThreadMessage } from "./messaging";
-import { showError } from "./state";
+import { showError, showToast } from "./state";
 import { mediaLabel } from "./telegram";
 
 /** Downloads a message's media (or reads it from the cache) for the window. */
 export type LoadMedia = (message: ThreadMessage) => Promise<MessageMedia>;
+
+/** Downloads a message's media without showing it; answers its key, to open or save it. */
+export type FetchMedia = (message: ThreadMessage) => Promise<string>;
+
+/** Saves a message's media in the Downloads folder and says under which name. */
+export async function downloadMedia(message: ThreadMessage, fetch: FetchMedia): Promise<void> {
+  const name = await commands.messageMediaDownload(await fetch(message));
+  showToast(t("Saved to Downloads: {name}", { name }), "success");
+}
+
+// Control characters and text direction marks: "invoice\u202efdp.exe" would read "invoiceexe.pdf".
+const HIDDEN_CHARACTERS = /[\p{Cc}\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu;
+
+/** The sender's name for a media, safe to show; null without one. */
+const shownName = (message: ThreadMessage): string | null =>
+  message.file?.name?.replace(HIDDEN_CHARACTERS, "").trim() || null;
+
+/** A document's card: a click opens it, its button saves it to Downloads. */
+function DocumentCard(props: { message: ThreadMessage; fetch: FetchMedia }): JSX.Element {
+  const name = () => shownName(props.message) ?? mediaLabel("file");
+  const actions = createFileActions({
+    name,
+    download: () => downloadMedia(props.message, props.fetch),
+    downloadFailed: t("Couldn't download the file."),
+    open: async (confirmed) =>
+      commands.messageMediaOpen(await props.fetch(props.message), confirmed),
+  });
+  return (
+    <>
+      <FileCard
+        name={name()}
+        size={props.message.file?.size || null}
+        label={t("Open {name}", { name: name() })}
+        busy={actions.busy()}
+        onClick={actions.open}
+        onDownload={actions.download}
+      />
+      {actions.confirmDialog()}
+    </>
+  );
+}
 
 const isPicture = (media: MessageMedia | undefined) =>
   !!media?.url && media.mime.startsWith("image/");
@@ -38,22 +81,35 @@ function MediaViewer(props: {
   media: Resource<MessageMedia>;
   onClose: () => void;
 }): JSX.Element {
-  const run = (action: (key: string) => Promise<unknown>, failed: string) => {
-    const key = props.media()?.key;
-    if (key) action(key).catch((failure: unknown) => showError(failure, failed));
-  };
+  // Reading a resource whose load failed throws.
+  const loaded = () => (props.media.error ? undefined : props.media());
+  const title = () => (props.message.media ? mediaLabel(props.message.media) : t("Media"));
+  const actions = createFileActions({
+    name: () => shownName(props.message) ?? title(),
+    download: async () => {
+      const media = loaded();
+      if (media && (await commands.messageMediaSave(media.key)))
+        showToast(t("File saved"), "success");
+    },
+    downloadFailed: t("Couldn't save the file."),
+    open: async (confirmed) => {
+      const media = loaded();
+      return media ? commands.messageMediaOpen(media.key, confirmed) : true;
+    },
+  });
   return (
     <Dialog
       open
       onOpenChange={(open) => !open && props.onClose()}
-      title={props.message.media ? mediaLabel(props.message.media) : t("Media")}
+      title={title()}
       class="flex max-h-[80vh] max-w-4xl flex-col p-4"
       actions={
-        <Show when={props.media()}>
+        <Show when={loaded()}>
           <button
             type="button"
             class={smallButton}
-            onClick={() => run(commands.messageMediaSave, t("Couldn't save the file."))}
+            disabled={actions.busy()}
+            onClick={actions.download}
           >
             <Download size={13} aria-hidden="true" />
             {t("Save")}
@@ -61,7 +117,8 @@ function MediaViewer(props: {
           <button
             type="button"
             class={smallButton}
-            onClick={() => run(commands.messageMediaOpen, t("Couldn't open the file."))}
+            disabled={actions.busy()}
+            onClick={actions.open}
           >
             <ExternalLink size={13} aria-hidden="true" />
             {t("Open")}
@@ -73,7 +130,7 @@ function MediaViewer(props: {
         <Switch>
           <Match when={props.media.error}>
             <p role="alert" class="text-muted">
-              {t("Couldn't load the media.")}
+              {errorMessage(props.media.error, t("Couldn't load the media."))}
             </p>
           </Match>
           <Match when={props.media.loading}>
@@ -95,6 +152,7 @@ function MediaViewer(props: {
           </Match>
         </Switch>
       </div>
+      {actions.confirmDialog()}
     </Dialog>
   );
 }
@@ -331,14 +389,21 @@ function AudioPlayer(props: { message: ThreadMessage; load: LoadMedia }): JSX.El
   );
 }
 
-/** What a bubble shows of its media: a picture, a video, a player, else `fallback` (a file card). */
+/**
+ * What a bubble shows of its media: a picture, a video, a player, a document's card, else
+ * `fallback` (its kind as a word).
+ */
 export function MediaContent(props: {
   message: ThreadMessage;
   load: LoadMedia;
+  fetch?: FetchMedia;
   fallback: JSX.Element;
 }): JSX.Element {
   return (
     <Switch fallback={props.fallback}>
+      <Match when={props.message.media === "file" && props.message.file && props.fetch}>
+        {(fetch) => <DocumentCard message={props.message} fetch={fetch()} />}
+      </Match>
       <Match when={props.message.media === "photo" || props.message.media === "sticker"}>
         <InlinePicture message={props.message} load={props.load} fallback={props.fallback} />
       </Match>

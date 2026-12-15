@@ -149,6 +149,9 @@ function WhatsAppChatPane(props: { chat: WhatsAppChat }): JSX.Element {
     if (props.chat.unread > 0 && windowFocused()) void markRead();
   });
 
+  const sendFileTo = (chat: string) => (path: string, caption: string) =>
+    commands.whatsappSendFile(chat, path, caption);
+
   return (
     <ChatPane
       chatKey={`whatsapp:${id()}`}
@@ -174,10 +177,11 @@ function WhatsAppChatPane(props: { chat: WhatsAppChat }): JSX.Element {
       onSend={(text, replyTo) =>
         commands.whatsappSend(id(), text, replyTo === null ? null : String(replyTo))
       }
-      onSendFile={(path, caption) => commands.whatsappSendFile(id(), path, caption)}
+      onSendFile={sendFileTo(id())}
       onSendVoice={(pcm) => commands.whatsappSendVoice(id(), pcm)}
       onReact={(message, emoji) => commands.whatsappReact(id(), String(message.id), emoji)}
       loadMedia={(message) => commands.whatsappMedia(id(), String(message.id))}
+      fetchMedia={(message) => commands.whatsappMediaFile(id(), String(message.id))}
       onSearch={(query) => commands.whatsappSearch(id(), query)}
     />
   );

@@ -69,6 +69,8 @@ export interface ThreadMessage {
   status?: Delivery | null;
   /** A voice message's length and bars, each from 0 to 100. */
   voice?: { seconds: number; waveform: number[] } | null;
+  /** The media as a file, when it can be downloaded; the name is the sender's. */
+  file?: { name?: string | null; size: number | null } | null;
   at: number | null;
 }
 

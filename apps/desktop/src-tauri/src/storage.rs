@@ -115,8 +115,8 @@ pub struct ServiceStorage {
     pub cache_bytes: u64,
 }
 
-/// Bytes of the files in `folder` and below; with `prefix`, only the files directly in it
-/// whose name starts with it. A missing folder weighs nothing.
+/// Bytes of the files in `folder` and below; with `prefix`, only its files and folders whose
+/// name starts with it. A missing folder weighs nothing.
 fn folder_bytes(folder: &Path, prefix: Option<&str>) -> u64 {
     let Ok(entries) = std::fs::read_dir(folder) else {
         return 0;
@@ -127,13 +127,9 @@ fn folder_bytes(folder: &Path, prefix: Option<&str>) -> u64 {
             let Ok(kind) = entry.file_type() else {
                 return 0;
             };
-            if let Some(prefix) = prefix {
-                let named = entry.file_name().to_string_lossy().starts_with(prefix);
-                return if kind.is_file() && named {
-                    entry.metadata().map_or(0, |meta| meta.len())
-                } else {
-                    0
-                };
+            if prefix.is_some_and(|prefix| !entry.file_name().to_string_lossy().starts_with(prefix))
+            {
+                return 0;
             }
             if kind.is_dir() {
                 folder_bytes(&entry.path(), None)
@@ -160,7 +156,12 @@ fn clear_folder(folder: &Path, prefix: Option<&str>) -> std::io::Result<()> {
     };
     for entry in entries.flatten() {
         let named = entry.file_name().to_string_lossy().starts_with(prefix);
-        if named && entry.file_type().is_ok_and(|kind| kind.is_file()) {
+        if !named {
+            continue;
+        }
+        if entry.file_type()?.is_dir() {
+            std::fs::remove_dir_all(entry.path())?;
+        } else {
             std::fs::remove_file(entry.path())?;
         }
     }
@@ -301,7 +302,8 @@ mod tests {
         std::fs::write(data.join("whatsapp/keys/session"), [0; 300]).unwrap();
         std::fs::create_dir_all(cache.join("message-media")).unwrap();
         std::fs::write(cache.join("message-media/telegram-1-2.jpg"), [0; 50]).unwrap();
-        std::fs::write(cache.join("message-media/whatsapp-1-2.jpg"), [0; 70]).unwrap();
+        std::fs::create_dir_all(cache.join("message-media/whatsapp-1-2")).unwrap();
+        std::fs::write(cache.join("message-media/whatsapp-1-2/a.jpg"), [0; 70]).unwrap();
         std::fs::create_dir_all(cache.join("whatsapp-photos")).unwrap();
         std::fs::write(cache.join("whatsapp-photos/a.jpg"), [0; 5]).unwrap();
         let tables = [

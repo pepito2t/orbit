@@ -132,6 +132,7 @@ mod tests {
             reply: None,
             reactions: Vec::new(),
             voice: None,
+            file: None,
             at: 1_700_000_000 + i64::from(id),
         }
     }

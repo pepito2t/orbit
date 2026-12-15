@@ -10,7 +10,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use base64::Engine;
 use whatsapp_rust::async_channel::Receiver;
-use whatsapp_rust::download::{DownloadLimits, DownloadParams, Downloadable};
+use whatsapp_rust::download::{ClientDownloadError, DownloadLimits, DownloadParams, Downloadable};
 use whatsapp_rust::http::HttpRequest;
 use whatsapp_rust::media::{
     audio_message, document_message, image_message, AudioOptions, DocumentOptions, ImageOptions,
@@ -30,9 +30,9 @@ use whatsapp_rust::wacore::store::DevicePropsOverride;
 use whatsapp_rust::waproto::protobuf::MessageField;
 use whatsapp_rust::waproto::whatsapp as wa;
 use whatsapp_rust::{
-    AppStateResyncMode, GroupHierarchy, PresencePolicy, ProfilePictureLookup,
-    ProfilePictureRequest, ProfilePictureTarget, ProfilePictureType, SubgroupKind, UploadOptions,
-    WAPatchName,
+    AppStateResyncMode, GroupHierarchy, MediaRetryResult, MediaReuploadRequest, MessageId,
+    MessageRef, PresencePolicy, ProfilePictureLookup, ProfilePictureRequest, ProfilePictureTarget,
+    ProfilePictureType, SubgroupKind, UploadOptions, WAPatchName,
 };
 
 use crate::ticks::GroupTicks;
@@ -584,6 +584,71 @@ impl LiveWhatsApp {
         }
     }
 
+    /// Downloads a media from `direct_path`: the message's own, or a newer one from the phone.
+    async fn fetch_media(
+        &self,
+        media: &MediaRef,
+        direct_path: &str,
+        kind: MediaKind,
+    ) -> Result<Vec<u8>, WhatsAppError> {
+        let params = DownloadParams::encrypted(
+            direct_path.to_owned(),
+            &decode(&media.media_key)?,
+            &decode(&media.file_sha256)?,
+            &decode(&media.file_enc_sha256)?,
+            media.file_length,
+            media_type(kind),
+        )
+        .map_err(|error| {
+            tracing::warn!(%error, "WhatsApp media reference unusable");
+            WhatsAppError::MediaUnavailable
+        })?;
+        self.client
+            .download(&params, DownloadLimits::default())
+            .await
+            .map_err(|error| {
+                tracing::warn!(%error, "WhatsApp media not downloaded");
+                match error {
+                    ClientDownloadError::ReferenceRejected(_)
+                    | ClientDownloadError::NoHostsAfterRefresh(_) => WhatsAppError::MediaExpired,
+                    ClientDownloadError::HostsUnreachable(_)
+                    | ClientDownloadError::NoHosts
+                    | ClientDownloadError::MediaSession { .. } => WhatsAppError::Unreachable,
+                    _ => WhatsAppError::MediaUnavailable,
+                }
+            })
+    }
+
+    /// Asks the user's phone to upload a media again; returns its new place on the servers.
+    async fn reupload(&self, message: &Message, media: &MediaRef) -> Result<String, WhatsAppError> {
+        let chat = Self::jid(&message.chat)?;
+        let sender = Self::jid(&message.author(&self.own_id()?))?;
+        let media_key: [u8; 32] = decode(&media.media_key)?
+            .try_into()
+            .map_err(|_| WhatsAppError::MediaUnavailable)?;
+        let target = MessageId::new(&message.id)
+            .and_then(|id| MessageRef::new(&chat, id, Some(&sender), message.outgoing))
+            .map_err(|error| {
+                tracing::warn!(%error, "WhatsApp media can't be asked again");
+                WhatsAppError::MediaUnavailable
+            })?;
+        let request = MediaReuploadRequest {
+            target,
+            media_key: &media_key,
+        };
+        match self.client.media_reupload().request(&request).await {
+            Ok(MediaRetryResult::Success { direct_path, .. }) => Ok(direct_path),
+            Ok(refused) => {
+                tracing::warn!(?refused, "the phone can't upload a WhatsApp media again");
+                Err(WhatsAppError::MediaUnavailable)
+            }
+            Err(error) => {
+                tracing::warn!(%error, "WhatsApp media not uploaded again");
+                Err(WhatsAppError::MediaUnavailable)
+            }
+        }
+    }
+
     fn jid(chat: &str) -> Result<Jid, WhatsAppError> {
         chat.parse().map_err(|_| WhatsAppError::UnknownChat)
     }
@@ -814,6 +879,13 @@ fn media_ref(content: &wa::Message) -> Option<Box<MediaRef>> {
     }))
 }
 
+/// A byte field of a [`MediaRef`].
+fn decode(text: &str) -> Result<Vec<u8>, WhatsAppError> {
+    base64::engine::general_purpose::STANDARD
+        .decode(text)
+        .map_err(|_| WhatsAppError::MediaUnavailable)
+}
+
 fn media_type(kind: MediaKind) -> MediaType {
     match kind {
         MediaKind::Photo => MediaType::Image,
@@ -975,34 +1047,20 @@ impl WhatsAppApi for LiveWhatsApp {
 
     fn download<'a>(
         &'a self,
-        media: &'a MediaRef,
-        kind: MediaKind,
+        message: &'a Message,
+        ask_phone: bool,
     ) -> BoxFuture<'a, Result<Vec<u8>, WhatsAppError>> {
         Box::pin(async move {
-            let decode = |text: &str| {
-                base64::engine::general_purpose::STANDARD
-                    .decode(text)
-                    .map_err(|_| WhatsAppError::MediaUnavailable)
+            let (Some(kind), Some(media)) = (message.media, message.media_ref.as_deref()) else {
+                return Err(WhatsAppError::MediaUnavailable);
             };
-            let params = DownloadParams::encrypted(
-                media.direct_path.clone(),
-                &decode(&media.media_key)?,
-                &decode(&media.file_sha256)?,
-                &decode(&media.file_enc_sha256)?,
-                media.file_length,
-                media_type(kind),
-            )
-            .map_err(|error| {
-                tracing::warn!(%error, "WhatsApp media reference unusable");
-                WhatsAppError::MediaUnavailable
-            })?;
-            self.client
-                .download(&params, DownloadLimits::default())
-                .await
-                .map_err(|error| {
-                    tracing::warn!(%error, "WhatsApp media not downloaded");
-                    WhatsAppError::MediaUnavailable
-                })
+            match self.fetch_media(media, &media.direct_path, kind).await {
+                Err(WhatsAppError::MediaExpired) if ask_phone => {
+                    let direct_path = self.reupload(message, media).await?;
+                    self.fetch_media(media, &direct_path, kind).await
+                }
+                fetched => fetched,
+            }
         })
     }
 

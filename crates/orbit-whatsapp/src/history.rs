@@ -292,8 +292,8 @@ mod tests {
         }
         fn download<'a>(
             &'a self,
-            _: &'a crate::MediaRef,
-            _: crate::MediaKind,
+            _: &'a Message,
+            _: bool,
         ) -> BoxFuture<'a, Result<Vec<u8>, WhatsAppError>> {
             Box::pin(async { Err(WhatsAppError::MediaUnavailable) })
         }

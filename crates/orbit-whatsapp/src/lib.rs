@@ -126,6 +126,33 @@ fn serialize_reactions<S: serde::Serializer>(
     reaction_counts(reactions).serialize(serializer)
 }
 
+/// What the window knows of a media before it is downloaded.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename = "WhatsAppFile")]
+pub struct FileInfo {
+    /// As its sender named it: not safe as a path.
+    pub name: Option<String>,
+    /// Bytes.
+    #[cfg_attr(feature = "specta", specta(type = f64))]
+    pub size: u64,
+}
+
+// serde hands `serialize_with` a reference to the field, whatever its type.
+#[allow(clippy::ref_option)]
+fn serialize_file<S: serde::Serializer>(
+    media: &Option<Box<MediaRef>>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    media
+        .as_deref()
+        .map(|media| FileInfo {
+            name: media.file_name.clone(),
+            size: media.file_length,
+        })
+        .serialize(serializer)
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename = "WhatsAppMessage")]
@@ -148,8 +175,10 @@ pub struct Message {
     pub reply: Option<Box<Quote>>,
     /// A photo's or video's small JPEG preview, base64.
     pub thumbnail: Option<String>,
-    /// How to download the media; the window asks for it by message.
-    #[serde(skip)]
+    /// How to download the media. The window gets only its name and size, and asks for it by
+    /// message.
+    #[serde(rename = "file", serialize_with = "serialize_file")]
+    #[cfg_attr(feature = "specta", specta(type = Option<FileInfo>))]
     pub media_ref: Option<Box<MediaRef>>,
     #[serde(serialize_with = "serialize_reactions")]
     #[cfg_attr(feature = "specta", specta(type = Vec<ReactionCount>))]
@@ -339,6 +368,8 @@ pub enum WhatsAppError {
     TooLarge,
     #[error("This media can't be downloaded any more: open it on your phone.")]
     MediaUnavailable,
+    #[error("WhatsApp no longer has this media: use Download to ask your phone for it.")]
+    MediaExpired,
 }
 
 /// The largest file Orbit sends; it is read whole into memory to be encrypted.
@@ -380,11 +411,13 @@ pub trait WhatsAppApi: Send + Sync {
         text: &'a str,
         reply: Option<&'a Message>,
     ) -> BoxFuture<'a, Result<Message, WhatsAppError>>;
-    /// Downloads and decrypts a message's media.
+    /// Downloads and decrypts a message's media. WhatsApp's servers drop it after a few weeks;
+    /// with `ask_phone`, the user's phone is then asked to upload it again, else that is
+    /// [`WhatsAppError::MediaExpired`].
     fn download<'a>(
         &'a self,
-        media: &'a MediaRef,
-        kind: MediaKind,
+        message: &'a Message,
+        ask_phone: bool,
     ) -> BoxFuture<'a, Result<Vec<u8>, WhatsAppError>>;
     /// The user's reaction to `message`; an empty `emoji` takes it back.
     fn react<'a>(
@@ -527,6 +560,26 @@ mod tests {
                 .collect::<Vec<_>>(),
             [("👍", 1, false), ("😂", 1, false)]
         );
+    }
+
+    #[test]
+    fn the_window_gets_a_medias_name_and_size_but_not_its_keys() {
+        let media = Some(Box::new(MediaRef {
+            direct_path: "/v/secret".into(),
+            media_key: "key".into(),
+            file_sha256: String::new(),
+            file_enc_sha256: String::new(),
+            file_length: 1234,
+            mime: Some("application/pdf".into()),
+            file_name: Some("Plan.pdf".into()),
+        }));
+        assert_eq!(
+            serialize_file(&media, serde_json::value::Serializer).unwrap(),
+            serde_json::json!({ "name": "Plan.pdf", "size": 1234 })
+        );
+        assert!(serialize_file(&None, serde_json::value::Serializer)
+            .unwrap()
+            .is_null());
     }
 
     #[test]
