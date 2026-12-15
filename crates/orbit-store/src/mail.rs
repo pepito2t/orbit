@@ -333,6 +333,8 @@ pub enum Mailbox {
     Folder,
     /// Conversations snoozed on this device, the soonest back first.
     Snoozed,
+    /// Starred conversations of every folder but Trash and Spam: a local view, not a folder.
+    Starred,
 }
 
 /// Where a conversation is moved from or to: a special folder of its account, or a folder by name.
@@ -371,10 +373,20 @@ impl Mailbox {
             Mailbox::Drafts => (None, Some(ROLE_DRAFTS)),
             Mailbox::Junk => (None, Some(ROLE_JUNK)),
             Mailbox::Trash => (None, Some(ROLE_TRASH)),
-            Mailbox::Folder | Mailbox::Snoozed => (None, None),
+            Mailbox::Folder | Mailbox::Snoozed | Mailbox::Starred => (None, None),
         }
     }
 }
+
+/// Snoozed and Drafts count the conversations they hold, not the unread ones.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HeldCounts {
+    pub snoozed: u32,
+    pub drafts: u32,
+}
+
+const VIEW_SNOOZED: &str = "snoozed";
+const VIEW_STARRED: &str = "starred";
 
 pub const ACTION_SEEN: &str = "seen";
 pub const ACTION_UNSEEN: &str = "unseen";
@@ -1842,7 +1854,7 @@ impl SqliteMail {
         limit: u32,
     ) -> Result<Vec<ThreadSummary>, StoreError> {
         let role = if archived { ROLE_ARCHIVE } else { ROLE_INBOX };
-        self.list_threads(Some(category), Some(role), None, account, limit, false)
+        self.list_threads(Some(category), Some(role), None, account, limit, None)
             .await
     }
 
@@ -1856,11 +1868,15 @@ impl SqliteMail {
         limit: u32,
     ) -> Result<Vec<ThreadSummary>, StoreError> {
         let (category, role) = mailbox.criteria();
-        let snoozed = mailbox == Mailbox::Snoozed;
-        if role.is_none() && folder.is_none() && !snoozed {
+        let view = match mailbox {
+            Mailbox::Snoozed => Some(VIEW_SNOOZED),
+            Mailbox::Starred => Some(VIEW_STARRED),
+            _ => None,
+        };
+        if role.is_none() && folder.is_none() && view.is_none() {
             return Ok(Vec::new());
         }
-        self.list_threads(category, role, folder, account, limit, snoozed)
+        self.list_threads(category, role, folder, account, limit, view)
             .await
     }
 
@@ -1910,7 +1926,9 @@ impl SqliteMail {
     /// `role` keeps conversations with mail in the account's folder of that role, else `folder`
     /// names the folder. The archive leaves out what is also in the inbox, and takes in mail
     /// that is in no known folder (it left the inbox from another device). The inbox leaves
-    /// out snoozed conversations; `snoozed` lists only them, wherever they are.
+    /// out snoozed conversations. `view` lists, wherever they are, only the snoozed
+    /// conversations ([`VIEW_SNOOZED`]) or the starred ones out of Trash and Spam
+    /// ([`VIEW_STARRED`]).
     async fn list_threads(
         &self,
         category: Option<&str>,
@@ -1918,7 +1936,7 @@ impl SqliteMail {
         folder: Option<&str>,
         account: Option<Uuid>,
         limit: u32,
-        snoozed: bool,
+        view: Option<&str>,
     ) -> Result<Vec<ThreadSummary>, StoreError> {
         let rows: Vec<ThreadRow> = sqlx::query_as(
             "SELECT t.block_id AS id, t.account_id, b.title AS subject, t.category, t.last_at,
@@ -1950,9 +1968,12 @@ impl SqliteMail {
                  JOIN mail_accounts a ON a.id = t.account_id
                  WHERE (?1 IS NULL OR t.category = ?1)
                    AND (?4 IS NULL OR t.account_id = ?4)
-                   AND CASE WHEN ?6 THEN t.snoozed_until IS NOT NULL
+                   AND CASE WHEN ?6 = 'snoozed' THEN t.snoozed_until IS NOT NULL
                        ELSE (?2 IS NOT 'inbox' OR t.snoozed_until IS NULL) END
-                   AND (?6 OR EXISTS (SELECT 1 FROM mail_messages m
+                   AND (?6 IS NOT 'starred' OR (t.trashed = 0 AND EXISTS (
+                        SELECT 1 FROM mail_messages m
+                        WHERE m.thread_id = t.block_id AND m.flagged = 1)))
+                   AND (?6 IS NOT NULL OR EXISTS (SELECT 1 FROM mail_messages m
                                 JOIN mail_places p ON p.message_id = m.id
                                 JOIN mail_folders f
                                     ON f.account_id = p.account_id AND f.name = p.folder
@@ -1966,7 +1987,7 @@ impl SqliteMail {
                         SELECT 1 FROM mail_messages m JOIN mail_places p ON p.message_id = m.id
                         JOIN mail_folders f ON f.account_id = p.account_id AND f.name = p.folder
                         WHERE m.thread_id = t.block_id AND f.role = 'inbox'))
-                 ORDER BY CASE WHEN ?6 THEN t.snoozed_until END, t.last_at DESC
+                 ORDER BY CASE WHEN ?6 = 'snoozed' THEN t.snoozed_until END, t.last_at DESC
                  LIMIT ?5",
         )
         .bind(category)
@@ -1974,7 +1995,7 @@ impl SqliteMail {
         .bind(folder)
         .bind(account.map(|id| id.to_string()))
         .bind(limit)
-        .bind(snoozed)
+        .bind(view)
         .fetch_all(&self.pool)
         .await?;
         rows.into_iter()
@@ -2000,20 +2021,47 @@ impl SqliteMail {
             .collect()
     }
 
-    /// Inbox conversations of a category with unread incoming mail in the inbox (the rail badge).
+    /// Inbox conversations of a category with unread incoming mail in the inbox.
     pub async fn unread_threads(&self, category: &str) -> Result<u32, StoreError> {
+        self.count_unread_inbox(Some(category)).await
+    }
+
+    /// Inbox conversations of both categories with unread incoming mail in the inbox: the rail
+    /// badge, the same number as the Inbox row of the sidebar.
+    pub async fn unread_inbox_threads(&self) -> Result<u32, StoreError> {
+        self.count_unread_inbox(None).await
+    }
+
+    async fn count_unread_inbox(&self, category: Option<&str>) -> Result<u32, StoreError> {
         let (unread,): (i64,) = sqlx::query_as(
             "SELECT count(DISTINCT t.block_id) FROM mail_threads t
              JOIN mail_messages m ON m.thread_id = t.block_id
              JOIN mail_places p ON p.message_id = m.id
              JOIN mail_folders f ON f.account_id = p.account_id AND f.name = p.folder
-             WHERE t.category = ? AND f.role = 'inbox' AND m.seen = 0 AND m.outgoing = 0
-               AND t.snoozed_until IS NULL",
+             WHERE (?1 IS NULL OR t.category = ?1) AND f.role = 'inbox' AND m.seen = 0
+               AND m.outgoing = 0 AND t.snoozed_until IS NULL",
         )
         .bind(category)
         .fetch_one(&self.pool)
         .await?;
         count(unread)
+    }
+
+    /// How many conversations are snoozed, and how many hold a draft, across every account.
+    pub async fn held_counts(&self) -> Result<HeldCounts, StoreError> {
+        let (snoozed, drafts): (i64, i64) = sqlx::query_as(
+            "SELECT (SELECT count(*) FROM mail_threads WHERE snoozed_until IS NOT NULL),
+                    (SELECT count(DISTINCT m.thread_id) FROM mail_messages m
+                     JOIN mail_places p ON p.message_id = m.id
+                     JOIN mail_folders f ON f.account_id = p.account_id AND f.name = p.folder
+                     WHERE f.role = 'drafts')",
+        )
+        .fetch_one(&self.pool)
+        .await?;
+        Ok(HeldCounts {
+            snoozed: count(snoozed)?,
+            drafts: count(drafts)?,
+        })
     }
 
     pub async fn thread_messages(&self, thread: Uuid) -> Result<Vec<StoredMail>, StoreError> {

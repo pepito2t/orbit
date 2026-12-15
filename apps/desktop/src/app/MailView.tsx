@@ -1,11 +1,18 @@
 import { ContextMenu } from "@kobalte/core/context-menu";
 import { DropdownMenu } from "@kobalte/core/dropdown-menu";
+import Archive from "lucide-solid/icons/archive";
+import Clock from "lucide-solid/icons/clock";
 import Ellipsis from "lucide-solid/icons/ellipsis";
+import FolderInput from "lucide-solid/icons/folder-input";
 import Inbox from "lucide-solid/icons/inbox";
+import Mail from "lucide-solid/icons/mail";
+import MailOpen from "lucide-solid/icons/mail-open";
 import PanelLeftOpen from "lucide-solid/icons/panel-left-open";
 import Paperclip from "lucide-solid/icons/paperclip";
 import Search from "lucide-solid/icons/search";
+import ShieldAlert from "lucide-solid/icons/shield-exclamation-point";
 import Star from "lucide-solid/icons/star";
+import Trash from "lucide-solid/icons/trash";
 import X from "lucide-solid/icons/x";
 import {
   createEffect,
@@ -17,20 +24,16 @@ import {
   on,
   Show,
 } from "solid-js";
-import {
-  commands,
-  type MailAccountView,
-  type MailCategory,
-  type MailTarget,
-  type ThreadView,
-} from "../bindings";
+import { Dynamic } from "solid-js/web";
+import { commands, type MailAccountView, type MailTarget, type ThreadView } from "../bindings";
+import { normalize } from "../command/fuzzy";
 import { t } from "../i18n";
-import { isEditable } from "../keymap/keymap";
+import { IS_MAC, isEditable } from "../keymap/keymap";
 import { Avatar, avatarColor } from "../ui/Avatar";
 import { Chip } from "../ui/Chip";
 import { DETAIL_WIDTH } from "../ui/DetailPane";
 import { EmptyState } from "../ui/Feedback";
-import { field, iconButton, menuContent, menuItem } from "../ui/inputs";
+import { checkbox, field, iconButton, menuContent, menuItem } from "../ui/inputs";
 import { List } from "../ui/List";
 import { type ColumnWidthRange, createColumnWidth, ResizeHandle } from "../ui/ResizeHandle";
 import { openApps } from "./AppsSettings";
@@ -61,6 +64,7 @@ import {
   setSnoozing,
   unreadIn,
 } from "./mail";
+import { type MailKeyHandlers, type MailKeyId, provideMailKeys } from "./mail-keys";
 import { chatTime } from "./messaging";
 import { formatWhen } from "./reminders";
 import { senderPhoto } from "./sender-photos";
@@ -85,12 +89,24 @@ const readerFits = (paneWidth: number): boolean => {
   return paneWidth >= LIST_MIN_REM * rem + DETAIL_WIDTH.min;
 };
 
-/** `key` is the typed character. */
+/** `id` names the mail key that runs it too. */
 interface ThreadAction {
+  id: MailKeyId;
   label: string;
-  key: string;
   run: () => void;
 }
+
+/** The selection bar's buttons, in order; each shows when its action applies here. */
+const BULK_ICONS: [MailKeyId, typeof Archive][] = [
+  ["archive", Archive],
+  ["trash", Trash],
+  ["markRead", MailOpen],
+  ["markUnread", Mail],
+  ["star", Star],
+  ["snooze", Clock],
+  ["move", FolderInput],
+  ["spam", ShieldAlert],
+];
 
 interface MailViewProps {
   paneIndex: number;
@@ -179,12 +195,9 @@ export function MailView(props: MailViewProps): JSX.Element {
   const [searching, setSearching] = createSignal(false);
   const [query, setQuery] = createSignal("");
   const matches = (thread: ThreadView) => {
-    const words = query().trim().toLowerCase();
+    const words = normalize(query().trim());
     if (!words) return true;
-    return [thread.subject, thread.snippet, ...thread.people]
-      .join(" ")
-      .toLowerCase()
-      .includes(words);
+    return normalize([thread.subject, thread.snippet, ...thread.people].join(" ")).includes(words);
   };
   const items = createMemo(() =>
     (ready(threads) ?? []).filter(
@@ -197,6 +210,36 @@ export function MailView(props: MailViewProps): JSX.Element {
     return index === -1 ? 0 : index;
   });
   const current = () => items()[selected()];
+
+  /** Ticked threads, for the actions that take several at once. */
+  const [chosenIds, setChosenIds] = createSignal<ReadonlySet<string>>(new Set());
+  const chosen = createMemo(() => items().filter((thread) => chosenIds().has(thread.id)));
+  /** Where a Shift+click range starts: the thread ticked last. */
+  let anchor: string | null = null;
+  const clearChosen = () => {
+    setChosenIds(new Set<string>());
+    anchor = null;
+  };
+  const toggleChosen = (thread: ThreadView) => {
+    const next = new Set(chosenIds());
+    if (!next.delete(thread.id)) next.add(thread.id);
+    setChosenIds(next);
+    anchor = thread.id;
+  };
+  const chooseRange = (thread: ThreadView) => {
+    const list = items();
+    const from = list.findIndex((entry) => entry.id === anchor);
+    const to = list.findIndex((entry) => entry.id === thread.id);
+    if (from === -1 || to === -1) {
+      toggleChosen(thread);
+      return;
+    }
+    const next = new Set(chosenIds());
+    for (const entry of list.slice(Math.min(from, to), Math.max(from, to) + 1)) next.add(entry.id);
+    setChosenIds(next);
+  };
+  const chooseAll = () => setChosenIds(new Set(items().map((thread) => thread.id)));
+  createEffect(on(() => placeKey(place()), clearChosen, { defer: true }));
   /** The thread shown in full in the reading pane; selecting another one only previews it. */
   const [openedId, setOpenedId] = createSignal<string | null>(null);
   const [listWidth, setListWidth] = createColumnWidth("list-mail", LIST_WIDTH);
@@ -261,41 +304,81 @@ export function MailView(props: MailViewProps): JSX.Element {
     }
   });
 
-  const hide = (id: string, value: boolean) => {
+  const hide = (threads: readonly ThreadView[], value: boolean) => {
     const next = new Set(hidden());
-    if (value) next.add(id);
-    else next.delete(id);
+    for (const thread of threads) {
+      if (value) next.add(thread.id);
+      else next.delete(thread.id);
+    }
     setHidden(next);
   };
 
-  // The thread may be the opened one, not the selected one: the selection moves only off itself.
-  const moveAway = (thread: ThreadView) => {
-    if (thread.id === current()?.id) {
-      const next = items()[selected() + 1] ?? items()[selected() - 1];
+  // A thread may be the opened one, not the selected one: the selection moves only off itself.
+  const moveAway = (threads: readonly ThreadView[]) => {
+    const gone = new Set(threads.map((thread) => thread.id));
+    if (gone.has(current()?.id ?? "")) {
+      const list = items();
+      const stays = (thread: ThreadView) => !gone.has(thread.id);
+      const next =
+        list.slice(selected() + 1).find(stays) ?? list.slice(0, selected()).reverse().find(stays);
       setSelectedId(next?.id ?? null);
     }
-    hide(thread.id, true);
+    setChosenIds(new Set([...chosenIds()].filter((id) => !gone.has(id))));
+    hide(threads, true);
   };
 
-  const archive = async (thread: ThreadView) => {
-    const archived = box() !== "archive";
-    moveAway(thread);
-    try {
-      await commands.archiveMailThread(thread.id, archived);
-      notifyDataChanged();
-      pushUndo({
-        label: archived ? t("Thread archived") : t("Thread moved back to the inbox"),
-        undo: async () => {
-          await commands.archiveMailThread(thread.id, !archived);
-          hide(thread.id, false);
-          notifyDataChanged();
-        },
-      });
-    } catch (failure) {
-      console.error("archive_mail_thread failed", failure);
-      hide(thread.id, false);
-      showToast(t("Couldn't archive; nothing changed."), "error");
+  /** Runs `act` on every thread at once; those it fails on come back, with one error shown. */
+  const each = async (
+    threads: readonly ThreadView[],
+    act: (thread: ThreadView) => Promise<unknown>,
+    failed: string,
+  ): Promise<ThreadView[]> => {
+    const results = await Promise.allSettled(threads.map(act));
+    const done = threads.filter((_, at) => results[at]?.status === "fulfilled");
+    const failure = results.find(
+      (result): result is PromiseRejectedResult => result.status === "rejected",
+    );
+    if (failure) {
+      console.error("a mail action failed", failure.reason);
+      hide(
+        threads.filter((thread) => !done.includes(thread)),
+        false,
+      );
+      showToast(errorMessage(failure.reason, failed), "error");
     }
+    if (done.length > 0) notifyDataChanged();
+    return done;
+  };
+
+  /** The undo label: one thread's, or how many moved. */
+  const counted =
+    (one: string, many: (count: number) => string) =>
+    (done: readonly ThreadView[]): string =>
+      done.length === 1 ? one : many(done.length);
+  const ARCHIVED = () =>
+    counted(t("Thread archived"), (count) => t("{count} threads archived", { count }));
+  const BACK_IN_INBOX = () =>
+    counted(t("Thread moved back to the inbox"), (count) =>
+      t("{count} threads moved back to the inbox", { count }),
+    );
+
+  const archive = async (threads: readonly ThreadView[]) => {
+    const archived = box() !== "archive";
+    moveAway(threads);
+    const done = await each(
+      threads,
+      (thread) => commands.archiveMailThread(thread.id, archived),
+      t("Couldn't archive; nothing changed."),
+    );
+    if (done.length === 0) return;
+    pushUndo({
+      label: (archived ? ARCHIVED() : BACK_IN_INBOX())(done),
+      undo: async () => {
+        await Promise.all(done.map((thread) => commands.archiveMailThread(thread.id, !archived)));
+        hide(done, false);
+        notifyDataChanged();
+      },
+    });
   };
 
   const [starOverride, setStarOverride] = createSignal<ReadonlyMap<string, boolean>>(new Map());
@@ -305,239 +388,264 @@ export function MailView(props: MailViewProps): JSX.Element {
     if (threads.state === "ready") setStarOverride(new Map());
   });
 
-  const toggleStar = async (thread: ThreadView) => {
-    const starred = !isStarred(thread);
-    setStarOverride(new Map(starOverride()).set(thread.id, starred));
-    try {
-      await commands.starMailThread(thread.id, starred);
-      notifyDataChanged();
-    } catch (failure) {
-      console.error("star_mail_thread failed", failure);
-      setStarOverride(new Map(starOverride()).set(thread.id, !starred));
-      showToast(t("Couldn't change the star."), "error");
-    }
+  const overrideStars = (threads: readonly ThreadView[], starred: boolean) => {
+    const next = new Map(starOverride());
+    for (const thread of threads) next.set(thread.id, starred);
+    setStarOverride(next);
   };
 
-  /** Takes the thread out of this list at once; undo moves it from `to` back here. */
+  /** Stars them all, or, when they all are already, removes their stars. */
+  const toggleStar = async (threads: readonly ThreadView[]) => {
+    const starred = !threads.every(isStarred);
+    overrideStars(threads, starred);
+    const done = await each(
+      threads,
+      (thread) => commands.starMailThread(thread.id, starred),
+      t("Couldn't change the star."),
+    );
+    overrideStars(
+      threads.filter((thread) => !done.includes(thread)),
+      !starred,
+    );
+  };
+
+  const setRead = (threads: readonly ThreadView[], seen: boolean) =>
+    each(
+      threads,
+      (thread) => commands.setMailThreadSeen(thread.id, seen),
+      t("Couldn't change the read state."),
+    );
+
+  /** Marks them read when one is unread, else unread. */
+  const toggleRead = (threads: readonly ThreadView[]) =>
+    setRead(
+      threads,
+      threads.some((thread) => thread.unread > 0),
+    );
+
+  /** Takes the threads out of this list at once; undo moves them from `to` back here. */
   const moveOut = async (
-    thread: ThreadView,
-    run: () => Promise<null>,
+    threads: readonly ThreadView[],
+    run: (thread: ThreadView) => Promise<null>,
     to: MailTarget,
-    label: string,
+    label: (done: readonly ThreadView[]) => string,
     failed: string,
   ) => {
     const here = placeTarget(mailPlace());
-    moveAway(thread);
-    try {
-      await run();
-      notifyDataChanged();
-      pushUndo({
-        label,
-        undo: async () => {
-          try {
-            await commands.moveMailThread(thread.id, to, here);
-            hide(thread.id, false);
-            notifyDataChanged();
-          } catch (failure) {
-            showToast(errorMessage(failure, t("Couldn't undo.")), "error");
-          }
-        },
-      });
-    } catch (failure) {
-      console.error("moving a mail thread failed", failure);
-      hide(thread.id, false);
-      showToast(errorMessage(failure, failed), "error");
-    }
+    moveAway(threads);
+    const done = await each(threads, run, failed);
+    if (done.length === 0) return;
+    pushUndo({
+      label: label(done),
+      undo: async () => {
+        try {
+          await Promise.all(done.map((thread) => commands.moveMailThread(thread.id, to, here)));
+          hide(done, false);
+          notifyDataChanged();
+        } catch (failure) {
+          showToast(errorMessage(failure, t("Couldn't undo.")), "error");
+        }
+      },
+    });
   };
 
-  const moveTo = (thread: ThreadView, to: MailTarget, label: string) =>
-    moveOut(
-      thread,
-      () => commands.moveMailThread(thread.id, placeTarget(mailPlace()), to),
+  const moveTo = (
+    threads: readonly ThreadView[],
+    to: MailTarget,
+    label: (done: readonly ThreadView[]) => string,
+  ) => {
+    // Starred gathers threads from every folder: they move from wherever they are.
+    const from = box() === "starred" ? null : placeTarget(mailPlace());
+    return moveOut(
+      threads,
+      (thread) => commands.moveMailThread(thread.id, from, to),
       to,
       label,
       t("Couldn't move; nothing changed."),
     );
+  };
 
-  const trash = (thread: ThreadView) =>
+  const trash = (threads: readonly ThreadView[]) =>
     moveOut(
-      thread,
-      () => commands.trashMailThread(thread.id),
+      threads,
+      (thread) => commands.trashMailThread(thread.id),
       { role: "trash" },
-      t("Thread moved to trash"),
+      counted(t("Thread moved to trash"), (count) =>
+        t("{count} threads moved to trash", { count }),
+      ),
       t("Couldn't delete; nothing changed."),
     );
 
   /** `e`: archive from the inbox and folders, back to the inbox from Archive, Spam and Trash. */
-  const archiveKey = async (thread: ThreadView): Promise<void> => {
+  const archiveKey = async (threads: readonly ThreadView[]): Promise<void> => {
     const mailbox = box();
     if (mailbox === "folder" || mailbox === "sent") {
-      await moveTo(thread, { role: "archive" }, t("Thread archived"));
+      await moveTo(threads, { role: "archive" }, ARCHIVED());
     } else if (mailbox === "spam" || mailbox === "trash") {
-      await moveTo(thread, { role: "inbox" }, t("Thread moved back to the inbox"));
+      await moveTo(threads, { role: "inbox" }, BACK_IN_INBOX());
     } else if (mailbox !== "drafts") {
-      await archive(thread);
+      await archive(threads);
     }
   };
 
-  const spamKey = (thread: ThreadView) =>
+  const spamKey = (threads: readonly ThreadView[]) =>
     box() === "spam"
-      ? moveTo(thread, { role: "inbox" }, t("Not spam: back to the inbox"))
-      : moveTo(thread, { role: "spam" }, t("Marked as spam"));
+      ? moveTo(
+          threads,
+          { role: "inbox" },
+          counted(t("Not spam: back to the inbox"), (count) =>
+            t("{count} threads back in the inbox: not spam", { count }),
+          ),
+        )
+      : moveTo(
+          threads,
+          { role: "spam" },
+          counted(t("Marked as spam"), (count) => t("{count} threads marked as spam", { count })),
+        );
 
-  const toggleRead = async (thread: ThreadView) => {
-    try {
-      await commands.setMailThreadSeen(thread.id, thread.unread > 0);
-      notifyDataChanged();
-    } catch (failure) {
-      console.error("set_mail_thread_seen failed", failure);
-      showToast(t("Couldn't change the read state."), "error");
-    }
-  };
+  const [moving, setMoving] = createSignal<readonly ThreadView[]>([]);
 
-  const [moving, setMoving] = createSignal<ThreadView | null>(null);
-
-  const refile = async (thread: ThreadView) => {
-    try {
-      const messages = await commands.mailThread(thread.id);
-      const sender = [...messages].reverse().find((message) => !message.outgoing)?.from;
-      if (!sender) {
-        showToast(t("No sender to move in this thread."));
-        return;
-      }
-      const target: MailCategory = thread.category === "signal" ? "noise" : "signal";
-      moveAway(thread);
-      const previous = await commands.setSenderCategory(sender.address, target);
-      notifyDataChanged();
-      pushUndo({
-        label: `${sender.address} → ${target === "noise" ? t("Other") : t("Important")}`,
-        undo: async () => {
-          if (previous) await commands.setSenderCategory(sender.address, previous);
-          else await commands.clearSenderCategory(sender.address, thread.category);
-          hide(thread.id, false);
-          notifyDataChanged();
-        },
-      });
-    } catch (failure) {
-      console.error("moving the sender failed", failure);
-      hide(thread.id, false);
-      showToast(t("Couldn't move this sender."), "error");
-    }
-  };
-
-  /** One table for the keys and the right-click menu, so both offer the same actions. */
-  const threadActions = (thread: ThreadView): ThreadAction[][] => {
+  /**
+   * One table for the keys, the right-click menu and the selection bar, so all offer the same
+   * actions. Reply and the Trello card take one thread only.
+   */
+  const threadActions = (threads: readonly ThreadView[]): ThreadAction[][] => {
     const mailbox = box();
+    const only = threads.length === 1 ? threads[0] : undefined;
     const archive: ThreadAction[] =
       mailbox === "drafts"
         ? []
         : [
             {
+              id: "archive",
               label: ["archive", "spam", "trash"].includes(mailbox)
                 ? t("Move back to inbox")
                 : t("Archive"),
-              key: "e",
-              run: () => void archiveKey(thread),
+              run: () => void archiveKey(threads),
             },
           ];
     // Already in the trash: nothing more to delete.
     const remove: ThreadAction[] =
-      mailbox === "trash" ? [] : [{ label: t("Trash"), key: "#", run: () => void trash(thread) }];
-    return [
-      [
-        { label: t("Reply"), key: "r", run: () => void replyToThread(thread.id, false) },
-        {
-          label: t("Reply all"),
-          key: "R",
-          run: () => void replyToThread(thread.id, true),
-        },
-        { label: t("Forward (mail)"), key: "f", run: () => void forwardThread(thread.id) },
-      ],
+      mailbox === "trash"
+        ? []
+        : [{ id: "trash", label: t("Trash"), run: () => void trash(threads) }];
+    const groups: ThreadAction[][] = [
+      only
+        ? [
+            { id: "reply", label: t("Reply"), run: () => void replyToThread(only.id, false) },
+            { id: "replyAll", label: t("Reply all"), run: () => void replyToThread(only.id, true) },
+            { id: "forward", label: t("Forward (mail)"), run: () => void forwardThread(only.id) },
+          ]
+        : [],
       [
         ...archive,
         ...remove,
         {
-          label: isStarred(thread) ? t("Remove star") : t("Star"),
-          key: "s",
-          run: () => void toggleStar(thread),
+          id: "star",
+          label: threads.every(isStarred) ? t("Remove star") : t("Star"),
+          run: () => void toggleStar(threads),
         },
         {
-          label: thread.unread > 0 ? t("Mark as read") : t("Mark as unread"),
-          key: "u",
-          run: () => void toggleRead(thread),
+          id: "toggleRead",
+          label: threads.some((thread) => thread.unread > 0)
+            ? t("Mark as read")
+            : t("Mark as unread"),
+          run: () => void toggleRead(threads),
         },
       ],
       [
         ...(mailbox === "drafts"
           ? []
-          : [{ label: t("Snooze…"), key: "z", run: () => setSnoozing(thread) }]),
-        { label: t("Move to…"), key: "v", run: () => setMoving(thread) },
+          : [{ id: "snooze" as const, label: t("Snooze…"), run: () => setSnoozing(threads) }]),
+        { id: "move", label: t("Move to…"), run: () => setMoving(threads) },
         {
+          id: "spam",
           label: mailbox === "spam" ? t("Not spam") : t("Mark as spam"),
-          key: "!",
-          run: () => void spamKey(thread),
-        },
-        {
-          label:
-            thread.category === "signal"
-              ? t("Move sender to Other")
-              : t("Move sender to Important"),
-          key: "m",
-          run: () => void refile(thread),
+          run: () => void spamKey(threads),
         },
       ],
-      [{ label: t("Create Trello card"), key: "t", run: () => void threadToCard(thread.id) }],
+      only
+        ? [{ id: "card", label: t("Create Trello card"), run: () => void threadToCard(only.id) }]
+        : [],
     ];
+    return groups.filter((group) => group.length > 0);
   };
 
   const compose = () => composeNew(activeAccount() ?? undefined);
 
-  /** Keys of the list and of the reader: they act on the selected thread, or the opened one. */
+  let searchInput: HTMLInputElement | undefined;
+  const openSearch = () => {
+    if (searching()) searchInput?.focus();
+    else setSearching(true);
+  };
+
+  /** What the keys act on: in the list, the ticked threads, else the selected one. */
+  const keyHandlers = (): MailKeyHandlers => {
+    const inReader = reader?.contains(document.activeElement) === true;
+    const thread = inReader ? opened() : current();
+    const threads = !inReader && chosen().length > 0 ? chosen() : thread ? [thread] : [];
+    const handlers: MailKeyHandlers = {
+      newMail: compose,
+      search: openSearch,
+      sidebar: focusSidebar,
+      nextBox: () => cycleMailbox(1),
+      previousBox: () => cycleMailbox(-1),
+      selectAll: chooseAll,
+    };
+    SIDEBAR_BOXES.forEach((mailbox, at) => {
+      handlers[`box${at + 1}`] = () => setMailPlace({ account: null, mailbox });
+    });
+    if (inReader) {
+      const step = (by: number) => () => {
+        const next = items()[selected() + by];
+        if (next) void read(next, false);
+      };
+      handlers.next = step(1);
+      handlers.previous = step(-1);
+    }
+    if (thread) handlers.select = () => toggleChosen(thread);
+    if (threads.length > 0) {
+      for (const action of threadActions(threads).flat()) handlers[action.id] = action.run;
+      handlers.markRead = () => void setRead(threads, true);
+      handlers.markUnread = () => void setRead(threads, false);
+    }
+    return handlers;
+  };
+  provideMailKeys({
+    contains: (element) => root?.contains(element) === true,
+    inFocusedPane: () => props.focused,
+    handlers: keyHandlers,
+  });
+
+  /** Esc clears the ticked threads first, then closes the reader. */
   const onKeyDown = (event: KeyboardEvent) => {
-    // The reader's own keys (reply, archive…) already ran.
-    if (event.defaultPrevented || isEditable(event.target)) return;
-    // "#" is typed with ⌥ on Swiss and French Mac keyboards: let it through.
-    if (event.metaKey || event.ctrlKey || (event.altKey && event.key !== "#")) return;
-    const target = event.target;
-    if (!(target instanceof HTMLElement)) return;
-    const inReader = reader?.contains(target) === true;
-    // Keys from a dialog or menu bubble here through their portal: only the list's are ours.
-    const inList = target.getAttribute("role") === "listbox" && section?.contains(target) === true;
-    if (!inReader && !inList) return;
-    if (event.key === "Escape" && openedId()) {
-      event.preventDefault();
+    if (event.key !== "Escape" || event.defaultPrevented || isEditable(event.target)) return;
+    if (event.shiftKey || event.metaKey || event.ctrlKey || event.altKey) return;
+    // Keys from a dialog or menu bubble here through their portal: only ours count.
+    if (!(event.target instanceof Node) || !root?.contains(event.target)) return;
+    if (chosen().length > 0) {
+      clearChosen();
+    } else if (openedId()) {
       setOpenedId(null);
       focusList();
-      return;
-    }
-    if (inReader && (event.key === "j" || event.key === "k")) {
-      const next = items()[selected() + (event.key === "j" ? 1 : -1)];
-      if (next) void read(next, false);
-      event.preventDefault();
-      return;
-    }
-    const thread = inReader ? opened() : current();
-    const pressed = event.key === "Backspace" ? "#" : event.key;
-    const action =
-      thread &&
-      threadActions(thread)
-        .flat()
-        .find((entry) => entry.key === pressed);
-    const numbered = /^[1-9]$/.test(event.key) ? SIDEBAR_BOXES[Number(event.key) - 1] : undefined;
-    if (action) {
-      action.run();
-    } else if (numbered) {
-      setMailPlace({ account: null, mailbox: numbered });
-    } else if (event.key === "b") {
-      focusSidebar();
-    } else if (event.key === "c") {
-      compose();
-    } else if (event.key === "]" || event.key === "[") {
-      cycleMailbox(event.key === "]" ? 1 : -1);
     } else {
       return;
     }
     event.preventDefault();
+  };
+
+  /** ⌘/Ctrl+click ticks a thread, Shift+click ticks a range once one is ticked; a plain click
+   * reads. Shift+click with nothing ticked keeps opening the thread in another split. */
+  const onRowClick = (event: MouseEvent, thread: ThreadView) => {
+    if (IS_MAC ? event.metaKey : event.ctrlKey) {
+      event.stopPropagation();
+      toggleChosen(thread);
+    } else if (event.shiftKey && chosen().length > 0) {
+      event.stopPropagation();
+      chooseRange(thread);
+    } else if (!event.shiftKey) {
+      void read(thread, false);
+    }
   };
 
   const [menuThread, setMenuThread] = createSignal<ThreadView | null>(null);
@@ -573,6 +681,84 @@ export function MailView(props: MailViewProps): JSX.Element {
     const mailbox = box() === "folder" ? "inbox" : box();
     setMailPlace({ account, mailbox });
   };
+
+  const bulkActions = () => {
+    const threads = chosen();
+    const byId = new Map(
+      threadActions(threads)
+        .flat()
+        .map((action) => [action.id, action]),
+    );
+    byId.set("markRead", {
+      id: "markRead",
+      label: t("Mark as read"),
+      run: () => void setRead(threads, true),
+    });
+    byId.set("markUnread", {
+      id: "markUnread",
+      label: t("Mark as unread"),
+      run: () => void setRead(threads, false),
+    });
+    return BULK_ICONS.flatMap(([id, icon]) => {
+      const action = byId.get(id);
+      return action ? [{ ...action, icon }] : [];
+    });
+  };
+
+  const selectionBar = (
+    <div
+      role="toolbar"
+      aria-label={t("Selected threads")}
+      class="flex shrink-0 items-center gap-2 border-b border-border px-3"
+      classList={{ "h-11": !split(), "h-14": split() }}
+    >
+      <input
+        type="checkbox"
+        class={checkbox}
+        aria-label={t("Select all")}
+        title={t("Select all")}
+        tabIndex={-1}
+        checked={chosen().length === items().length}
+        ref={(input) =>
+          createEffect(() => {
+            input.indeterminate = chosen().length < items().length;
+          })
+        }
+        onMouseDown={(event) => event.preventDefault()}
+        onChange={(event) => (event.currentTarget.checked ? chooseAll() : clearChosen())}
+      />
+      <span class="truncate text-body font-semibold tabular-nums">
+        {t("{count} selected", { count: chosen().length })}
+      </span>
+      <span class="ml-auto flex shrink-0 items-center gap-0.5">
+        <For each={bulkActions()}>
+          {(action) => (
+            <button
+              type="button"
+              aria-label={action.label}
+              title={action.label}
+              onClick={action.run}
+              class={`${iconButton} size-6`}
+            >
+              <Dynamic component={action.icon} size={13} />
+            </button>
+          )}
+        </For>
+        <button
+          type="button"
+          aria-label={t("Clear the selection")}
+          title={t("Clear the selection")}
+          onClick={() => {
+            clearChosen();
+            focusList();
+          }}
+          class={`${iconButton} size-6`}
+        >
+          <X size={13} />
+        </button>
+      </span>
+    </div>
+  );
 
   const header = (
     <div
@@ -634,6 +820,9 @@ export function MailView(props: MailViewProps): JSX.Element {
                       onSelect={() => setUnreadOnly(!unreadOnly())}
                     >
                       {unreadOnly() ? t("Show all mail") : t("Show unread only")}
+                    </DropdownMenu.Item>
+                    <DropdownMenu.Item class={menuItem} onSelect={chooseAll}>
+                      {t("Select all")}
                     </DropdownMenu.Item>
                     <DropdownMenu.Item class={menuItem} onSelect={compose}>
                       {t("New mail")}
@@ -698,7 +887,9 @@ export function MailView(props: MailViewProps): JSX.Element {
         <Show when={opened()}>
           <ResizeHandle width={listWidth()} onChange={setListWidth} {...LIST_WIDTH} />
         </Show>
-        {header}
+        <Show when={chosen().length > 0} fallback={header}>
+          {selectionBar}
+        </Show>
         <Show when={searching()}>
           <div class="border-b border-border px-3 py-2">
             <input
@@ -706,7 +897,10 @@ export function MailView(props: MailViewProps): JSX.Element {
               aria-label={t("Search this list")}
               placeholder={t("Search sender, subject or text")}
               value={query()}
-              ref={(input) => queueMicrotask(() => input.focus())}
+              ref={(input) => {
+                searchInput = input;
+                queueMicrotask(() => input.focus());
+              }}
               onInput={(event) => setQuery(event.currentTarget.value)}
               onKeyDown={(event) => {
                 if (event.key === "Escape") {
@@ -783,10 +977,22 @@ export function MailView(props: MailViewProps): JSX.Element {
                 // biome-ignore lint/a11y: the listbox owns keys; a click reads like Enter does
                 <div
                   data-thread-id={thread.id}
-                  class="flex w-full min-w-0 items-center self-stretch"
-                  onClick={(event) => !event.shiftKey && void read(thread, false)}
+                  class="group/thread flex w-full min-w-0 items-center self-stretch"
+                  onClick={(event) => onRowClick(event, thread)}
                 >
-                  <ThreadRow thread={thread} starred={isStarred(thread)} withAvatar={split()} />
+                  <ThreadRow
+                    thread={thread}
+                    starred={isStarred(thread)}
+                    withAvatar={split()}
+                    chosen={chosenIds().has(thread.id)}
+                    choosing={chosen().length > 0}
+                    onChoose={(event) => {
+                      event.stopPropagation();
+                      if (event.shiftKey) chooseRange(thread);
+                      else toggleChosen(thread);
+                      focusList();
+                    }}
+                  />
                 </div>
               )}
             />
@@ -811,7 +1017,7 @@ export function MailView(props: MailViewProps): JSX.Element {
                     <ContextMenu.Item class={menuItem} onSelect={() => void read(thread(), false)}>
                       {t("Open")}
                     </ContextMenu.Item>
-                    <For each={threadActions(thread())}>
+                    <For each={threadActions([thread()])}>
                       {(group, index) => (
                         <>
                           <Show when={index() > 0}>
@@ -851,9 +1057,9 @@ export function MailView(props: MailViewProps): JSX.Element {
                 archived={["archive", "spam", "trash"].includes(box())}
                 trashed={box() === "trash"}
                 onArchive={() => {
-                  if (box() !== "drafts") void archiveKey(thread());
+                  if (box() !== "drafts") void archiveKey([thread()]);
                 }}
-                onTrash={() => void trash(thread())}
+                onTrash={() => void trash([thread()])}
                 onClose={() => {
                   setOpenedId(null);
                   focusList();
@@ -864,12 +1070,18 @@ export function MailView(props: MailViewProps): JSX.Element {
         )}
       </Show>
       <MailMoveDialog
-        thread={moving()}
+        threads={moving()}
         folders={ready(folders) ?? []}
         place={place()}
-        onClose={() => setMoving(null)}
-        onMove={(thread, target, label) =>
-          void moveTo(thread, target, t("Moved to {folder}", { folder: label }))
+        onClose={() => setMoving([])}
+        onMove={(threads, target, folder) =>
+          void moveTo(
+            threads,
+            target,
+            counted(t("Moved to {folder}", { folder }), (count) =>
+              t("{count} threads moved to {folder}", { count, folder }),
+            ),
+          )
         }
       />
     </div>
@@ -923,7 +1135,13 @@ function ThreadRow(props: {
   thread: ThreadView;
   starred: boolean;
   withAvatar: boolean;
+  /** Ticked for the selection bar's actions. */
+  chosen: boolean;
+  /** Some thread is ticked: every row shows its box. */
+  choosing: boolean;
+  onChoose: (event: MouseEvent) => void;
 }): JSX.Element {
+  const boxShown = () => props.chosen || props.choosing;
   const unread = () => props.thread.unread > 0;
   const senderName = () => props.thread.people[0] ?? props.thread.sender ?? t("Me");
   return (
@@ -937,12 +1155,27 @@ function ThreadRow(props: {
           />
         </Show>
       </Show>
-      <Avatar
-        name={senderName()}
-        colorKey={props.thread.sender ?? senderName()}
-        src={senderPhoto(props.thread.sender)}
-        size={36}
-      />
+      {/* The avatar's place holds the tick box, on hover or while threads are ticked. */}
+      <span class="relative flex size-9 shrink-0 items-center justify-center">
+        <span class={boxShown() ? "invisible" : "group-hover/thread:invisible"}>
+          <Avatar
+            name={senderName()}
+            colorKey={props.thread.sender ?? senderName()}
+            src={senderPhoto(props.thread.sender)}
+            size={36}
+          />
+        </span>
+        <input
+          type="checkbox"
+          class={`${checkbox} absolute ${boxShown() ? "" : "invisible group-hover/thread:visible"}`}
+          aria-label={t("Select")}
+          title={t("Select")}
+          tabIndex={-1}
+          checked={props.chosen}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={(event) => props.onChoose(event)}
+        />
+      </span>
       <div class="flex min-w-0 flex-1 flex-col gap-0.5">
         <div class="flex min-w-0 items-center gap-1.5">
           <span class="truncate" classList={{ "font-semibold": unread() }}>

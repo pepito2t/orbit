@@ -3,8 +3,8 @@
 use orbit_core::ports::BlockRepository;
 use orbit_core::{BlockKind, OffsetDateTime, Uuid};
 use orbit_store::mail::{
-    Endpoint, FolderCursor, Gone, IncomingMail, MailAccount, MailAddress, MailFolder, Mailbox,
-    MissingBody, Outcome, Place, ServerState, UnreadCount, ACTION_ANSWERED, ACTION_MOVE,
+    Endpoint, FolderCursor, Gone, HeldCounts, IncomingMail, MailAccount, MailAddress, MailFolder,
+    Mailbox, MissingBody, Outcome, Place, ServerState, UnreadCount, ACTION_ANSWERED, ACTION_MOVE,
     ACTION_SEEN, ACTION_STAR, ACTION_UNSTAR, ROLE_ARCHIVE, ROLE_INBOX, ROLE_JUNK, ROLE_TRASH,
 };
 use orbit_store::workspace::{home_feed, take_index_batch, ReadFilter};
@@ -1973,4 +1973,60 @@ async fn a_thread_without_subject_keeps_an_empty_title() {
         .thread_id;
     let block = store.blocks().get(thread).await.unwrap().unwrap();
     assert_eq!(block.title, "");
+}
+
+#[tokio::test]
+async fn starred_lists_flagged_conversations_out_of_trash_and_counts_held_ones() {
+    let (store, account) = setup().await;
+    let ingest = |incoming: IncomingMail| {
+        let store = store.clone();
+        async move {
+            store
+                .mail()
+                .ingest(account, &incoming)
+                .await
+                .unwrap()
+                .unwrap()
+                .thread_id
+        }
+    };
+    let inbox = ingest(mail(1, "a@x", "a@x", "camille@x.com", 0)).await;
+    let mut noise = mail(2, "b@x", "b@x", "promo@x.com", 10);
+    noise.category = "noise".into();
+    let other = ingest(noise).await;
+    let archived = ingest(in_folder("Archive", 3, "c@x", "c@x", 20)).await;
+    let trashed = ingest(in_folder("Trash", 4, "d@x", "d@x", 30)).await;
+    let mut draft = in_folder("Drafts", 5, "e@x", "e@x", 40);
+    draft.draft = true;
+    ingest(draft).await;
+    for thread in [inbox, archived, trashed] {
+        store.mail().set_thread_starred(thread, true).await.unwrap();
+    }
+
+    assert_eq!(
+        listing(&store, Mailbox::Starred, None).await,
+        ["message c@x", "message a@x"],
+        "every folder but Trash, newest first"
+    );
+
+    assert_eq!(
+        store.mail().unread_inbox_threads().await.unwrap(),
+        2,
+        "both categories, as the Inbox row"
+    );
+    assert_eq!(store.mail().unread_threads("signal").await.unwrap(), 1);
+
+    store
+        .mail()
+        .snooze_thread(other, Some(OffsetDateTime::now_utc()))
+        .await
+        .unwrap();
+    assert_eq!(
+        store.mail().held_counts().await.unwrap(),
+        HeldCounts {
+            snoozed: 1,
+            drafts: 1
+        }
+    );
+    assert_eq!(store.mail().unread_inbox_threads().await.unwrap(), 1);
 }

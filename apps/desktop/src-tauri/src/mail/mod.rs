@@ -372,6 +372,7 @@ pub enum Mailbox {
     Trash,
     Folder,
     Snoozed,
+    Starred,
 }
 
 impl From<Mailbox> for orbit_store::mail::Mailbox {
@@ -387,6 +388,7 @@ impl From<Mailbox> for orbit_store::mail::Mailbox {
             Mailbox::Trash => Self::Trash,
             Mailbox::Folder => Self::Folder,
             Mailbox::Snoozed => Self::Snoozed,
+            Mailbox::Starred => Self::Starred,
         }
     }
 }
@@ -481,6 +483,13 @@ pub struct MailUnread {
     pub role: Option<MailFolderRole>,
     pub category: Option<MailCategory>,
     pub unread: u32,
+}
+
+/// Conversations Snoozed and Drafts hold, for their sidebar counts.
+#[derive(Debug, Serialize, specta::Type)]
+pub struct MailHeldCounts {
+    pub snoozed: u32,
+    pub drafts: u32,
 }
 
 #[derive(Debug, Serialize, specta::Type)]
@@ -882,6 +891,16 @@ pub async fn mail_unread_counts(store: State<'_, Store>) -> Result<Vec<MailUnrea
             unread: count.unread,
         })
         .collect())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn mail_held_counts(store: State<'_, Store>) -> Result<MailHeldCounts, CommandError> {
+    let held = store.mail().held_counts().await?;
+    Ok(MailHeldCounts {
+        snoozed: held.snoozed,
+        drafts: held.drafts,
+    })
 }
 
 /// Every account's folders, for the sidebar and "Move to…".

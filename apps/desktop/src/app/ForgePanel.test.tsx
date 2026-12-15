@@ -196,7 +196,11 @@ describe("forge action keys", () => {
       "shift+b",
       "shift+x",
     ]);
-    const keys = all.flatMap((command) => command.keys ?? []);
+    // In Mail, "/" searches the list and "c" writes a mail, over the global keys.
+    const mailOverrides = new Set(["mail.search", "mail.newMail"]);
+    const keys = all
+      .filter((command) => !mailOverrides.has(command.id))
+      .flatMap((command) => command.keys ?? []);
     expect(new Set(keys).size).toBe(keys.length);
     expect(forge.map((command) => command.title)).toContain("Merge the pull request");
   });

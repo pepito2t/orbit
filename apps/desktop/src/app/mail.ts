@@ -252,6 +252,7 @@ export const MAILBOX_LABELS: Record<Mailbox, string> = {
   trash: "Trash",
   folder: "Folder",
   snoozed: "Snoozed",
+  starred: "Starred",
 };
 
 const MAILBOXES = new Set(Object.keys(MAILBOX_LABELS));
@@ -293,13 +294,14 @@ export { mailPlace };
 /** Set to ask the sidebar for the focus once it has rows (it may still be loading). */
 export const [sidebarFocusWanted, setSidebarFocusWanted] = createSignal(false);
 
-/** A conversation to snooze; `null` keeps the snooze dialog closed. */
+/** A conversation to snooze. */
 export interface Snoozable {
   id: string;
   snoozed_until?: string | null;
 }
 
-export const [snoozing, setSnoozing] = createSignal<Snoozable | null>(null);
+/** The conversations to snooze together; `null` keeps the snooze dialog closed. */
+export const [snoozing, setSnoozing] = createSignal<readonly Snoozable[] | null>(null);
 
 export function setMailPlace(place: MailPlace): void {
   setPlaceSignal(place);
@@ -392,6 +394,7 @@ export function placeTarget(place: MailPlace): MailTarget {
     case "signal":
     case "noise":
     case "snoozed":
+    case "starred":
       return { role: "inbox" };
     case "folder":
       return place.folder ? { folder: place.folder } : { role: "inbox" };
@@ -483,8 +486,16 @@ function folderEntries(
   return entries;
 }
 
-/** The boxes every account shares, in sidebar order; `1`–`6` open them. */
-export const SIDEBAR_BOXES: Mailbox[] = ["inbox", "snoozed", "sent", "drafts", "archive", "trash"];
+/** The boxes every account shares, in sidebar order; `1`–`7` open them. */
+export const SIDEBAR_BOXES: Mailbox[] = [
+  "inbox",
+  "snoozed",
+  "starred",
+  "sent",
+  "drafts",
+  "archive",
+  "trash",
+];
 
 /** Snoozed and drafts are counted by items held, not by unread mail. */
 export interface HeldCounts {

@@ -2,8 +2,10 @@ import { fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, describe, expect, it } from "vitest";
 import type { MailView } from "../bindings";
+import { createKeymap } from "../keymap/keymap";
 import { notifyDataChanged } from "./blocks";
 import { attachmentKind, MailThread } from "./MailThread";
+import { mailCommands } from "./mail-keys";
 import { dismissToast, toast } from "./state";
 
 afterEach(() => {
@@ -106,5 +108,46 @@ describe("MailThread order", () => {
     await waitFor(() => expect(fetches).toBeGreaterThan(before));
     await new Promise((settle) => setTimeout(settle, 50));
     expect(screen.getByText("Latest reply.")).toBe(latest);
+  });
+});
+
+describe("MailThread keys outside Mail", () => {
+  it("a thread opened as a page takes the mail keys, Shift+U and Shift+I included", async () => {
+    const keymap = createKeymap(mailCommands);
+    window.addEventListener("keydown", keymap.handleKeyDown);
+    const calls: { command: string; args: unknown }[] = [];
+    mockIPC((command, args) => {
+      calls.push({ command, args });
+      return command === "mail_thread" ? [message] : null;
+    });
+    render(() => (
+      <article tabIndex={-1} aria-label="Page">
+        <MailThread id="t1" archived={false} />
+      </article>
+    ));
+    await screen.findByText("The sheet.");
+    const page = screen.getByRole("article", { name: "Page" });
+    page.focus();
+    for (const key of [
+      { key: "U", shiftKey: true },
+      { key: "I", shiftKey: true },
+      { key: "u" },
+      { key: "s" },
+    ]) {
+      fireEvent.keyDown(page, key);
+    }
+    await waitFor(() =>
+      expect(
+        calls
+          .filter((call) => ["set_mail_thread_seen", "star_mail_thread"].includes(call.command))
+          .map((call) => [call.command, call.args]),
+      ).toEqual([
+        ["set_mail_thread_seen", { id: "t1", seen: false }],
+        ["set_mail_thread_seen", { id: "t1", seen: true }],
+        ["set_mail_thread_seen", { id: "t1", seen: false }],
+        ["star_mail_thread", { id: "t1", starred: true }],
+      ]),
+    );
+    window.removeEventListener("keydown", keymap.handleKeyDown);
   });
 });

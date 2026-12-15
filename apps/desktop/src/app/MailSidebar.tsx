@@ -54,6 +54,7 @@ const ICONS: Record<Mailbox, typeof Inbox> = {
   trash: Trash,
   folder: Folder,
   snoozed: Clock,
+  starred: Star,
 };
 
 /** ← / h collapse the folder under the cursor, → / l expand it. */
@@ -76,19 +77,17 @@ export function MailSidebar(): JSX.Element {
   const [accounts] = createResource(dataVersion, () => commands.mailAccounts());
   const [counts] = createResource(dataVersion, () => commands.mailUnreadCounts());
   const [folders] = createResource(dataVersion, () => commands.mailFolders());
-  const [snoozed] = createResource(dataVersion, () =>
-    commands.mailThreads("snoozed", null, null, null),
-  );
-  const [drafts] = createResource(dataVersion, () =>
-    commands.mailThreads("drafts", null, null, null),
-  );
+  const [held] = createResource(dataVersion, () => commands.mailHeldCounts());
   const place = () => placeOfPane(layout.focused);
   const setPlace = (next: MailPlace) => setPlaceOfPane(layout.focused, next);
   const entries = createMemo(() =>
-    mailEntries(ready(accounts) ?? [], ready(counts) ?? [], collapsedRows(), ready(folders) ?? [], {
-      snoozed: ready(snoozed)?.length ?? 0,
-      drafts: ready(drafts)?.length ?? 0,
-    }),
+    mailEntries(
+      ready(accounts) ?? [],
+      ready(counts) ?? [],
+      collapsedRows(),
+      ready(folders) ?? [],
+      ready(held) ?? undefined,
+    ),
   );
   // An account or folder-group row holds the cursor without changing what the list shows.
   const [cursorRow, setCursorRow] = createSignal<string | null>(null);

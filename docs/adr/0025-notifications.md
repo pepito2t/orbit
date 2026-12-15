@@ -32,3 +32,5 @@ Notifications covered three sources (task due dates, new Important mail, events 
 - Calendar changes made while Orbit was closed are not announced, because the first read of a run only sets the baseline. Unanswered invitations still show in the badge.
 - Sync error texts in banners stay in English, while the center translates them. Sounds use the platform's default notification sound.
 - On Windows, banner clicks and sounds depend on the plugin's Windows support, and there is no Dock badge.
+
+Update: the Mail badge counts every unread inbox conversation, Important and Other alike, as the sidebar's Inbox row does; the mockups have one Inbox, and a badge that counted only Important disagreed with it.

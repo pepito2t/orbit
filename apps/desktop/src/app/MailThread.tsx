@@ -19,7 +19,6 @@ import {
 import { Dynamic, Portal } from "solid-js/web";
 import { type AttachmentView, commands, type MailView } from "../bindings";
 import { intlLocale, t } from "../i18n";
-import { isEditable } from "../keymap/keymap";
 import { Avatar } from "../ui/Avatar";
 import { Chip } from "../ui/Chip";
 import { ErrorState, SkeletonText } from "../ui/Feedback";
@@ -45,9 +44,10 @@ import {
   setSnoozing,
   threadMessages,
 } from "./mail";
+import { provideMailKeys } from "./mail-keys";
 import { chatTime } from "./messaging";
 import { senderPhoto } from "./sender-photos";
-import { pushUndo, showError, showToast, updateLayout } from "./state";
+import { activeRoute, pushUndo, showError, showToast, updateLayout } from "./state";
 import { createCard } from "./trello";
 
 /** Replies to the thread's last received message, or its last one. */
@@ -259,36 +259,49 @@ export function MailThread(props: {
 
   const toCard = () => threadToCard(props.id);
 
-  const onKeyDown = (event: KeyboardEvent) => {
-    if (isEditable(event.target)) return;
-    // "#" is typed with ⌥ on Swiss and French Mac keyboards: let it through.
-    if (event.metaKey || event.ctrlKey || (event.altKey && event.key !== "#")) return;
-    const run: Record<string, () => void> = {
-      r: () => reply(false),
-      R: () => reply(true),
-      f: () => void forwardThread(props.id),
-      s: () => void toggleStar(),
-      t: () => void toCard(),
-      e: () => void archive(),
-      z: () => setSnoozing({ id: props.id, snoozed_until: props.snoozedUntil }),
-      ...(props.trashed ? {} : { "#": () => void trash(), Backspace: () => void trash() }),
-    };
-    const handler = run[event.key];
-    if (handler) {
-      event.preventDefault();
-      handler();
+  // Opening the conversation read it; only a key here makes it unread again.
+  const [unread, setUnread] = createSignal(false);
+  const setRead = async (seen: boolean) => {
+    try {
+      await commands.setMailThreadSeen(props.id, seen);
+      setUnread(!seen);
+      notifyDataChanged();
+    } catch (failure) {
+      console.error("set_mail_thread_seen failed", failure);
+      showToast(t("Couldn't change the read state."), "error");
     }
   };
 
-  // Focus starts on the page title, outside this section: listen on the whole page.
+  // Mail's reading pane hands its keys to the list's, which knows the folder shown.
   let section: HTMLElement | undefined;
-  onMount(() => {
-    const page = section?.closest("article") ?? section;
-    page?.addEventListener("keydown", onKeyDown);
-    onCleanup(() => page?.removeEventListener("keydown", onKeyDown));
-  });
+  if (!pinned()) {
+    // Focus starts on the page title, outside this section: the whole page takes the keys.
+    const page = () => section?.closest("article") ?? section;
+    provideMailKeys({
+      contains: (element) => page()?.contains(element) === true,
+      inFocusedPane: () => {
+        const route = activeRoute();
+        return route?.type === "block" && route.id === props.id;
+      },
+      handlers: () => ({
+        reply: () => reply(false),
+        replyAll: () => reply(true),
+        forward: () => void forwardThread(props.id),
+        star: () => void toggleStar(),
+        card: () => void toCard(),
+        archive: () => void archive(),
+        snooze,
+        toggleRead: () => void setRead(unread()),
+        markRead: () => void setRead(true),
+        markUnread: () => void setRead(false),
+        ...(props.trashed ? {} : { trash: () => void trash() }),
+      }),
+    });
+  }
 
-  const snooze = () => setSnoozing({ id: props.id, snoozed_until: props.snoozedUntil });
+  function snooze(): void {
+    setSnoozing([{ id: props.id, snoozed_until: props.snoozedUntil }]);
+  }
   const starButton = (
     <button
       type="button"

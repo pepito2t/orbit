@@ -134,8 +134,6 @@ export const FR_B: Readonly<Record<string, string>> = {
     "Message trop volumineux pour être téléchargé ici : ouvre-le dans ton client mail.",
   "Couldn't archive; nothing changed.": "L'archivage a échoué ; rien n'a changé.",
   "Couldn't delete; nothing changed.": "Impossible de supprimer ; rien n'a changé.",
-  "No sender to move in this thread.": "Pas d'expéditeur à classer dans cette conversation.",
-  "Couldn't move this sender.": "Impossible de reclasser cet expéditeur.",
   "Sync started": "Synchronisation lancée",
   Mail: "Mail",
   "Mail accounts": "Comptes mail",

@@ -3,17 +3,31 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { Show } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { MailAccountView, ThreadView } from "../bindings";
+import { createKeymap } from "../keymap/keymap";
 import { MailSidebar } from "./MailSidebar";
 import { MailView } from "./MailView";
 import { composing, setComposing, setMailPlace } from "./mail";
+import { mailCommands } from "./mail-keys";
 import { layout, setSidebarOpen, sidebarOpen, toast, undoLast } from "./state";
 
 // jsdom has no layout: pretend the pane is wide enough for the reading pane.
 Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, value: 1200 });
 
-beforeEach(() => setMailPlace({ account: null, mailbox: "signal" }));
+// The mail keys go through the app's keymap, listening on the window as in the app.
+const keymap = createKeymap(mailCommands);
+beforeEach(() => {
+  setMailPlace({ account: null, mailbox: "signal" });
+  window.addEventListener("keydown", keymap.handleKeyDown);
+});
+
+/** A key typed in an element, as in the app: the focus is there first. */
+const press = (element: HTMLElement, init: KeyboardEventInit) => {
+  element.focus();
+  fireEvent.keyDown(element, init);
+};
 
 afterEach(() => {
+  window.removeEventListener("keydown", keymap.handleKeyDown);
   clearMocks();
   setMailPlace({ account: null, mailbox: "signal" });
   setComposing(null);
@@ -58,7 +72,7 @@ const renderInPane = () =>
   ));
 
 describe("MailView", () => {
-  it("archives with e at once, undo brings it back, and 3 shows Sent", async () => {
+  it("archives with e at once, undo brings it back, and 4 shows Sent", async () => {
     const archived = new Set<string>();
     const calls: unknown[] = [];
     const boxes: unknown[] = [];
@@ -87,7 +101,7 @@ describe("MailView", () => {
     await waitFor(() => expect(list.textContent).toContain("Budget Q1"));
     expect(list.textContent).not.toContain("Promo");
 
-    fireEvent.keyDown(list, { key: "e" });
+    press(list, { key: "e" });
     await waitFor(() => expect(calls).toEqual([true]));
     await waitFor(() => expect(toast()?.message).toContain("Thread archived"));
     await waitFor(() =>
@@ -101,57 +115,9 @@ describe("MailView", () => {
     );
     expect(calls).toEqual([true, false]);
 
-    fireEvent.keyDown(screen.getByRole("listbox", { name: "Important" }), { key: "3" });
+    press(screen.getByRole("listbox", { name: "Important" }), { key: "4" });
     await screen.findByRole("listbox", { name: "Sent" });
     expect(boxes).toContain("sent");
-  });
-
-  it("says so when the thread to move a sender from can't be loaded", async () => {
-    mockIPC((command, args) => {
-      if (command === "mail_accounts") return [account];
-      if (command === "mail_threads") {
-        const { mailbox } = args as { mailbox: string };
-        return mailbox === "signal" ? [thread("t1", "Budget Q1", "signal")] : [];
-      }
-      if (command === "mail_thread") throw new Error("thread gone");
-      return null;
-    });
-    render(() => <MailView paneIndex={0} focused={false} />);
-    const list = await screen.findByRole("listbox", { name: "Important" });
-    await waitFor(() => expect(list.textContent).toContain("Budget Q1"));
-    fireEvent.keyDown(list, { key: "m" });
-    await waitFor(() => expect(toast()?.message).toBe("Couldn't move this sender."));
-    expect(list.textContent).toContain("Budget Q1");
-  });
-
-  it("undoing a refile forgets the sender rule when there was none", async () => {
-    const calls: unknown[] = [];
-    mockIPC((command, args) => {
-      if (command === "mail_accounts") return [account];
-      if (command === "mail_threads") {
-        const { mailbox } = args as { mailbox: string };
-        return mailbox === "signal" ? [thread("t1", "Budget Q1", "signal")] : [];
-      }
-      if (command === "mail_thread") {
-        return [{ outgoing: false, from: { name: "Camille", address: "camille@x.ch" } }];
-      }
-      if (command === "set_sender_category" || command === "clear_sender_category") {
-        calls.push([command, args]);
-      }
-      return null;
-    });
-    render(() => <MailView paneIndex={0} focused={false} />);
-    const list = await screen.findByRole("listbox", { name: "Important" });
-    await waitFor(() => expect(list.textContent).toContain("Budget Q1"));
-    fireEvent.keyDown(list, { key: "m" });
-    await waitFor(() => expect(toast()?.message).toContain("camille@x.ch → Other"));
-    await undoLast();
-    await waitFor(() =>
-      expect(calls).toEqual([
-        ["set_sender_category", { address: "camille@x.ch", category: "noise" }],
-        ["clear_sender_category", { address: "camille@x.ch", category: "signal" }],
-      ]),
-    );
   });
 
   it("] steps to the next mailbox; in the trash e restores from the reader and # does nothing", async () => {
@@ -171,20 +137,20 @@ describe("MailView", () => {
     render(() => <MailView paneIndex={0} focused={false} />);
     setMailPlace({ account: null, mailbox: "inbox" });
     const list = await screen.findByRole("listbox", { name: "Inbox" });
-    fireEvent.keyDown(list, { key: "]" });
+    press(list, { key: "]" });
     await screen.findByRole("listbox", { name: "Snoozed" });
     expect(asked).toContainEqual({ mailbox: "snoozed", account: null, folder: null, limit: 500 });
 
     setMailPlace({ account: null, mailbox: "trash" });
     const trash = await screen.findByRole("listbox", { name: "Trash" });
     await waitFor(() => expect(trash.textContent).toContain("Budget Q1"));
-    fireEvent.keyDown(trash, { key: "#" });
+    press(trash, { key: "#" });
     expect(calls).not.toContain("trash_mail_thread");
-    fireEvent.keyDown(trash, { key: "Enter" });
+    press(trash, { key: "Enter" });
     const reader = await screen.findByRole("article", { name: "Budget Q1" });
     expect(screen.queryByRole("button", { name: /^Trash/ })).toBeNull();
-    fireEvent.keyDown(reader, { key: "#" });
-    fireEvent.keyDown(reader, { key: "e" });
+    press(reader, { key: "#" });
+    press(reader, { key: "e" });
     await waitFor(() =>
       expect(moves).toContainEqual({ id: "t1", from: { role: "trash" }, to: { role: "inbox" } }),
     );
@@ -261,14 +227,14 @@ describe("MailView", () => {
     });
     setMailPlace({ account: null, mailbox: "inbox" });
     render(() => <MailView paneIndex={0} focused={false} />);
-    fireEvent.keyDown(await screen.findByRole("listbox", { name: "Inbox" }), { key: "]" });
+    press(await screen.findByRole("listbox", { name: "Inbox" }), { key: "]" });
     await waitFor(() =>
       expect(screen.getByRole("listbox", { name: "Snoozed" }).textContent).toContain(
         "Nothing here.",
       ),
     );
-    fireEvent.keyDown(screen.getByRole("listbox", { name: "Snoozed" }), { key: "]" });
-    expect(await screen.findByRole("listbox", { name: "Sent" })).toBeTruthy();
+    press(screen.getByRole("listbox", { name: "Snoozed" }), { key: "]" });
+    expect(await screen.findByRole("listbox", { name: "Starred" })).toBeTruthy();
   });
 
   it("b shows the hidden sidebar and focuses it once its mailboxes load", async () => {
@@ -287,7 +253,7 @@ describe("MailView", () => {
         <MailView paneIndex={0} focused={false} />
       </>
     ));
-    fireEvent.keyDown(await screen.findByRole("listbox", { name: "Important" }), { key: "b" });
+    press(await screen.findByRole("listbox", { name: "Important" }), { key: "b" });
     const sidebar = await screen.findByRole("listbox", { name: "Mailboxes" });
     await waitFor(() => expect(document.activeElement).toBe(sidebar));
   });
@@ -344,12 +310,12 @@ describe("MailView", () => {
     const list = await screen.findByRole("listbox", { name: "Important" });
     await waitFor(() => expect(list.textContent).toContain("Budget Q1"));
 
-    fireEvent.keyDown(list, { key: "s" });
+    press(list, { key: "s" });
     expect(await screen.findByRole("img", { name: "Star" })).toBeTruthy();
     await waitFor(() => expect(calls).toEqual([["star", true]]));
 
     // Swiss keyboard: "#" comes with ⌥.
-    fireEvent.keyDown(screen.getByRole("listbox", { name: "Important" }), {
+    press(screen.getByRole("listbox", { name: "Important" }), {
       key: "#",
       altKey: true,
     });
@@ -400,7 +366,7 @@ describe("MailView", () => {
     expect(calls).not.toContain("mail_thread");
     expect(screen.queryByRole("complementary", { name: "Reading" })).toBeNull();
 
-    fireEvent.keyDown(list, { key: "Enter" });
+    press(list, { key: "Enter" });
     await screen.findByText("Les chiffres sont en pièce jointe.");
     const reader = screen.getByRole("article", { name: "Budget Q1" });
     await waitFor(() => expect(document.activeElement).toBe(reader));
@@ -408,13 +374,13 @@ describe("MailView", () => {
     expect(screen.getByRole("listbox", { name: "Important" })).toBeTruthy();
     expect(JSON.stringify(layout)).toBe(before);
 
-    fireEvent.keyDown(reader, { key: "Escape" });
+    press(reader, { key: "Escape" });
     expect(document.activeElement).toBe(screen.getByRole("listbox", { name: "Important" }));
     expect(screen.queryByRole("article", { name: "Budget Q1" })).toBeNull();
 
-    fireEvent.keyDown(screen.getByRole("listbox", { name: "Important" }), { key: "Enter" });
+    press(screen.getByRole("listbox", { name: "Important" }), { key: "Enter" });
     const again = await screen.findByRole("article", { name: "Budget Q1" });
-    fireEvent.keyDown(again, { key: "e" });
+    press(again, { key: "e" });
     await waitFor(() => expect(calls).toContain("archive_mail_thread"));
     await waitFor(() =>
       expect(document.activeElement).toBe(screen.getByRole("listbox", { name: "Important" })),
@@ -503,13 +469,13 @@ describe("MailView", () => {
     const list = await screen.findByRole("listbox", { name: "Important" });
     await waitFor(() => expect(list.textContent).toContain("Budget Q1"));
 
-    fireEvent.keyDown(list, { key: "v" });
+    press(list, { key: "v" });
     const picker = await screen.findByRole("listbox", { name: "Folders" });
     expect(picker.textContent).toBe("ArchiveSpamClientsReceipts");
     const filter = screen.getByRole("textbox", { name: "Folder" });
     fireEvent.input(filter, { target: { value: "rec" } });
     await waitFor(() => expect(picker.textContent).toBe("Receipts"));
-    fireEvent.keyDown(filter, { key: "Enter" });
+    press(filter, { key: "Enter" });
     await waitFor(() =>
       expect(moves).toEqual([
         { id: "t1", from: { role: "inbox" }, to: { folder: "INBOX.Receipts" } },
@@ -538,11 +504,11 @@ describe("MailView", () => {
     render(() => <MailView paneIndex={0} focused={false} />);
     const list = await screen.findByRole("listbox", { name: "Important" });
     await waitFor(() => expect(list.textContent).toContain("Budget Q1"));
-    fireEvent.keyDown(list, { key: "v" });
+    press(list, { key: "v" });
     const picker = await screen.findByRole("listbox", { name: "Folders" });
-    fireEvent.keyDown(picker, { key: "e" });
-    fireEvent.keyDown(picker, { key: "u" });
-    fireEvent.keyDown(picker, { key: "j" });
+    press(picker, { key: "e" });
+    press(picker, { key: "u" });
+    press(picker, { key: "j" });
     expect(calls).not.toContain("archive_mail_thread");
     expect(calls).not.toContain("set_mail_thread_seen");
     expect(picker.querySelector("[aria-selected='true']")?.textContent).toBe("Spam");
@@ -558,7 +524,7 @@ describe("MailView", () => {
     await waitFor(() => expect(list.textContent).toContain("Offer"));
     mockFolders(moves, () => null);
 
-    fireEvent.keyDown(list, { key: "!" });
+    press(list, { key: "!" });
     await waitFor(() =>
       expect(moves).toEqual([
         { id: "t2", from: { folder: "INBOX.Clients" }, to: { role: "spam" } },
@@ -566,7 +532,6 @@ describe("MailView", () => {
     );
     await waitFor(() => expect(toast()?.message).toContain("Marked as spam"));
 
-    setMailPlace({ account: null, mailbox: "spam" });
     mockIPC((command, args) => {
       if (command === "mail_accounts") return [account];
       if (command === "mail_folders") return folders;
@@ -575,11 +540,12 @@ describe("MailView", () => {
       if (command === "set_mail_thread_seen") seen.push(args);
       return null;
     });
+    setMailPlace({ account: null, mailbox: "spam" });
     const spam = await screen.findByRole("listbox", { name: "Spam" });
     await waitFor(() => expect(spam.textContent).toContain("Prize"));
-    fireEvent.keyDown(spam, { key: "u" });
+    press(spam, { key: "u" });
     await waitFor(() => expect(seen).toEqual([{ id: "t3", seen: true }]));
-    fireEvent.keyDown(spam, { key: "!" });
+    press(spam, { key: "!" });
     await waitFor(() =>
       expect(moves.at(-1)).toEqual({ id: "t3", from: { role: "spam" }, to: { role: "inbox" } }),
     );
@@ -621,7 +587,7 @@ describe("MailView", () => {
     render(() => <MailView paneIndex={0} focused={false} />);
     const list = await screen.findByRole("listbox", { name: "Drafts" });
     await waitFor(() => expect(list.textContent).toContain("Plan"));
-    fireEvent.keyDown(list, { key: "Enter" });
+    press(list, { key: "Enter" });
     await waitFor(() =>
       expect(composing()).toMatchObject({
         accountId: "a1",

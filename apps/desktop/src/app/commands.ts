@@ -18,6 +18,7 @@ import {
   toggleMaximize,
 } from "./layout";
 import { setComposing } from "./mail";
+import { mailCommands } from "./mail-keys";
 import { IN_APP_MEETINGS, startInstantMeeting, toggleMeetingFloat } from "./meetings";
 import { isMessages, signedInMessengers, switchMessenger } from "./messages";
 import { MODULES, moduleMeta } from "./modules";
@@ -85,6 +86,8 @@ export function appCommands(): Command[] {
       hideInPalette: true,
       run: () => setPaletteOpen((open) => !open),
     },
+    // Before the global keys: in Mail, "/" searches the list and "c" writes a mail.
+    ...mailCommands(),
     {
       id: "list.top",
       title: "First item in the list",

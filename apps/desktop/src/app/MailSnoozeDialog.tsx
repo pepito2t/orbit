@@ -8,21 +8,28 @@ import { type Snoozable, setSnoozing, snoozing } from "./mail";
 import { formatWhen, nextMondayAt, todayAt, tomorrowAt } from "./reminders";
 import { pushUndo, showError } from "./state";
 
-/** Snoozes (or, with `null`, brings back) a conversation; undo restores what it was. */
-async function snooze(thread: Snoozable, until: Date | null): Promise<boolean> {
-  try {
-    await commands.snoozeMailThread(thread.id, until?.toISOString() ?? null);
-  } catch (failure) {
-    showError(failure, t("Couldn't snooze."));
-    return false;
-  }
+/** Snoozes (or, with `null`, brings back) conversations; undo restores what each was. */
+async function snooze(threads: readonly Snoozable[], until: Date | null): Promise<void> {
+  const results = await Promise.allSettled(
+    threads.map((thread) => commands.snoozeMailThread(thread.id, until?.toISOString() ?? null)),
+  );
+  const done = threads.filter((_, at) => results[at]?.status === "fulfilled");
+  const failed = results.find((result) => result.status === "rejected");
+  if (failed) showError(failed.reason, t("Couldn't snooze."));
+  if (done.length === 0) return;
   notifyDataChanged();
+  const label = until
+    ? t("Snoozed until {time}", { time: formatWhen(until) })
+    : t("Back in the inbox");
   pushUndo({
-    label: until ? t("Snoozed until {time}", { time: formatWhen(until) }) : t("Back in the inbox"),
-    undo: () =>
-      commands.snoozeMailThread(thread.id, thread.snoozed_until ?? null).then(notifyDataChanged),
+    label: done.length > 1 ? t("{label} ({count} threads)", { label, count: done.length }) : label,
+    undo: async () => {
+      await Promise.all(
+        done.map((thread) => commands.snoozeMailThread(thread.id, thread.snoozed_until ?? null)),
+      );
+      notifyDataChanged();
+    },
   });
-  return true;
 }
 
 /** Snooze: quick picks, a date and time of one's choosing, or back now when already snoozed.
@@ -37,12 +44,17 @@ export function MailSnoozeDialog(): JSX.Element {
       { label: t("Next Monday, 9:00"), at: nextMondayAt(9) },
     ];
   };
+  /** One conversation shows when it comes back and can come back now. */
+  const snoozedUntil = () => {
+    const threads = snoozing();
+    return threads?.length === 1 ? threads[0]?.snoozed_until : null;
+  };
   const choose = async (until: Date | null) => {
-    const thread = snoozing();
-    if (!thread) return;
+    const threads = snoozing();
+    if (!threads) return;
     setSnoozing(null);
     setCustom("");
-    await snooze(thread, until);
+    await snooze(threads, until);
   };
 
   return (
@@ -52,7 +64,7 @@ export function MailSnoozeDialog(): JSX.Element {
       title={t("Snooze until…")}
       class="flex max-w-xs flex-col gap-2 p-3"
     >
-      <Show when={snoozing()?.snoozed_until}>
+      <Show when={snoozedUntil()}>
         {(until) => (
           <p class="text-xs text-muted">
             {t("Snoozed until {time}", { time: formatWhen(until()) })}
@@ -88,7 +100,7 @@ export function MailSnoozeDialog(): JSX.Element {
           {t("Snooze")}
         </button>
       </form>
-      <Show when={snoozing()?.snoozed_until}>
+      <Show when={snoozedUntil()}>
         <button type="button" class={smallButton} onClick={() => void choose(null)}>
           {t("Unsnooze")}
         </button>
