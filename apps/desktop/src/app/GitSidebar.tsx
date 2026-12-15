@@ -52,6 +52,7 @@ import {
   gitRepo,
   gitVersion,
   inRepoTab,
+  openGitAt,
   remoteHost,
   requestRepoAdd,
   setGitPlace,
@@ -342,8 +343,33 @@ export function GitSidebar(): JSX.Element {
   };
 
   const act = (entry: ActionEntry) => {
-    if (entry.kind === "repo") showRepo(entry.repo.path);
-    else requestRepoAdd(entry.how);
+    if (entry.kind === "add") return requestRepoAdd(entry.how);
+    // A local repo stays on Changes: the list must not move under a double click.
+    if (remoteHost(entry.repo.path)) showRepo(entry.repo.path);
+    else openGitAt(entry.repo.path);
+  };
+  const openRepo = (path: string) => {
+    showRepo(path);
+    if (!remoteHost(path)) setGitPlace({ kind: "history" });
+  };
+  /** A forge repo's folder on this computer, or its web page when Orbit knows none. */
+  const openForgeRepo = async (account: string, name: string) => {
+    const local = (ready(repos) ?? []).filter((repo) => !remoteHost(repo.path));
+    const clones = await Promise.all(
+      local.map((repo) =>
+        commands.gitRefs(repo.path).then(
+          (found) => found.forge_repos.some((own) => own.toLowerCase() === name.toLowerCase()),
+          (failure: unknown) => {
+            console.warn("git refs failed for the sidebar", failure);
+            return false;
+          },
+        ),
+      ),
+    );
+    const clone = local[clones.indexOf(true)];
+    if (clone) return openRepo(clone.path);
+    const host = (ready(accounts) ?? []).find((entry) => entry.id === account)?.host;
+    if (host) openExternal(`https://${host}/${name}`);
   };
   const showRepoActions = (repo: RepoEntry) =>
     showActions(repo.name, [
@@ -354,7 +380,9 @@ export function GitSidebar(): JSX.Element {
     ]);
   const open = (index: number) => {
     const entry = entries()[index];
-    if (entry?.kind === "repo") return showRepoActions(entry.repo);
+    if (entry?.kind === "repo") return openRepo(entry.repo.path);
+    if (entry?.kind === "forgeRepo" || entry?.kind === "mentioned")
+      return void openForgeRepo(entry.account, entry.repo);
     if (entry && acts(entry)) return act(entry);
     const path = gitRepo();
     if (!entry || !path) return;
@@ -364,6 +392,11 @@ export function GitSidebar(): JSX.Element {
         branchActions(path, entry.branch, current()?.name ?? null, ready(refs)?.remotes),
       );
     else focusPaneElement();
+  };
+  const showMenu = (index: number) => {
+    const entry = entries()[index];
+    if (entry?.kind === "repo") showRepoActions(entry.repo);
+    else if (entry?.kind === "branch" || entry?.kind === "branches") open(index);
   };
 
   /** A heading; the accounts' has a `+` that links one more, the repos' one that adds a repo. */
@@ -424,7 +457,7 @@ export function GitSidebar(): JSX.Element {
         onKeyDown={(event) => {
           if (event.key !== "a" || event.metaKey || event.ctrlKey || event.altKey) return;
           event.preventDefault();
-          open(selected());
+          showMenu(selected());
         }}
       >
         <List
@@ -452,10 +485,7 @@ export function GitSidebar(): JSX.Element {
           onOpen={open}
           sectionOf={(entry) => entry.section}
           renderSection={(section) => <SectionTitle section={section} />}
-          onRowMenu={(index) => {
-            const kind = entries()[index]?.kind;
-            if (kind === "branch" || kind === "branches" || kind === "repo") open(index);
-          }}
+          onRowMenu={showMenu}
           renderRow={(entry) => <SidebarRow entry={entry} />}
         />
       </div>

@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { CommitView, ForgeItemView, RefsView, StatusView } from "../bindings";
 import { GitSidebar, GitSidebarTitle } from "./GitSidebar";
 import { GitView } from "./GitView";
-import { gitRepo, openReview, setGitPlace, setGitRepo } from "./git";
+import { gitPlace, gitRepo, openReview, setGitPlace, setGitRepo } from "./git";
 import { setSidebarOpen, sidebarOpen } from "./state";
 
 beforeEach(() => setGitPlace({ kind: "changes" }));
@@ -330,6 +330,37 @@ describe("Forges module", () => {
     fireEvent.contextMenu(row);
     fireEvent.click(await screen.findByText("Remove from Orbit"));
     await waitFor(() => expect(calls).toContainEqual(["remove_git_repo", { path: "/r/site" }]));
+  });
+
+  it("shows a repo's changes on a click and opens its history on a double click", async () => {
+    mockGit();
+    renderModule();
+    const sidebar = await screen.findByRole("listbox", { name: "Forges and repos" });
+    const row = () => within(sidebar).getByText("site");
+    await within(sidebar).findByText("site");
+    fireEvent.click(row());
+    await waitFor(() => expect(gitRepo()).toBe("/r/site"));
+    expect(gitPlace()).toEqual({ kind: "changes" });
+    await within(sidebar).findByText("site");
+    fireEvent.dblClick(row());
+    await waitFor(() => expect(gitPlace()).toEqual({ kind: "history" }));
+    expect(screen.queryByText("Remove from Orbit")).toBeNull();
+  });
+
+  it("opens a forge repo's local folder on a double click, or its web page without one", async () => {
+    const calls: unknown[] = [];
+    const inbox = [pull(1, "Orbit/App", "authored"), pull(2, "acme/web", "authored")];
+    mockGit({}, calls, { inbox, accounts: [ACCOUNT] });
+    setGitPlace({ kind: "inbox" });
+    renderModule();
+    const sidebar = await screen.findByRole("listbox", { name: "Forges and repos" });
+    fireEvent.dblClick(await within(sidebar).findByText("acme/web"));
+    await waitFor(() =>
+      expect(calls).toContainEqual(["open_external", { url: "https://github.com/acme/web" }]),
+    );
+    fireEvent.dblClick(await within(sidebar).findByText("Orbit/App"));
+    await waitFor(() => expect(gitPlace()).toEqual({ kind: "history" }));
+    expect(gitRepo()).toBe("/r/orbit");
   });
 
   it("creates a branch with the name typed in the prompt", async () => {
