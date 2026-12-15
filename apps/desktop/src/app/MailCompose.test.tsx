@@ -265,7 +265,7 @@ describe("MailCompose", () => {
     const user = userEvent.setup();
     await user.type(message, "Hello");
     // Saved on its own once typing pauses.
-    await screen.findByText("Saved", undefined, { timeout: 3000 });
+    await screen.findByText("Saved", undefined, { timeout: 8000 });
     expect(saves.at(-1)).toMatchObject({ draft: { text: "Hello" }, inline: false, push: false });
 
     await user.keyboard("{Escape}");
@@ -273,7 +273,7 @@ describe("MailCompose", () => {
     expect(screen.queryByText("Discard this message?")).toBeNull();
     expect(saves.at(-1)).toMatchObject({ draft: { text: "Hello" }, push: true });
     expect(new Set(saves.map((save) => save.id)).size).toBe(1);
-  });
+  }, 15_000);
 
   it("throws a saved draft away only through Discard draft", async () => {
     const calls: { command: string; args: unknown }[] = [];

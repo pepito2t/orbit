@@ -381,6 +381,7 @@ export function MailCompose(): JSX.Element {
       setSaved(false);
     });
   });
+  onCleanup(autosave.cancel);
   createEffect(
     on(
       [accountId, to, cc, bcc, subject, text, attachments],

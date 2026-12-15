@@ -127,7 +127,7 @@ export function suggestRecipients(
   const query = typed.trim().toLowerCase();
   if (!query) return [];
   const taken = new Set(chosen.map((entry) => recipientAddress(entry).toLowerCase()));
-  const matches = (text: string | null) => {
+  const matches = (text: string | null | undefined) => {
     const lower = text?.toLowerCase() ?? "";
     return (
       lower.startsWith(query) || lower.split(/[\s.@_+-]+/).some((word) => word.startsWith(query))
