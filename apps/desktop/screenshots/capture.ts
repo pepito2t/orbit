@@ -204,6 +204,23 @@ const SHOTS: Shot[] = [
     ],
   },
   {
+    // More boards and notes than the window is high: the sidebar scrolls, its parts never overlap.
+    name: "notes-short-window",
+    route: { type: "module", module: "tasks" },
+    onDemand: true,
+    storage: { "orbit.notes.open-folders": JSON.stringify(["vault-notes/Projects"]) },
+    prepare: async (page) => {
+      await page.setViewportSize({ width: VIEWPORT.width, height: 420 });
+      await visible(page.getByRole("button", { name: "Projects", exact: true }));
+      const parts = page.getByRole("navigation", { name: "Notes" }).locator("> section");
+      const overlaps = await parts.evaluateAll((sections) =>
+        sections.some((section) => section.scrollHeight > section.clientHeight + 1),
+      );
+      if (overlaps) throw new Error("the parts of the Notes sidebar overlap");
+    },
+    crops: [],
+  },
+  {
     name: "notes-files",
     route: { type: "module", module: "docs" },
     onDemand: true,

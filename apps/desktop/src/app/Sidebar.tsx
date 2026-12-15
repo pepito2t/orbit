@@ -237,7 +237,7 @@ function NotesEntry(props: {
   const label = () => moduleMeta(props.module).label;
   const open = () => !foldedSections().has(props.module);
   return (
-    <section class="flex min-h-0 flex-col gap-0.5">
+    <section class="flex shrink-0 flex-col gap-0.5">
       <div class="flex items-center gap-0.5">
         <button
           type="button"
@@ -267,7 +267,7 @@ function NotesEntry(props: {
         </button>
       </div>
       <Show when={open()}>
-        <div class="flex min-h-0 flex-col">{props.children}</div>
+        <div class="flex flex-col">{props.children}</div>
       </Show>
     </section>
   );
