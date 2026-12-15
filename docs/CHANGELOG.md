@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Closer to the mockups.** Sidebar rows are muted until selected, and the selected one's icon takes the accent (Mail, Drive, Forges, Git, Agent, Settings). The message and agent composers have the text on top and their buttons below. The calendar's toolbar spans the event panel, and short events no longer sit low in their card.
 - **Download anything from WhatsApp and Telegram.** Hover a photo, video, sticker or voice message and a Download button sits beside Reply and React (also in the right-click menu): the file goes to Downloads under its real name, and a message says which. Received documents now show a card with their name, size and type, to open or download. A file that could run code asks first, and saved files are marked as coming from the Internet (#349). A WhatsApp media its servers no longer have is asked from your phone again when you click Download (#350).
 - Fix: a video that can't be loaded says why instead of breaking the viewer (#351).
 - Fix: files dropped on a chat all go to that chat, even if you open another one during the upload, and text typed meanwhile is kept (#352).

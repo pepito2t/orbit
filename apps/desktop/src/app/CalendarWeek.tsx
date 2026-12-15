@@ -168,12 +168,12 @@ export function CalendarWeek(props: {
         type="button"
         {...selectable(placed.event)}
         style={{ top: `${placed.top + CARD_GAP_TOP}px`, height: `${height()}px` }}
-        class="absolute inset-x-1.5 flex flex-col overflow-hidden rounded-key border border-border bg-elev-2 px-2 pt-1.5 text-left text-meta leading-tight hover:bg-hover aria-pressed:border-[1.5px] aria-pressed:border-accent aria-pressed:bg-accent-soft"
+        class="absolute inset-x-1.5 flex flex-col overflow-hidden rounded-key border border-border bg-elev-2 px-2 pt-1 text-left text-meta leading-tight hover:bg-hover aria-pressed:border-[1.5px] aria-pressed:border-accent aria-pressed:bg-accent-soft"
         classList={{ "opacity-50 line-through": placed.event.declined }}
       >
         <span
           aria-hidden="true"
-          class="mb-1 h-0.5 w-3.5 shrink-0 rounded-full"
+          class="mb-[3px] h-0.5 w-3.5 shrink-0 rounded-full"
           style={{ background: eventColor(placed.event) }}
         />
         <span

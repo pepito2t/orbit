@@ -90,7 +90,7 @@ export const APPS: AppEntry[] = [
     name: "Git",
     tagline: "Your local repos: stage, commit, push",
     icon: GitBranch,
-    tint: "forge",
+    tint: "task",
     method: "SSH key",
   },
   {
@@ -131,7 +131,7 @@ export const APPS: AppEntry[] = [
     name: "Telegram",
     tagline: "Chats and channels",
     icon: Send,
-    tint: "person",
+    tint: "mail",
     method: "Phone + code",
   },
   {

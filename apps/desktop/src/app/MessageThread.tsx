@@ -757,7 +757,7 @@ function Composer(props: {
   return (
     <div class="w-full shrink-0 px-4 pb-4">
       <div class="flex flex-col rounded-card border border-border bg-elev-2 p-1.5 shadow-card focus-within:border-accent">
-        <div class="flex items-end gap-1">
+        <div class="flex flex-col gap-1">
           <textarea
             {...NO_TEXT_ASSIST}
             ref={field}
@@ -776,57 +776,61 @@ function Composer(props: {
                 props.onCancelReply();
               }
             }}
-            class="block max-h-40 min-h-8 min-w-0 flex-1 resize-none bg-transparent px-1.5 py-1 text-body text-text placeholder:text-muted focus:outline-none"
+            class="block max-h-40 min-h-8 w-full resize-none bg-transparent px-1.5 py-1 text-body text-text placeholder:text-muted focus:outline-none"
           />
-          <Show when={props.reply}>
-            {(reply) => (
-              <div class="flex h-7 min-w-0 max-w-1/3 shrink items-center gap-0.5 pl-1.5">
-                <ReplyLabel
-                  quote={reply()}
-                  author={props.replyAuthor}
-                  onCancel={props.onCancelReply}
-                />
-              </div>
-            )}
-          </Show>
-          <VoiceRecorder
-            chatKey={props.chatKey}
-            disabled={sending()}
-            onSend={props.onSendVoice}
-            send={
+          <div class="flex min-w-0 items-center gap-1">
+            <VoiceRecorder
+              chatKey={props.chatKey}
+              disabled={sending()}
+              onSend={props.onSendVoice}
+              send={
+                <div class="ml-auto flex min-w-0 items-center gap-1.5">
+                  <Show when={props.reply}>
+                    {(reply) => (
+                      <div class="flex h-7 min-w-0 shrink items-center gap-0.5 pl-1.5">
+                        <ReplyLabel
+                          quote={reply()}
+                          author={props.replyAuthor}
+                          onCancel={props.onCancelReply}
+                        />
+                      </div>
+                    )}
+                  </Show>
+                  <button
+                    type="button"
+                    aria-label={t("Send")}
+                    title={t("Send")}
+                    disabled={!text().trim() || sending()}
+                    onClick={() => void send()}
+                    class="flex size-7 shrink-0 items-center justify-center rounded-full bg-accent text-accent-contrast enabled:hover:bg-accent-hover"
+                  >
+                    <Send size={14} />
+                  </button>
+                </div>
+              }
+            >
               <button
                 type="button"
-                aria-label={t("Send")}
-                title={t("Send")}
-                disabled={!text().trim() || sending()}
-                onClick={() => void send()}
-                class="flex size-7 shrink-0 items-center justify-center rounded-full bg-accent text-accent-contrast enabled:hover:bg-accent-hover"
+                aria-label={props.attachLabel}
+                title={props.attachLabel}
+                disabled={sending()}
+                onClick={() => void files.review(commands.pickFiles())}
+                class={`${iconButton} size-7 shrink-0`}
               >
-                <Send size={14} />
+                <Paperclip size={15} />
               </button>
-            }
-          >
-            <button
-              type="button"
-              aria-label={props.attachLabel}
-              title={props.attachLabel}
-              disabled={sending()}
-              onClick={() => void files.review(commands.pickFiles())}
-              class={`${iconButton} size-7 shrink-0`}
-            >
-              <Paperclip size={15} />
-            </button>
-            <button
-              type="button"
-              aria-label={t("Send a photo or video")}
-              title={t("Send a photo or video")}
-              disabled={sending()}
-              onClick={() => void files.review(commands.pickPhotos())}
-              class={`${iconButton} size-7 shrink-0`}
-            >
-              <Image size={15} />
-            </button>
-          </VoiceRecorder>
+              <button
+                type="button"
+                aria-label={t("Send a photo or video")}
+                title={t("Send a photo or video")}
+                disabled={sending()}
+                onClick={() => void files.review(commands.pickPhotos())}
+                class={`${iconButton} size-7 shrink-0`}
+              >
+                <Image size={15} />
+              </button>
+            </VoiceRecorder>
+          </div>
         </div>
       </div>
       <AttachmentPreview

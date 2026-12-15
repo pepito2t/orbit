@@ -79,7 +79,7 @@ export function PromptBox(props: {
     if (await props.onSend(prompt)) setText("");
   };
   return (
-    <div class="flex items-end gap-2 rounded-card border border-border bg-elev-2 px-2.5 py-2 focus-within:border-accent">
+    <div class="flex flex-col gap-2 rounded-card border border-border bg-elev-2 px-2.5 py-2 focus-within:border-accent">
       <textarea
         {...NO_TEXT_ASSIST}
         aria-label={t("Message to the coding agent")}
@@ -94,9 +94,9 @@ export function PromptBox(props: {
             void send();
           }
         }}
-        class="block max-h-60 min-w-0 flex-1 resize-none bg-transparent px-1 py-0.5 text-body text-text [field-sizing:content] placeholder:text-muted focus:outline-none"
+        class="block max-h-60 w-full resize-none bg-transparent px-1 py-0.5 text-body text-text [field-sizing:content] placeholder:text-muted focus:outline-none"
       />
-      <div class="flex shrink-0 items-center gap-1.5">
+      <div class="flex items-center justify-end gap-1.5">
         <span aria-hidden="true">
           <Shortcut keys="mod+enter" plain />
         </span>

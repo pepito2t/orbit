@@ -1496,24 +1496,18 @@ const CHAT: ChatView_Serialize = {
   pending: [
     {
       id: "call-1",
-      name: "update_task",
+      name: "create_card",
       input: JSON.stringify(
         {
-          id: uuid(17),
           title: "Prepare saved replies for the beta",
-          priority: "high",
+          description: "For the two people on the support inbox.",
           due: due(3),
         },
         null,
         2,
       ),
-      target: "Prepare saved replies",
-      before: JSON.stringify({
-        title: "Prepare saved replies",
-        status: "todo",
-        priority: "medium",
-        due: null,
-      }),
+      target: null,
+      before: null,
     },
   ],
 };

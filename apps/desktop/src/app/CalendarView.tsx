@@ -435,259 +435,262 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
   };
 
   return (
-    <div class="flex h-full min-h-0">
-      <section
-        ref={root}
-        aria-label={t("Calendar")}
+    <div class="flex h-full min-h-0 flex-col">
+      <div
+        role="toolbar"
+        aria-label={t("Calendar view")}
         onKeyDown={onKeyDown}
-        class="relative flex min-w-0 flex-1 flex-col"
-        classList={{
-          "border-r border-border": showPane(),
-          "@3xl:max-w-lg": showPane() && view() === "agenda",
-        }}
+        class="flex min-h-11 shrink-0 flex-wrap items-center gap-1.5 border-b border-border px-3 py-1.5"
       >
-        <div
-          role="toolbar"
-          aria-label={t("Calendar view")}
-          class="flex min-h-11 flex-wrap items-center gap-1.5 border-b border-border px-3 py-1.5"
-        >
-          <Show when={!sidebarOpen()}>
-            <button
-              type="button"
-              aria-label={t("Show the sidebar")}
-              title={t("Show the sidebar")}
-              onClick={() => focusCalendarSidebar(CALENDAR_LIST_LABEL)}
-              class={`${iconButton} size-6`}
-            >
-              <PanelLeftOpen size={13} />
-            </button>
+        <Show when={!sidebarOpen()}>
+          <button
+            type="button"
+            aria-label={t("Show the sidebar")}
+            title={t("Show the sidebar")}
+            onClick={() => focusCalendarSidebar(CALENDAR_LIST_LABEL)}
+            class={`${iconButton} size-6`}
+          >
+            <PanelLeftOpen size={13} />
+          </button>
+        </Show>
+        <Show when={activeAccount() && !invitationsOnly()}>
+          <button
+            type="button"
+            aria-pressed="true"
+            title={t("Show every account")}
+            onClick={() => setCalendarAccount(null)}
+            class={chip}
+          >
+            {switchable().find((entry) => entry.id === activeAccount())?.detail} <X size={11} />
+          </button>
+        </Show>
+        <Show when={invitationsOnly()}>
+          <button
+            type="button"
+            aria-pressed="true"
+            title={t("Show the whole agenda")}
+            onClick={() => setInvitationsOnly(false)}
+            class={chip}
+          >
+            {t("Invitations")} <X size={11} />
+          </button>
+        </Show>
+        <Show when={view() === "week"}>
+          <button
+            type="button"
+            onClick={() => setWeek(weekStart(new Date()))}
+            class={secondaryButton}
+          >
+            {t("Today")}
+          </button>
+          <button
+            type="button"
+            aria-label={t("Previous week")}
+            title={t("Previous week")}
+            disabled={!canMoveWeek(-1)}
+            onClick={() => moveWeek(-1)}
+            class={`${iconButton} size-7`}
+          >
+            <ChevronLeft size={15} />
+          </button>
+          <button
+            type="button"
+            aria-label={t("Next week")}
+            title={t("Next week")}
+            disabled={!canMoveWeek(1)}
+            onClick={() => moveWeek(1)}
+            class={`${iconButton} size-7`}
+          >
+            <ChevronRight size={15} />
+          </button>
+          <h2 class="truncate text-[0.9375rem] font-semibold">{weekRange(week())}</h2>
+          <span class="flex h-5.5 shrink-0 items-center rounded-full border border-border px-2 text-meta text-muted">
+            {t("Week {number}", { number: isoWeek(week()) })}
+          </span>
+        </Show>
+        <div class="ml-auto flex items-center gap-1">
+          <Show when={view() === "week" && (!canMoveWeek(-1) || !canMoveWeek(1))}>
+            <span class="text-meta text-muted">{t("Synced from 7 days back to 60 ahead")}</span>
           </Show>
-          <Show when={activeAccount() && !invitationsOnly()}>
+          <div class="flex rounded-tile bg-hover p-0.5">
             <button
               type="button"
-              aria-pressed="true"
-              title={t("Show every account")}
-              onClick={() => setCalendarAccount(null)}
-              class={chip}
+              aria-pressed={view() === "agenda"}
+              onClick={() => setView("agenda")}
+              class={segment}
             >
-              {switchable().find((entry) => entry.id === activeAccount())?.detail} <X size={11} />
-            </button>
-          </Show>
-          <Show when={invitationsOnly()}>
-            <button
-              type="button"
-              aria-pressed="true"
-              title={t("Show the whole agenda")}
-              onClick={() => setInvitationsOnly(false)}
-              class={chip}
-            >
-              {t("Invitations")} <X size={11} />
-            </button>
-          </Show>
-          <Show when={view() === "week"}>
-            <button
-              type="button"
-              onClick={() => setWeek(weekStart(new Date()))}
-              class={secondaryButton}
-            >
-              {t("Today")}
+              <ListIcon size={13} />
+              {t("Agenda")}
             </button>
             <button
               type="button"
-              aria-label={t("Previous week")}
-              title={t("Previous week")}
-              disabled={!canMoveWeek(-1)}
-              onClick={() => moveWeek(-1)}
-              class={`${iconButton} size-7`}
+              aria-pressed={view() === "week"}
+              onClick={() => setView("week")}
+              class={segment}
             >
-              <ChevronLeft size={15} />
+              <CalendarDays size={13} />
+              {t("Week")}
             </button>
-            <button
-              type="button"
-              aria-label={t("Next week")}
-              title={t("Next week")}
-              disabled={!canMoveWeek(1)}
-              onClick={() => moveWeek(1)}
-              class={`${iconButton} size-7`}
-            >
-              <ChevronRight size={15} />
-            </button>
-            <h2 class="truncate text-[0.9375rem] font-semibold">{weekRange(week())}</h2>
-            <span class="flex h-5.5 shrink-0 items-center rounded-full border border-border px-2 text-meta text-muted">
-              {t("Week {number}", { number: isoWeek(week()) })}
-            </span>
-          </Show>
-          <div class="ml-auto flex items-center gap-1">
-            <Show when={view() === "week" && (!canMoveWeek(-1) || !canMoveWeek(1))}>
-              <span class="text-meta text-muted">{t("Synced from 7 days back to 60 ahead")}</span>
-            </Show>
-            <div class="flex rounded-tile bg-hover p-0.5">
-              <button
-                type="button"
-                aria-pressed={view() === "agenda"}
-                onClick={() => setView("agenda")}
-                class={segment}
-              >
-                <ListIcon size={13} />
-                {t("Agenda")}
-              </button>
-              <button
-                type="button"
-                aria-pressed={view() === "week"}
-                onClick={() => setView("week")}
-                class={segment}
-              >
-                <CalendarDays size={13} />
-                {t("Week")}
-              </button>
-            </div>
           </div>
         </div>
-        <Show when={(ready(soon) ?? []).length > 0 || showInvitationsChip()}>
-          <div class="flex flex-wrap items-center gap-1.5 border-b border-border px-3 py-2">
-            <For each={ready(soon) ?? []}>
-              {(event) => (
-                <button type="button" onClick={() => showDetail(event)} class={chip}>
-                  <Clock size={11} class="text-accent" />
-                  {t("Starting soon: {title} at {time}", {
-                    title: eventTitle(event),
-                    time: event.start ? localTime(new Date(event.start)) : "",
-                  })}
-                </button>
-              )}
-            </For>
-            <Show when={showInvitationsChip()}>
-              <button type="button" onClick={() => setInvitationsOnly(true)} class={chip}>
-                <MailQuestion size={11} class="text-accent" />
-                {t("Invitations waiting: {count}", { count: waitingInvitations() })}
-              </button>
-            </Show>
-          </div>
-        </Show>
-        <For each={errors()}>
-          {(entry) => (
-            <p role="alert" class="border-b border-border px-3 py-1.5 text-xs text-danger">
-              {entry.email} : {entry.error}
-            </p>
-          )}
-        </For>
-        <RowMenu class="flex min-h-0 flex-1 flex-col" itemsFor={eventMenu}>
-          <div data-row-key={BACKGROUND_KEY} class="contents">
-            <Show when={view() === "week"}>
-              <CalendarWeek
-                events={ready(events) ?? []}
-                start={week()}
-                selectedKey={selectedId()}
-                keyOf={keyOf}
-                onSelect={showDetail}
-                onOpen={edit}
-                onCreate={(day, time) =>
-                  setEditingEvent({ day, time, accountId: activeAccount() ?? undefined })
-                }
-              />
-            </Show>
-            <div class="min-h-0 flex-1" classList={{ hidden: view() === "week" }}>
-              <List
-                items={items()}
-                {...loadState(events, refetchEvents)}
-                label={t("Agenda")}
-                rowHeight={48}
-                followSelection
-                selectedIndex={selected()}
-                onSelect={(index) => {
-                  const event = items()[index];
-                  setSelectedId(event ? keyOf(event) : null);
-                }}
-                onOpen={(index) => {
-                  const event = items()[index];
-                  if (event) showDetail(event);
-                }}
-                sectionOf={(event) => listDay(event, localDay(new Date()))}
-                renderSection={(day) => <AgendaDay day={day} />}
-                empty={
-                  <Show when={events.state === "ready" && accounts.state === "ready"}>
-                    <div
-                      tabIndex={-1}
-                      data-autofocus
-                      class="flex h-full flex-col items-center justify-center gap-2 p-6 text-center text-muted outline-none"
-                    >
-                      <Show
-                        when={(ready(accounts) ?? []).length > 0 && !needsPermission()}
-                        fallback={
-                          <>
-                            <p>
-                              {needsPermission()
-                                ? t("Reconnect your Google account to allow calendar access.")
-                                : t("Connect a calendar to see your agenda.")}
-                            </p>
-                            <button
-                              type="button"
-                              onClick={() => openApps("calendar")}
-                              class={secondaryButton}
-                            >
-                              {t("Open Calendar in Apps")}
-                            </button>
-                          </>
-                        }
-                      >
-                        <p>
-                          {invitationsOnly()
-                            ? t("No invitation waiting for an answer.")
-                            : t("Nothing planned for the next {count} days.", {
-                                count: DAYS_AHEAD,
-                              })}
-                        </p>
-                        <button
-                          type="button"
-                          title={t("New event")}
-                          onClick={create}
-                          class={smallButton}
-                        >
-                          <Plus size={12} /> {t("New event")}
-                        </button>
-                      </Show>
-                    </div>
-                  </Show>
-                }
-                renderRow={(event) => (
-                  <EventRow
-                    event={event}
-                    rowKey={keyOf(event)}
-                    onClick={() => setDetailOpen(true)}
-                  />
+      </div>
+      <div class="flex min-h-0 flex-1">
+        <section
+          ref={root}
+          aria-label={t("Calendar")}
+          onKeyDown={onKeyDown}
+          class="relative flex min-w-0 flex-1 flex-col"
+          classList={{
+            "border-r border-border": showPane(),
+            "@3xl:max-w-lg": showPane() && view() === "agenda",
+          }}
+        >
+          <Show when={(ready(soon) ?? []).length > 0 || showInvitationsChip()}>
+            <div class="flex flex-wrap items-center gap-1.5 border-b border-border px-3 py-2">
+              <For each={ready(soon) ?? []}>
+                {(event) => (
+                  <button type="button" onClick={() => showDetail(event)} class={chip}>
+                    <Clock size={11} class="text-accent" />
+                    {t("Starting soon: {title} at {time}", {
+                      title: eventTitle(event),
+                      time: event.start ? localTime(new Date(event.start)) : "",
+                    })}
+                  </button>
                 )}
-              />
+              </For>
+              <Show when={showInvitationsChip()}>
+                <button type="button" onClick={() => setInvitationsOnly(true)} class={chip}>
+                  <MailQuestion size={11} class="text-accent" />
+                  {t("Invitations waiting: {count}", { count: waitingInvitations() })}
+                </button>
+              </Show>
             </div>
-          </div>
-        </RowMenu>
-      </section>
-      <Show when={showPane() ? current() : undefined}>
-        {(event) => (
-          <aside
-            aria-label={t("Details")}
-            onKeyDown={(key) => key.key === "Escape" && closeDetail()}
-            style={{ width: `${paneWidth()}px` }}
-            class="relative hidden max-w-[calc(100%-18rem)] shrink-0 flex-col @3xl:flex"
-          >
-            <ResizeHandle
-              side="right"
-              width={paneWidth()}
-              onChange={setPaneWidth}
-              {...PANE_WIDTH}
-            />
-            <RowMenu class="flex min-h-0 flex-1 flex-col" itemsFor={eventMenu}>
-              <div data-row-key={keyOf(event())} class="flex min-h-0 flex-1 flex-col">
-                <EventDetails
-                  event={event()}
-                  onClose={closeDetail}
-                  onRespond={(response) => respond(event(), response)}
-                  onEdit={() => edit(event())}
+          </Show>
+          <For each={errors()}>
+            {(entry) => (
+              <p role="alert" class="border-b border-border px-3 py-1.5 text-xs text-danger">
+                {entry.email} : {entry.error}
+              </p>
+            )}
+          </For>
+          <RowMenu class="flex min-h-0 flex-1 flex-col" itemsFor={eventMenu}>
+            <div data-row-key={BACKGROUND_KEY} class="contents">
+              <Show when={view() === "week"}>
+                <CalendarWeek
+                  events={ready(events) ?? []}
+                  start={week()}
+                  selectedKey={selectedId()}
+                  keyOf={keyOf}
+                  onSelect={showDetail}
+                  onOpen={edit}
+                  onCreate={(day, time) =>
+                    setEditingEvent({ day, time, accountId: activeAccount() ?? undefined })
+                  }
+                />
+              </Show>
+              <div class="min-h-0 flex-1" classList={{ hidden: view() === "week" }}>
+                <List
+                  items={items()}
+                  {...loadState(events, refetchEvents)}
+                  label={t("Agenda")}
+                  rowHeight={48}
+                  followSelection
+                  selectedIndex={selected()}
+                  onSelect={(index) => {
+                    const event = items()[index];
+                    setSelectedId(event ? keyOf(event) : null);
+                  }}
+                  onOpen={(index) => {
+                    const event = items()[index];
+                    if (event) showDetail(event);
+                  }}
+                  sectionOf={(event) => listDay(event, localDay(new Date()))}
+                  renderSection={(day) => <AgendaDay day={day} />}
+                  empty={
+                    <Show when={events.state === "ready" && accounts.state === "ready"}>
+                      <div
+                        tabIndex={-1}
+                        data-autofocus
+                        class="flex h-full flex-col items-center justify-center gap-2 p-6 text-center text-muted outline-none"
+                      >
+                        <Show
+                          when={(ready(accounts) ?? []).length > 0 && !needsPermission()}
+                          fallback={
+                            <>
+                              <p>
+                                {needsPermission()
+                                  ? t("Reconnect your Google account to allow calendar access.")
+                                  : t("Connect a calendar to see your agenda.")}
+                              </p>
+                              <button
+                                type="button"
+                                onClick={() => openApps("calendar")}
+                                class={secondaryButton}
+                              >
+                                {t("Open Calendar in Apps")}
+                              </button>
+                            </>
+                          }
+                        >
+                          <p>
+                            {invitationsOnly()
+                              ? t("No invitation waiting for an answer.")
+                              : t("Nothing planned for the next {count} days.", {
+                                  count: DAYS_AHEAD,
+                                })}
+                          </p>
+                          <button
+                            type="button"
+                            title={t("New event")}
+                            onClick={create}
+                            class={smallButton}
+                          >
+                            <Plus size={12} /> {t("New event")}
+                          </button>
+                        </Show>
+                      </div>
+                    </Show>
+                  }
+                  renderRow={(event) => (
+                    <EventRow
+                      event={event}
+                      rowKey={keyOf(event)}
+                      onClick={() => setDetailOpen(true)}
+                    />
+                  )}
                 />
               </div>
-            </RowMenu>
-          </aside>
-        )}
-      </Show>
+            </div>
+          </RowMenu>
+        </section>
+        <Show when={showPane() ? current() : undefined}>
+          {(event) => (
+            <aside
+              aria-label={t("Details")}
+              onKeyDown={(key) => key.key === "Escape" && closeDetail()}
+              style={{ width: `${paneWidth()}px` }}
+              class="relative hidden max-w-[calc(100%-18rem)] shrink-0 flex-col @3xl:flex"
+            >
+              <ResizeHandle
+                side="right"
+                width={paneWidth()}
+                onChange={setPaneWidth}
+                {...PANE_WIDTH}
+              />
+              <RowMenu class="flex min-h-0 flex-1 flex-col" itemsFor={eventMenu}>
+                <div data-row-key={keyOf(event())} class="flex min-h-0 flex-1 flex-col">
+                  <EventDetails
+                    event={event()}
+                    onClose={closeDetail}
+                    onRespond={(response) => respond(event(), response)}
+                    onEdit={() => edit(event())}
+                  />
+                </div>
+              </RowMenu>
+            </aside>
+          )}
+        </Show>
+      </div>
       <Dialog
         open={scopeAsk() !== null}
         onOpenChange={(open) => !open && setScopeAsk(null)}

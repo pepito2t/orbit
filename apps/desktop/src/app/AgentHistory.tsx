@@ -86,7 +86,7 @@ export function AgentHistory(props: {
         <span class="truncate">{props.newLabel}</span>
       </button>
       <RowMenu
-        class="-mx-3 min-h-0 flex-1"
+        class="-mx-2 min-h-0 flex-1"
         itemsFor={(id) => [
           [{ label: t("Rename…"), run: () => setRenaming(id) }],
           list().find((entry) => entry.id === id)?.kind === "agent_chat"
@@ -119,7 +119,11 @@ export function AgentHistory(props: {
                 />
                 <Show
                   when={renaming() === entry.id}
-                  fallback={<span class="truncate text-row text-text">{displayTitle(entry)}</span>}
+                  fallback={
+                    <span class="truncate text-row text-muted in-data-selected:text-text">
+                      {displayTitle(entry)}
+                    </span>
+                  }
                 >
                   <input
                     ref={(input) =>
