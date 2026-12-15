@@ -220,6 +220,8 @@ fn message(
         category: "signal".into(),
         flagged: false,
         labels: Vec::new(),
+        unsubscribe: None,
+        unsubscribe_one_click: false,
     }
 }
 

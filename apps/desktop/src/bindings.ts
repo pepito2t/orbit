@@ -264,6 +264,17 @@ export const commands = {
 	 */
 	sendMail: (draft: Draft_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("send_mail", { draft }, options),
 	/**
+	 *  Saves the composer (or, `inline`, the reply typed under the conversation `id`). `push`
+	 *  asks for the server copy now: the user stopped typing or closed the composer.
+	 */
+	saveMailDraft: (id: string, draft: Draft_Deserialize, state: string, inline: boolean, push: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_mail_draft", { id, draft, state, inline, push }, options),
+	/**  What the composer saved under `id`, to reopen it; its files may be sent again. */
+	mailDraft: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("mail_draft", { id }, options),
+	/**  Deletes the draft here, and its copy in the Drafts folder at the next pass. */
+	discardMailDraft: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("discard_mail_draft", { id }, options),
+	/**  The people to suggest in To, Cc and Bcc, best first. */
+	mailContacts: (options?: InvokeOptions) => __TAURI_INVOKE<MailContactView_Serialize[]>("mail_contacts", undefined, options),
+	/**
 	 *  Holds a message to send at `send_at` (RFC 3339). It is checked like a send now, so a
 	 *  mistake shows in the composer rather than later.
 	 */
@@ -2143,6 +2154,21 @@ export type MailAccountView_Serialize = {
 };
 
 export type MailCategory = "signal" | "noise";
+
+/**  A recipient to suggest: someone mail went to or came from. */
+export type MailContactView = MailContactView_Serialize | MailContactView_Deserialize;
+
+/**  A recipient to suggest: someone mail went to or came from. */
+export type MailContactView_Deserialize = {
+	address: string,
+	name?: string | null,
+};
+
+/**  A recipient to suggest: someone mail went to or came from. */
+export type MailContactView_Serialize = {
+	address: string,
+	name: string | null,
+};
 
 export type MailDraft = {
 	to: string,
