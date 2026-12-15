@@ -109,7 +109,7 @@ const GROUPS: {
 }[] = [
   { app: "mail", title: "Mail", tint: "mail", icon: Mail },
   { app: "whatsapp", title: "WhatsApp", tint: "person", icon: MessageCircle },
-  { app: "telegram", title: "Telegram", tint: "person", icon: Send },
+  { app: "telegram", title: "Telegram", tint: "mail", icon: Send },
   { app: "calendar", title: "Calendar", tint: "mail", icon: Calendar },
   { app: "forge", title: "Forges", tint: "forge", icon: GitPullRequest },
   { app: "agent", title: "Agent", tint: "agent", icon: Sparkles },

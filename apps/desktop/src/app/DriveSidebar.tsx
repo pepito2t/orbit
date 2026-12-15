@@ -297,7 +297,7 @@ function SidebarRow(props: { entry: Entry; picked: boolean; onGo: () => void }):
     // biome-ignore lint/a11y/useKeyWithClickEvents: the list owns the keys (Enter)
     // biome-ignore lint/a11y/noStaticElementInteractions: the row is a listbox option
     <div
-      class="flex h-full w-full min-w-0 items-center gap-2 text-row"
+      class="flex h-full w-full min-w-0 items-center gap-2 text-row text-muted in-data-selected:text-text"
       classList={{ "pl-4": props.entry.kind !== "account" && props.entry.nested }}
       onClick={props.onGo}
     >
@@ -314,7 +314,13 @@ function SidebarRow(props: { entry: Entry; picked: boolean; onGo: () => void }):
                 class="flex min-w-0 flex-1 flex-col leading-tight"
                 title={entry().account.email}
               >
-                <span class="truncate" classList={{ "font-semibold text-accent": props.picked }}>
+                <span
+                  class="truncate"
+                  classList={{
+                    "font-semibold text-accent": props.picked,
+                    "text-text": !props.picked,
+                  }}
+                >
                   {entry().account.name || entry().account.email}
                 </span>
                 <span class="truncate text-[0.6875rem] text-muted">{entry().account.email}</span>
@@ -349,7 +355,7 @@ function SidebarRow(props: { entry: Entry; picked: boolean; onGo: () => void }):
         <Match when={props.entry.kind === "folder" && props.entry}>
           {(entry) => (
             <>
-              <Folder size={14} class="shrink-0 text-muted" />
+              <Folder size={14} class="shrink-0 text-muted in-data-selected:text-accent" />
               <span class="min-w-0 flex-1 truncate" title={entry().folder.name}>
                 {entry().folder.name}
               </span>

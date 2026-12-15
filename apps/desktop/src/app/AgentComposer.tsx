@@ -428,7 +428,7 @@ export function AgentComposer(props: {
             </For>
           </div>
         </Show>
-        <div class="flex items-end gap-2 px-2.5 py-2">
+        <div class="flex flex-col gap-2 px-2.5 py-2">
           <textarea
             ref={field}
             {...NO_TEXT_ASSIST}
@@ -444,9 +444,9 @@ export function AgentComposer(props: {
               detect();
             }}
             onKeyDown={onKeyDown}
-            class="block min-w-0 flex-1 resize-none bg-transparent px-1 py-0.5 text-body text-text placeholder:text-muted focus:outline-none"
+            class="block w-full resize-none bg-transparent px-1 py-0.5 text-body text-text placeholder:text-muted focus:outline-none"
           />
-          <div class="flex shrink-0 items-center gap-1.5">
+          <div class="flex items-center gap-1.5">
             <button type="button" onClick={mention} class={`${chip} shrink-0`}>
               <AtSign size={12} aria-hidden="true" />
               {t("Context")}
@@ -474,7 +474,7 @@ export function AgentComposer(props: {
                 {t("Fast")}
               </button>
             </Show>
-            <span class="shrink-0" aria-hidden="true">
+            <span class="ml-auto shrink-0" aria-hidden="true">
               <Shortcut keys="mod+enter" plain />
             </span>
             <Show

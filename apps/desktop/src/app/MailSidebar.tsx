@@ -170,7 +170,7 @@ export function MailSidebar(): JSX.Element {
 
 function SidebarRow(props: { entry: MailEntry }): JSX.Element {
   return (
-    <div class="flex w-full min-w-0 items-center gap-2 text-row">
+    <div class="flex w-full min-w-0 items-center gap-2 text-row text-muted in-data-selected:text-text">
       <Switch>
         <Match when={props.entry.kind === "account" && props.entry}>
           {(entry) => (
@@ -180,7 +180,9 @@ function SidebarRow(props: { entry: MailEntry }): JSX.Element {
                 class="flex min-w-0 flex-1 flex-col leading-tight"
                 title={entry().account.email}
               >
-                <span class="truncate">{entry().account.name || entry().account.email}</span>
+                <span class="truncate text-text">
+                  {entry().account.name || entry().account.email}
+                </span>
                 <span class="truncate text-[0.6875rem] text-muted">{entry().account.email}</span>
               </span>
               <Count value={entry().unread} />
@@ -197,7 +199,7 @@ function SidebarRow(props: { entry: MailEntry }): JSX.Element {
                 <Show when={!entry().all}>
                   <Indent depth={entry().depth} fold={entry().fold} />
                 </Show>
-                <Icon size={14} class="shrink-0 text-muted" />
+                <Icon size={14} class="shrink-0 text-muted in-data-selected:text-accent" />
                 <span class="truncate">{folder() ? entry().label : t(entry().label)}</span>
                 <Count value={entry().unread} />
               </>
@@ -208,8 +210,8 @@ function SidebarRow(props: { entry: MailEntry }): JSX.Element {
           {(entry) => (
             <>
               <Indent depth={entry().depth} fold={entry().fold} />
-              <Folder size={14} class="shrink-0 text-muted" />
-              <span class="truncate text-muted">{entry().label}</span>
+              <Folder size={14} class="shrink-0 text-muted in-data-selected:text-accent" />
+              <span class="truncate">{entry().label}</span>
             </>
           )}
         </Match>

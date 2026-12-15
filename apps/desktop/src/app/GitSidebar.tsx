@@ -464,12 +464,13 @@ export function GitSidebar(): JSX.Element {
 }
 
 /** The current repo, branch and every account: filled like a selection, under the row's own. */
-const marked = "-mx-2 self-stretch rounded-key bg-hover px-2 in-data-[selected]:bg-transparent";
+const marked =
+  "-mx-2 self-stretch rounded-key bg-hover px-2 text-text in-data-[selected]:bg-transparent";
 
 function SidebarRow(props: { entry: Entry }): JSX.Element {
-  const icon = "shrink-0 text-muted";
+  const icon = "shrink-0 text-muted in-data-selected:text-accent";
   return (
-    <div class="group/row flex w-full min-w-0 items-center gap-2 self-stretch text-row">
+    <div class="group/row flex w-full min-w-0 items-center gap-2 self-stretch text-row text-muted in-data-selected:text-text">
       <Switch>
         <Match when={props.entry.kind === "inbox" && props.entry}>
           {(entry) => (
@@ -627,7 +628,7 @@ function RepoLine(props: {
       <Show when={!props.flat}>
         <span class="w-3 shrink-0" />
       </Show>
-      <GitBranch size={14} class="shrink-0 text-muted" />
+      <GitBranch size={14} class="shrink-0 text-muted in-data-selected:text-accent" />
       <span class="truncate" classList={{ "font-mono text-mono": !props.flat }}>
         {props.name}
       </span>
@@ -651,7 +652,7 @@ function RepoRow(props: { repo: RepoEntry; status?: StatusView | null }): JSX.El
   };
   return (
     <>
-      <GitBranch size={14} class="mt-0.5 shrink-0 self-start text-muted" />
+      <GitBranch size={14} class="-mt-4 shrink-0 text-muted in-data-selected:text-accent" />
       <span class="flex min-w-0 flex-1 flex-col gap-0.5 leading-tight">
         <span class="flex min-w-0 items-center gap-2">
           <span class="truncate">{props.repo.name}</span>
