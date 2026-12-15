@@ -614,6 +614,19 @@ const SHOTS: Shot[] = [
     },
   },
   {
+    name: "git-history-merge",
+    onDemand: true,
+    route: { type: "module", module: "forges" },
+    storage: { "orbit.git.repo": REPO },
+    prepare: async (page) => {
+      await openRepo(page);
+      await visible(page.getByText("isRetryable"));
+      await page.getByRole("region", { name: "Forges" }).press("2");
+      await page.getByText("Merge pull request #212").dblclick();
+      await visible(page.getByRole("button", { name: "Close the diff" }));
+    },
+  },
+  {
     name: "agent",
     route: { type: "block", id: PLAN },
     storage: { "orbit.agent.panel": "open", "orbit.agent.panelChat": LAUNCH_CHAT },

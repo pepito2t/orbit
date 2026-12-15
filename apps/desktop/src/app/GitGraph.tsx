@@ -3,9 +3,6 @@ import type { CommitView } from "../bindings";
 import { TAG_COLORS } from "../theme/tag-colors";
 
 const LANE = 14;
-/** The graph's column: as wide as the mockup's, wider only when the lanes need it. */
-const MIN_WIDTH = 110;
-
 /** The main line in the accent, the first branch off it in the forge colour, then the tag hues. */
 const color = (lane: number) =>
   lane === 0
@@ -16,12 +13,16 @@ const color = (lane: number) =>
 const x = (lane: number) => LANE / 2 + lane * LANE;
 
 /** The branch graph for one row, as tall as the row: lanes from above, the commit's dot, lanes
- * going below. */
+ * going below. As wide as the mockup's column, or just its lanes beside an open commit. */
 export function GraphCell(props: { commit: CommitView; width: number }): JSX.Element {
   const mid = "50%";
   const HEIGHT = "100%";
   return (
-    <svg width={Math.max(MIN_WIDTH, props.width * LANE)} aria-hidden="true" class="h-full shrink-0">
+    <svg
+      width={props.width * LANE}
+      aria-hidden="true"
+      class="h-full shrink-0 @[640px]:min-w-[110px]"
+    >
       <For each={props.commit.above}>
         {([from, to]) => (
           <line x1={x(from)} y1={0} x2={x(to)} y2={mid} stroke={color(from)} stroke-width="1" />

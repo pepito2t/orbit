@@ -219,6 +219,7 @@ export const PART3: Readonly<Record<string, string>> = {
   "New branch from {name}…": "Nouvelle branche depuis {name}…",
   "Merge {name} into {current}": "Fusionner {name} dans {current}",
   Merge: "Merge",
+  merge: "merge",
   "Rebase {current} onto {name}": "Rebaser {current} sur {name}",
   Rebase: "Rebase",
   Rename: "Renommer",

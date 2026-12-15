@@ -40,9 +40,11 @@ pub fn lanes(commits: &[Commit]) -> Vec<GraphRow> {
             }
         }
         let mut below = Vec::new();
-        let mut targets = Vec::new();
+        // A lane that already waited for a parent also runs on, besides the line joining it.
+        let mut opened = Vec::new();
         for (index, parent) in commit.parents.iter().enumerate() {
             let target = if index == 0 {
+                opened.push(column);
                 column
             } else if let Some(existing) = lanes
                 .iter()
@@ -57,14 +59,14 @@ pub fn lanes(commits: &[Commit]) -> Vec<GraphRow> {
                 if free == lanes.len() {
                     lanes.push(None);
                 }
+                opened.push(free);
                 free
             };
             lanes[target] = Some(parent.clone());
-            targets.push(target);
             below.push((column, target));
         }
         for (index, lane) in lanes.iter().enumerate() {
-            if lane.is_some() && index != column && !targets.contains(&index) {
+            if lane.is_some() && !opened.contains(&index) {
                 below.push((index, index));
             }
         }
@@ -127,5 +129,18 @@ mod tests {
             "both lanes meet at the root"
         );
         assert!(rows[3].below.is_empty());
+    }
+
+    #[test]
+    fn a_lane_another_branch_merges_runs_on_without_a_gap() {
+        // b, on the second lane, merged a, which the first lane already waits for.
+        let rows = lanes(&[
+            commit("m", &["a", "b"]),
+            commit("b", &["c", "a"]),
+            commit("a", &["c"]),
+            commit("c", &[]),
+        ]);
+        assert_eq!(rows[1].column, 1);
+        assert_eq!(rows[1].below, vec![(1, 1), (1, 0), (0, 0)]);
     }
 }
