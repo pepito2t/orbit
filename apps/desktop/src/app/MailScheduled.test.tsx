@@ -54,6 +54,7 @@ describe("MailScheduled", () => {
     expect(composing()).toMatchObject({
       to: "ana@y.com",
       text: "Monday it is",
+      html: "<p><strong>Hi</strong></p>",
       replacing: "q1",
       attachments: [{ name: "a.pdf" }],
     });

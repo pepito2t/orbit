@@ -349,6 +349,18 @@ describe("MailCompose", () => {
     expect(saves).toEqual([]);
   });
 
+  it("keeps what is changed in a reopened draft", async () => {
+    mockIPC(() => []);
+    render(() => <MailCompose />);
+    setComposing({ to: "", cc: "", subject: "Plan", replyTo: null, restored: true, draftId: "d" });
+    const { editor, text } = await messageEditor();
+    editor.commands.insertContent("Hello");
+    const subject = screen.getByRole("textbox", { name: "Subject" }) as HTMLInputElement;
+    fireEvent.input(subject, { target: { value: "New plan" } });
+    expect(subject.value).toBe("New plan");
+    expect(text()).toBe("Hello");
+  });
+
   it("announces only the formatting it can't keep", async () => {
     mockIPC(() => []);
     render(() => <MailCompose />);

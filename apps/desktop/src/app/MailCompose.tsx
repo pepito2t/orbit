@@ -258,26 +258,28 @@ export function MailCompose(): JSX.Element {
 
   const wrote = () => body()?.changed ?? false;
 
-  createEffect(() => {
-    const init = composing();
-    if (!init) return;
-    setTo(init.to);
-    setCc(init.cc);
-    setBcc(init.bcc ?? "");
-    setShowBcc(!!init.bcc);
-    setSubject(init.subject);
-    setOpening(openingHtml(init, init.accountId ?? ""));
-    setError(null);
-    setAttachments(init.attachments ?? []);
-    openingFiles = paths(init.attachments ?? []);
-    setAccountId(init.accountId ?? "");
-    draftId = init.draftId ?? crypto.randomUUID();
-    stored = init.draftId !== undefined;
-    lastSaved = stored ? { fields: fields(), doc: null } : null;
-    setSaved(stored);
-    const filesFrom = init.filesFrom ?? init.forwarding;
-    if (filesFrom) void fetchForwarded(init, filesFrom);
-  });
+  // Only a new message fills the fields: reading them here must not make an edit fill them again.
+  createEffect(
+    on(composing, (init) => {
+      if (!init) return;
+      setTo(init.to);
+      setCc(init.cc);
+      setBcc(init.bcc ?? "");
+      setShowBcc(!!init.bcc);
+      setSubject(init.subject);
+      setOpening(openingHtml(init, init.accountId ?? ""));
+      setError(null);
+      setAttachments(init.attachments ?? []);
+      openingFiles = paths(init.attachments ?? []);
+      setAccountId(init.accountId ?? "");
+      draftId = init.draftId ?? crypto.randomUUID();
+      stored = init.draftId !== undefined;
+      lastSaved = stored ? { fields: fields(), doc: null } : null;
+      setSaved(stored);
+      const filesFrom = init.filesFrom ?? init.forwarding;
+      if (filesFrom) void fetchForwarded(init, filesFrom);
+    }),
+  );
   // Another From account brings its own signature, unless the user already wrote.
   createEffect(
     on(accountId, (id) => {
