@@ -19,6 +19,7 @@ const scheduled: ScheduledMail = {
     bcc: "",
     subject: "Plan",
     text: "Monday it is",
+    html: "<p><strong>Hi</strong></p>",
     reply_to: null,
     attachments: ["/tmp/a.pdf"],
     from_draft: null,

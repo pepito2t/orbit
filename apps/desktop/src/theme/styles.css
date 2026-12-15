@@ -673,6 +673,11 @@
     margin-top: 0.6em;
   }
 
+  /* A mail's lines: what Enter makes is a new line, as the recipient sees it. */
+  .orbit-editor.mail-editor * {
+    margin-top: 0;
+  }
+
   .orbit-editor h1,
   .orbit-editor h2,
   .orbit-editor h3 {

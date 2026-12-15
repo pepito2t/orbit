@@ -10,10 +10,13 @@ import {
   createSignal,
   For,
   type JSX,
+  lazy,
   on,
   onCleanup,
   onMount,
   Show,
+  Suspense,
+  untrack,
 } from "solid-js";
 import { commands, type Draft_Deserialize, type HandedFile } from "../bindings";
 import { t } from "../i18n";
@@ -30,6 +33,7 @@ import {
 import { notifyDataChanged, ready } from "./blocks";
 import { dropHover, dropZone, fileSize } from "./drop";
 import { errorMessage } from "./errors";
+import type { EditedBody } from "./MailEditor";
 import { RecipientInput } from "./MailRecipients";
 import { SendLater } from "./MailSendLater";
 import {
@@ -39,12 +43,17 @@ import {
   createAutosave,
   MAILTO_EVENT,
   OUTBOX_EVENT,
-  openingText,
+  openingHtml,
   setComposing,
   undoSendSeconds,
 } from "./mail";
+import { type MailBody, mailBody } from "./mail-body";
 import { formatWhen } from "./reminders";
 import { dismissToast, openBlock, showError, showToast } from "./state";
+
+const MailEditor = lazy(() =>
+  import("./MailEditor").then((module) => ({ default: module.MailEditor })),
+);
 
 interface OutboxEvent {
   id: string;
@@ -52,14 +61,13 @@ interface OutboxEvent {
 }
 
 /** What the composer held when a message was queued, to reopen it as it was. */
-export interface Held {
+export interface Held extends MailBody {
   init: ComposeInit;
   accountId: string;
   to: string;
   cc: string;
   bcc: string;
   subject: string;
-  text: string;
   attachments: HandedFile[];
 }
 
@@ -90,6 +98,7 @@ export function draftOf(mail: Held): Draft_Deserialize {
     bcc: mail.bcc,
     subject: mail.subject,
     text: mail.text,
+    html: mail.html ?? null,
     reply_to: mail.init.replyTo,
     attachments: mail.attachments.map((file) => file.path),
     from_draft: mail.init.fromDraft ?? null,
@@ -106,6 +115,7 @@ function reopened(kept: Held, draftId?: string): ComposeInit {
     bcc: kept.bcc,
     subject: kept.subject,
     text: kept.text,
+    html: kept.html ?? undefined,
     attachments: kept.attachments,
     restored: true,
     signed: false,
@@ -205,7 +215,10 @@ export function MailCompose(): JSX.Element {
   const [bcc, setBcc] = createSignal("");
   const [showBcc, setShowBcc] = createSignal(false);
   const [subject, setSubject] = createSignal("");
-  const [text, setText] = createSignal("");
+  /** What the editor is filled with: set again, it replaces what the editor holds. */
+  const [opening, setOpening] = createSignal("", { equals: false });
+  /** The message being edited; null until the editor is loaded. */
+  const [body, setBody] = createSignal<EditedBody | null>(null);
   const [error, setError] = createSignal<string | null>(null);
   const [sending, setSending] = createSignal(false);
   const [attachments, setAttachments] = createSignal<HandedFile[]>([]);
@@ -217,7 +230,6 @@ export function MailCompose(): JSX.Element {
     async (open) => (open ? commands.mailContacts() : []),
   );
   /** What the composer filled in itself, to tell the user's edits from it. */
-  let opening = "";
   let openingFiles = "";
   const paths = (files: HandedFile[]) => files.map((file) => file.path).join("\n");
 
@@ -244,10 +256,7 @@ export function MailCompose(): JSX.Element {
     }
   };
 
-  const fill = (value: string) => {
-    opening = value;
-    setText(value);
-  };
+  const wrote = () => body()?.changed ?? false;
 
   createEffect(() => {
     const init = composing();
@@ -257,14 +266,14 @@ export function MailCompose(): JSX.Element {
     setBcc(init.bcc ?? "");
     setShowBcc(!!init.bcc);
     setSubject(init.subject);
-    fill(openingText(init, init.accountId ?? ""));
+    setOpening(openingHtml(init, init.accountId ?? ""));
     setError(null);
     setAttachments(init.attachments ?? []);
     openingFiles = paths(init.attachments ?? []);
     setAccountId(init.accountId ?? "");
     draftId = init.draftId ?? crypto.randomUUID();
     stored = init.draftId !== undefined;
-    lastSaved = stored ? JSON.stringify(snapshot()) : "";
+    lastSaved = stored ? { fields: fields(), doc: null } : null;
     setSaved(stored);
     const filesFrom = init.filesFrom ?? init.forwarding;
     if (filesFrom) void fetchForwarded(init, filesFrom);
@@ -273,7 +282,7 @@ export function MailCompose(): JSX.Element {
   createEffect(
     on(accountId, (id) => {
       const init = composing();
-      if (init?.signed && text() === opening) fill(openingText(init, id));
+      if (init?.signed && !untrack(wrote)) setOpening(openingHtml(init, id));
     }),
   );
   createEffect(() => {
@@ -296,7 +305,7 @@ export function MailCompose(): JSX.Element {
       cc() !== init.cc ||
       bcc() !== (init.bcc ?? "") ||
       subject() !== init.subject ||
-      text() !== opening ||
+      wrote() ||
       paths(attachments()) !== openingFiles ||
       // Its scheduled original is gone: closing would lose the message.
       (init.replacing !== undefined && replaced.has(init.replacing))
@@ -339,16 +348,26 @@ export function MailCompose(): JSX.Element {
           cc: cc(),
           bcc: bcc(),
           subject: subject(),
-          text: text(),
           attachments: attachments(),
+          ...mailBody(body()?.html() ?? opening()),
         }
       : null;
+  };
+
+  /** Everything but the message itself, to compare with what was saved. */
+  const fields = () =>
+    JSON.stringify([accountId(), to(), cc(), bcc(), subject(), paths(attachments())]);
+  const isSaved = () => {
+    if (!lastSaved || lastSaved.fields !== fields()) return false;
+    const doc = body()?.doc;
+    return lastSaved.doc && doc ? lastSaved.doc.eq(doc) : !wrote();
   };
 
   /** The local draft this composer saves to, whether one is stored yet, and what it holds. */
   let draftId = "";
   let stored = false;
-  let lastSaved = "";
+  /** `doc` is null for a draft as it was reopened, before any edit. */
+  let lastSaved: { fields: string; doc: EditedBody["doc"] | null } | null = null;
   /** Draft writes, one after the other: a discard never races a save still on its way. */
   let drafts: Promise<void> = Promise.resolve();
   const queueDraft = (write: () => Promise<void>) => {
@@ -356,17 +375,18 @@ export function MailCompose(): JSX.Element {
     return drafts;
   };
 
-  const saveDraft = (mail: Held, id: string, push: boolean) =>
-    queueDraft(async () => {
+  const saveDraft = (mail: Held, id: string, push: boolean) => {
+    const saving = { fields: fields(), doc: body()?.doc ?? null };
+    return queueDraft(async () => {
       if (!mail.accountId) return;
-      const state = JSON.stringify(mail);
-      await commands.saveMailDraft(id, draftOf(mail), state, false, push);
+      await commands.saveMailDraft(id, draftOf(mail), JSON.stringify(mail), false, push);
       if (id === draftId) {
         stored = true;
-        lastSaved = state;
+        lastSaved = saving;
         setSaved(true);
       }
     });
+  };
 
   const discardDraft = (id: string, wasStored: boolean) =>
     queueDraft(async () => {
@@ -384,9 +404,9 @@ export function MailCompose(): JSX.Element {
   onCleanup(autosave.cancel);
   createEffect(
     on(
-      [accountId, to, cc, bcc, subject, text, attachments],
+      [accountId, to, cc, bcc, subject, body, attachments],
       () => {
-        if (!composing() || !edited() || JSON.stringify(snapshot()) === lastSaved) return;
+        if (!composing() || !edited() || isSaved()) return;
         setSaved(false);
         autosave.touch();
       },
@@ -421,27 +441,15 @@ export function MailCompose(): JSX.Element {
 
   /** Sends, or with `at` schedules the message for then. */
   const submit = async (at?: Date) => {
-    const init = composing();
-    if (!init || sending() || fetching()) return;
+    const mail = snapshot();
+    if (!mail || sending() || fetching()) return;
     if (!accountId()) {
       setError(t("Connect a mail account in Settings first."));
       return;
     }
     setSending(true);
     try {
-      const outcome = await deliverMail(
-        {
-          init,
-          accountId: accountId(),
-          to: to(),
-          cc: cc(),
-          bcc: bcc(),
-          subject: subject(),
-          text: text(),
-          attachments: attachments(),
-        },
-        at,
-      );
+      const outcome = await deliverMail(mail, at);
       if (outcome === "too-late") setError(t("Too late: the message is already sent."));
       else {
         void discardDraft(draftId, stored).then(notifyDataChanged);
@@ -511,7 +519,7 @@ export function MailCompose(): JSX.Element {
       >
         <Show when={composing()?.formattingDropped}>
           <p role="note" class="rounded-tile bg-accent-soft px-2.5 py-1.5 text-meta">
-            {t("This draft had formatting: it is sent as plain text, as shown below.")}
+            {t("Some of this draft's formatting can't be kept: it is sent as shown below.")}
           </p>
         </Show>
         <Show when={composing()?.byAgent}>
@@ -585,18 +593,14 @@ export function MailCompose(): JSX.Element {
             class={headerInput}
           />
         </label>
-        <textarea
-          autofocus={!!composing()?.to}
-          ref={(element) => {
-            // Replies open with the cursor above the signature and the quote, not after them.
-            queueMicrotask(() => element.setSelectionRange(0, 0));
-          }}
-          aria-label={t("Message")}
-          placeholder={t("Your message")}
-          value={text()}
-          onInput={(event) => setText(event.currentTarget.value)}
-          class="mt-1 min-h-24 flex-1 resize-none rounded-card border border-border bg-elev-2 p-3 text-text placeholder:text-muted focus:border-accent focus:outline-none"
-        />
+        <Suspense fallback={<div class="min-h-24 flex-1" />}>
+          <MailEditor
+            html={opening()}
+            autofocus={!!composing()?.to}
+            onEdit={setBody}
+            onError={(failure) => setError(errorMessage(failure, t("Couldn't attach the file.")))}
+          />
+        </Suspense>
         <Show when={fetching()}>
           <p class="flex items-center gap-1.5 text-xs text-muted">
             <Spinner /> {t("Attaching the forwarded files…")}

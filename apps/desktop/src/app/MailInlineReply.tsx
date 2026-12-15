@@ -27,11 +27,12 @@ import {
   type ComposeInit,
   createAutosave,
   myAddresses,
-  openingText,
+  openingHtml,
   replyTarget,
   replyTo,
   setComposing,
 } from "./mail";
+import { mailBody } from "./mail-body";
 import { QUICK_REACTIONS } from "./messaging";
 import { showToast } from "./state";
 
@@ -63,6 +64,7 @@ export function MailInlineReply(props: { threadId: string; messages: MailView[] 
             bcc: "",
             subject: reply.subject,
             text: value,
+            html: null,
             attachments: [],
           });
           await commands.saveMailDraft(thread, draft, JSON.stringify({ text: value }), true, false);
@@ -156,7 +158,7 @@ export function MailInlineReply(props: { threadId: string; messages: MailView[] 
           cc: reply.cc,
           bcc: "",
           subject: reply.subject,
-          text: openingText({ ...reply, text: text() }, reply.accountId ?? ""),
+          ...mailBody(openingHtml({ ...reply, text: text() }, reply.accountId ?? "")),
           attachments: [],
         },
         at,
@@ -200,7 +202,7 @@ export function MailInlineReply(props: { threadId: string; messages: MailView[] 
     });
   };
 
-  // The mail goes out as plain text: a bare address, which mail clients make clickable.
+  // The box holds plain text: a bare address, which mail clients make clickable.
   const insertLink = () => {
     const at = box?.selectionEnd ?? text().length;
     const before = text().slice(0, at);

@@ -1,13 +1,22 @@
 import { fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import userEvent from "@testing-library/user-event";
+import type { Editor } from "@tiptap/core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { writeSetting } from "../settings/settings-file";
 import { handleDrop } from "./drop";
-import { MailCompose } from "./MailCompose";
-import { composing, setComposing, setSignature, UNDO_SEND } from "./mail";
+import { MailCompose, reopenDraft } from "./MailCompose";
+import { composing, SAVE_DELAY_MS, setComposing, setSignature, UNDO_SEND } from "./mail";
+import { mailBody, textToHtml } from "./mail-body";
 import { tomorrowAt } from "./reminders";
 import { toast } from "./state";
+
+/** The message editor, once loaded, and the text it would send. */
+async function messageEditor() {
+  const box = await screen.findByRole("textbox", { name: "Message" });
+  const { editor } = box as unknown as { editor: Editor };
+  return { box, editor, text: () => mailBody(editor.getHTML()).text };
+}
 
 afterEach(() => {
   setComposing(null);
@@ -22,6 +31,7 @@ describe("MailCompose", () => {
     setComposing({ to: "", cc: "", subject: "", replyTo: null });
     const to = await screen.findByRole("combobox", { name: "To" });
     await waitFor(() => expect(document.activeElement).toBe(to));
+    await messageEditor();
     expect(screen.getByText("To")).toBeTruthy();
 
     const user = userEvent.setup();
@@ -110,14 +120,13 @@ describe("MailCompose", () => {
       cc: "",
       subject: "Fwd: Plan",
       replyTo: null,
-      quote: "\n\nForwarded",
+      quote: textToHtml("\nForwarded"),
       forwarding: "m1",
     });
     await screen.findByText("a.pdf");
     expect(asked).toEqual([{ message: "m1" }]);
     expect(screen.getByRole("dialog", { name: "Forward" })).toBeTruthy();
-    const text = screen.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement;
-    expect(text.value).toBe("\n\nForwarded");
+    expect((await messageEditor()).text()).toBe("\n\nForwarded");
     fireEvent.click(screen.getByRole("button", { name: "Remove a.pdf" }));
     await waitFor(() => expect(screen.queryByText("a.pdf")).toBeNull());
   });
@@ -135,14 +144,14 @@ describe("MailCompose", () => {
     );
     render(() => <MailCompose />);
     setComposing({ accountId: "a", to: "", cc: "", subject: "", replyTo: null, signed: true });
-    const text = (await screen.findByRole("textbox", { name: "Message" })) as HTMLTextAreaElement;
-    expect(text.value).toBe("\n\n-- \nWork sig");
+    const { editor, text } = await messageEditor();
+    expect(text()).toBe("\n\n-- \nWork sig");
     const from = (await screen.findByRole("combobox", { name: "From" })) as HTMLSelectElement;
     fireEvent.change(from, { target: { value: "b" } });
-    await waitFor(() => expect(text.value).toBe("\n\n-- \nHome sig"));
-    fireEvent.input(text, { target: { value: "Hi\n\n-- \nHome sig" } });
+    await waitFor(() => expect(text()).toBe("\n\n-- \nHome sig"));
+    editor.commands.insertContentAt(1, "Hi");
     fireEvent.change(from, { target: { value: "a" } });
-    expect(text.value).toBe("Hi\n\n-- \nHome sig");
+    expect(text()).toBe("Hi\n\n-- \nHome sig");
     setSignature("a", "");
     setSignature("b", "");
   });
@@ -181,19 +190,21 @@ describe("MailCompose", () => {
     });
     render(() => <MailCompose />);
     setComposing({ accountId: "acc", to: "ana@y.com", cc: "", subject: "Plan", replyTo: null });
-    const user = userEvent.setup();
-    await user.type(await screen.findByRole("textbox", { name: "Message" }), "See you");
+    const { editor } = await messageEditor();
+    editor.commands.insertContent("See <strong>you</strong>");
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     await waitFor(() => expect(composing()).toBeNull());
     expect(calls.some((call) => call.command === "send_mail")).toBe(false);
+    expect(calls.find((call) => call.command === "queue_mail")?.args).toMatchObject({
+      draft: { text: "See you", html: expect.stringContaining("See <strong>you</strong>") },
+    });
 
     const undo = toast()?.actions?.find((action) => action.label === "Undo");
     if (!undo) throw new Error("no undo");
     undo.run();
     await waitFor(() => expect(composing()).not.toBeNull());
     expect(calls.find((call) => call.command === "unsend_mail")?.args).toEqual({ id: "q1" });
-    const text = await screen.findByRole("textbox", { name: "Message" });
-    expect((text as HTMLTextAreaElement).value).toBe("See you");
+    expect((await messageEditor()).editor.getHTML()).toBe("<p>See <strong>you</strong></p>");
   });
 
   it("schedules a message for later instead of sending it", async () => {
@@ -261,9 +272,9 @@ describe("MailCompose", () => {
     });
     render(() => <MailCompose />);
     setComposing({ accountId: "acc", to: "ana@y.com", cc: "", subject: "Plan", replyTo: null });
-    const message = await screen.findByRole("textbox", { name: "Message" });
+    const { editor } = await messageEditor();
     const user = userEvent.setup();
-    await user.type(message, "Hello");
+    editor.commands.insertContent("Hello");
     // Saved on its own once typing pauses.
     await screen.findByText("Saved", undefined, { timeout: 8000 });
     expect(saves.at(-1)).toMatchObject({ draft: { text: "Hello" }, inline: false, push: false });
@@ -318,6 +329,35 @@ describe("MailCompose", () => {
     await userEvent.setup().keyboard("{Escape}");
     await waitFor(() => expect(composing()).toBeNull());
     expect(calls).not.toContain("save_mail_draft");
+  });
+
+  it("reopens a draft saved before formatting existed, unsent and unsaved again", async () => {
+    const saves: unknown[] = [];
+    mockIPC((command) => {
+      if (command === "save_mail_draft") saves.push(command);
+      return command === "mail_accounts" ? [{ id: "acc", email: "me@orbit.test" }] : null;
+    });
+    const init = { to: "", cc: "", subject: "", replyTo: null, signed: true, quote: "\n\nOld" };
+    const state = { init, accountId: "acc", to: "ana@y.com", cc: "", bcc: "", subject: "Plan" };
+    const text = "Hi <all>\n\n-- \nMe\n\nOn Monday, Ana wrote:\n> Salut";
+    const draft = reopenDraft(JSON.stringify({ ...state, text, attachments: [] }), "local1");
+    render(() => <MailCompose />);
+    setComposing(draft);
+    expect((await messageEditor()).text()).toBe(text);
+    expect(screen.getByRole("status").textContent).toBe("Saved");
+    await new Promise((resolve) => setTimeout(resolve, SAVE_DELAY_MS + 200));
+    expect(saves).toEqual([]);
+  });
+
+  it("announces only the formatting it can't keep", async () => {
+    mockIPC(() => []);
+    render(() => <MailCompose />);
+    const init = { to: "", cc: "", subject: "", replyTo: null, html: "<p><b>Hi</b></p>" };
+    setComposing({ ...init, formattingDropped: true });
+    expect((await messageEditor()).editor.getHTML()).toBe("<p><strong>Hi</strong></p>");
+    expect(screen.getByRole("note").textContent).toContain("can't be kept");
+    setComposing(init);
+    await waitFor(() => expect(screen.queryByRole("note")).toBeNull());
   });
 
   it("turns typed and suggested recipients into chips", async () => {

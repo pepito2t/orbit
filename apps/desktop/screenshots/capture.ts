@@ -380,6 +380,40 @@ const SHOTS: Shot[] = [
     },
   },
   {
+    name: "mail-compose",
+    route: { type: "module", module: "mail" },
+    onDemand: true,
+    prepare: async (page) => {
+      await page.getByRole("button", { name: "Search this list" }).click();
+      await page.getByRole("searchbox", { name: "Search this list" }).fill("analytics");
+      await page.getByRole("listbox", { name: "Inbox" }).getByText("Analytics Weekly").click();
+      await visible(page.getByText("Load images"));
+      await page.getByRole("button", { name: "Reply", exact: true }).first().click();
+      const message = page.getByRole("textbox", { name: "Message" });
+      await visible(message);
+      const toggle = (name: string) => page.getByRole("button", { name, exact: true }).click();
+      await toggle("Bold");
+      await page.keyboard.type("Great week!");
+      await toggle("Bold");
+      await page.keyboard.type(" Two things to look at:");
+      await page.keyboard.press("Enter");
+      await page.keyboard.type("- the ");
+      await toggle("Inline code");
+      await page.keyboard.type("export");
+      await toggle("Inline code");
+      await page.keyboard.type(" numbers");
+      await page.keyboard.press("Enter");
+      await page.keyboard.type("seats per workspace");
+      await visible(
+        page
+          .getByRole("dialog")
+          .frameLocator("iframe")
+          .getByText("Active workspaces grew for the fourth week"),
+      );
+    },
+    crops: [{ name: "dialog", target: (page) => page.getByRole("dialog"), margin: 0 }],
+  },
+  {
     name: "mail-select",
     route: { type: "module", module: "mail" },
     onDemand: true,

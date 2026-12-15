@@ -2,6 +2,7 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MailAccountView, MailFolderRole, MailFolderView, MailView } from "../bindings";
 import {
+  type ComposeInit,
   composeFromMailto,
   folderLabel,
   forwardOf,
@@ -9,7 +10,7 @@ import {
   type MailEntry,
   mailEntries,
   myAddresses,
-  openingText,
+  openingHtml,
   placeTarget,
   replyTarget,
   replyTo,
@@ -17,6 +18,7 @@ import {
   setSignature,
   threadMessages,
 } from "./mail";
+import { mailBody } from "./mail-body";
 
 const message = (overrides: Partial<MailView>): MailView => ({
   id: "m1",
@@ -41,6 +43,9 @@ const message = (overrides: Partial<MailView>): MailView => ({
   labels: [],
   ...overrides,
 });
+
+const openingText = (init: ComposeInit, accountId: string) =>
+  mailBody(openingHtml(init, accountId)).text;
 
 describe("replyTo", () => {
   it("answers the sender, and everyone else in copy for reply-all", () => {
@@ -123,6 +128,15 @@ describe("replies, forwards and signatures", () => {
     expect(text).toMatch(/^Merci\n\n-- \nThomas\n\nOn .+, Camille wrote:\n> Salut\n>\n>> avant$/);
   });
 
+  it("quotes an HTML original with its formatting, in replies and forwards", () => {
+    const original = message({ html: "<h1>Hi</h1><script>x()</script>" });
+    for (const init of [replyTo(original, false, ["me@orbit.test"]), forwardOf(original)]) {
+      const { text, html } = mailBody(openingHtml(init, "none"));
+      expect(html).toMatch(/<blockquote type="cite"[^>]*><h1>Hi<\/h1><\/blockquote>$/);
+      expect(text.endsWith("\n> Hi")).toBe(true);
+    }
+  });
+
   it("forwards with Fwd:, no recipient, the original headers and its files", () => {
     const original = message({ attachments: [{ name: "a.pdf", size: 3 }] });
     const forward = forwardOf(original);
@@ -132,10 +146,11 @@ describe("replies, forwards and signatures", () => {
       forwarding: "m1",
       replyTo: null,
     });
-    expect(forward.quote).toContain("From: Camille <camille@x.ch>");
-    expect(forward.quote).toContain("To: me@orbit.test, ana@y.com");
-    expect(forward.quote).toContain("Cc: leo@z.io");
-    expect(forward.quote?.endsWith("\n\nSalut")).toBe(true);
+    const text = openingText(forward, "none");
+    expect(text).toContain("From: Camille <camille@x.ch>");
+    expect(text).toContain("To: me@orbit.test, ana@y.com");
+    expect(text).toContain("Cc: leo@z.io");
+    expect(text.endsWith("\n\nSalut")).toBe(true);
     expect(forwardOf(message({ subject: "FWD: Budget" })).subject).toBe("FWD: Budget");
   });
 

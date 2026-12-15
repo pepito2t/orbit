@@ -688,6 +688,10 @@ pub struct Draft {
     pub bcc: String,
     pub subject: String,
     pub text: String,
+    /// The same message with its formatting; `None` when it has none. Missing in messages
+    /// queued or saved before formatting existed.
+    #[serde(default)]
+    pub html: Option<String>,
     /// The message this answers, to keep the reply in its conversation.
     pub reply_to: Option<Uuid>,
     /// Paths of files the user dropped or picked.
@@ -1230,6 +1234,7 @@ async fn compose(
         bcc,
         subject: draft.subject.trim().to_owned(),
         text: draft.text.clone(),
+        html: draft.html.clone(),
         in_reply_to,
         references,
         attachments,
@@ -1530,13 +1535,14 @@ mod tests {
     }
 
     #[test]
-    fn a_message_queued_before_bcc_existed_still_reads() {
+    fn a_message_queued_before_bcc_and_formatting_existed_still_reads() {
         let draft: Draft = serde_json::from_str(
             r#"{"account_id":"0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b","to":"a@x.ch","cc":"",
             "subject":"Plan","text":"Hi","reply_to":null,"attachments":[],"from_draft":null}"#,
         )
         .unwrap();
         assert_eq!(draft.bcc, "");
+        assert_eq!(draft.html, None);
     }
 
     #[test]

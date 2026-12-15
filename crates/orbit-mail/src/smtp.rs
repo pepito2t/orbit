@@ -1,3 +1,4 @@
+use base64::Engine;
 use lettre::address::Envelope;
 use lettre::message::header::{ContentTransferEncoding, ContentType};
 use lettre::message::{Attachment, Body, Mailbox, MessageBuilder, MultiPart, SinglePart};
@@ -17,6 +18,9 @@ pub struct Outgoing {
     pub bcc: Vec<Address>,
     pub subject: String,
     pub text: String,
+    /// The same message with its formatting; `None` sends plain text only. Its `data:`
+    /// pictures leave as parts of the message.
+    pub html: Option<String>,
     pub in_reply_to: Option<String>,
     pub references: Vec<String>,
     pub attachments: Vec<OutgoingFile>,
@@ -151,26 +155,113 @@ fn with_content(builder: MessageBuilder, outgoing: &Outgoing) -> Result<Message,
             .join(" ");
         builder = builder.references(references);
     }
+    let (html, pictures) = match &outgoing.html {
+        Some(html) => {
+            let (html, pictures) = held_pictures(html);
+            (Some(html), pictures)
+        }
+        None => (None, Vec::new()),
+    };
     let total: usize = outgoing
         .attachments
         .iter()
         .map(|file| file.data.len())
+        .chain(pictures.iter().map(|picture| picture.data.len()))
         .sum();
     if total > MAX_ATTACHMENTS_BYTES {
         return Err(MailError::TooLarge);
     }
-    if outgoing.attachments.is_empty() {
-        builder
+    let alternative = html
+        .map(|html| alternative(&outgoing.text, html, pictures))
+        .transpose()?;
+    match (alternative, outgoing.attachments.is_empty()) {
+        (None, true) => builder
             .header(ContentType::TEXT_PLAIN)
-            .body(outgoing.text.clone())
-    } else {
-        let mut parts = MultiPart::mixed().singlepart(SinglePart::plain(outgoing.text.clone()));
-        for file in &outgoing.attachments {
-            parts = parts.singlepart(attachment_part(file)?);
+            .body(outgoing.text.clone()),
+        (Some(alternative), true) => builder.multipart(alternative),
+        (alternative, false) => {
+            let mixed = MultiPart::mixed();
+            let mut parts = match alternative {
+                Some(alternative) => mixed.multipart(alternative),
+                None => mixed.singlepart(SinglePart::plain(outgoing.text.clone())),
+            };
+            for file in &outgoing.attachments {
+                parts = parts.singlepart(attachment_part(file)?);
+            }
+            builder.multipart(parts)
         }
-        builder.multipart(parts)
     }
     .map_err(|error| MailError::Build(error.to_string()))
+}
+
+/// The plain text, then the HTML with the pictures it shows (clients take the last they can).
+fn alternative(text: &str, html: String, pictures: Vec<Picture>) -> Result<MultiPart, MailError> {
+    let page = format!("<!DOCTYPE html><html><body>{html}</body></html>");
+    let plain = MultiPart::alternative().singlepart(SinglePart::plain(text.to_owned()));
+    if pictures.is_empty() {
+        return Ok(plain.singlepart(SinglePart::html(page)));
+    }
+    let mut related = MultiPart::related().singlepart(SinglePart::html(page));
+    for picture in pictures {
+        let content_type = ContentType::parse(&format!("image/{}", picture.subtype))
+            .map_err(|error| MailError::Build(error.to_string()))?;
+        let body = Body::new_with_encoding(picture.data, ContentTransferEncoding::Base64)
+            .map_err(|_| MailError::Build("cannot encode a picture".into()))?;
+        related = related.singlepart(Attachment::new_inline(picture.id).body(body, content_type));
+    }
+    Ok(plain.multipart(related))
+}
+
+/// A picture shown in the HTML as `cid:<id>`.
+struct Picture {
+    id: String,
+    subtype: String,
+    data: Vec<u8>,
+}
+
+/// Takes the `data:` pictures out of the HTML, which then names them by `cid:`. The HTML is
+/// the page's own serialization, so attributes are always written `src="…"`.
+fn held_pictures(html: &str) -> (String, Vec<Picture>) {
+    const START: &str = "src=\"data:image/";
+    let mut pictures: Vec<Picture> = Vec::new();
+    let mut out = String::with_capacity(html.len());
+    let mut rest = html;
+    while let Some(at) = rest.find(START) {
+        let (before, found) = rest.split_at(at);
+        out.push_str(before);
+        let address = &found[START.len()..];
+        let end = address.find('"').unwrap_or(address.len());
+        match picture(&address[..end]) {
+            Some((subtype, data)) => {
+                let known = pictures.iter().find(|picture| picture.data == data);
+                let id = known.map_or_else(
+                    || format!("picture{}@orbit", pictures.len() + 1),
+                    |picture| picture.id.clone(),
+                );
+                out.push_str(&format!("src=\"cid:{id}"));
+                if known.is_none() {
+                    pictures.push(Picture { id, subtype, data });
+                }
+            }
+            None => out.push_str(&found[..START.len() + end]),
+        }
+        rest = &address[end..];
+    }
+    out.push_str(rest);
+    (out, pictures)
+}
+
+/// Reads `png;base64,iVBOR…`; `None` for anything else.
+fn picture(address: &str) -> Option<(String, Vec<u8>)> {
+    let (subtype, data) = address.split_once(";base64,")?;
+    let named = |c: char| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.');
+    if subtype.is_empty() || !subtype.chars().all(named) {
+        return None;
+    }
+    let data = base64::engine::general_purpose::STANDARD
+        .decode(data)
+        .ok()?;
+    Some((subtype.to_owned(), data))
 }
 
 fn smtp_error(error: lettre::transport::smtp::Error) -> MailError {
@@ -247,6 +338,7 @@ mod tests {
             bcc: Vec::new(),
             subject: "Re: Budget".into(),
             text: "Merci, c'est noté.".into(),
+            html: None,
             in_reply_to: Some("b@example.com".into()),
             references: vec!["a@example.com".into(), "b@example.com".into()],
             attachments: Vec::new(),
@@ -400,6 +492,79 @@ mod tests {
             .map(|a| a.name)
             .collect();
         assert_eq!(read, names);
+    }
+
+    const PIXEL: &str = "iVBORw0KGgo=";
+
+    #[test]
+    fn a_formatted_message_has_a_text_and_an_html_version() {
+        let (_, raw) = build_message(&Outgoing {
+            html: Some("<p>Voici les <strong>fichiers</strong>.</p>".into()),
+            ..with_files(Vec::new())
+        })
+        .unwrap();
+        let text = String::from_utf8_lossy(&raw);
+        assert!(text.contains("multipart/alternative"));
+        assert!(!text.contains("multipart/mixed"));
+        let plain = text.find("Content-Type: text/plain").unwrap();
+        assert!(plain < text.find("Content-Type: text/html").unwrap());
+        let parsed = crate::parse_message(&raw).unwrap();
+        assert_eq!(parsed.text, "Voici les fichiers.");
+        assert!(parsed.html.unwrap().contains("<strong>fichiers</strong>"));
+    }
+
+    #[test]
+    fn a_plain_message_stays_plain() {
+        let (_, raw) = build_message(&with_files(Vec::new())).unwrap();
+        let text = String::from_utf8_lossy(&raw);
+        assert!(!text.contains("multipart/"));
+        assert_eq!(crate::parse_message(&raw).unwrap().html, None);
+    }
+
+    #[test]
+    fn pictures_travel_as_parts_next_to_the_attachments() {
+        let picture = format!("<img src=\"data:image/png;base64,{PIXEL}\" alt=\"a\">");
+        let outgoing = Outgoing {
+            html: Some(format!("<p>{picture}</p><p>{picture}</p>")),
+            ..with_files(vec![OutgoingFile {
+                name: "budget.pdf".into(),
+                data: b"%PDF".to_vec(),
+            }])
+        };
+        let (_, raw) = build_message(&outgoing).unwrap();
+        let text = String::from_utf8_lossy(&raw);
+        for kind in ["mixed", "alternative", "related"] {
+            assert!(text.contains(&format!("multipart/{kind}")), "{kind}");
+        }
+        assert!(!text.contains("data:image"));
+        assert_eq!(text.matches("Content-ID:").count(), 1, "same picture once");
+
+        // Read back (a draft from the server), the picture is in the HTML and not a file.
+        let parsed = crate::parse_message(&raw).unwrap();
+        let html = parsed.html.unwrap();
+        assert_eq!(
+            html.matches(&format!("data:image/png;base64,{PIXEL}"))
+                .count(),
+            2
+        );
+        let names: Vec<_> = parsed.attachments.iter().map(|a| a.name.as_str()).collect();
+        assert_eq!(names, ["budget.pdf"]);
+
+        let draft = build_draft(&outgoing, "d1@orbit.test").unwrap();
+        assert!(crate::parse_message(&draft).unwrap().html.is_some());
+    }
+
+    #[test]
+    fn what_is_not_a_picture_is_left_alone() {
+        for html in [
+            "<img src=\"data:image/png;base64,***\">",
+            "<img src=\"data:image/svg+xml,%3Csvg%3E\">",
+            "<img src=\"https://x.ch/a.png\">",
+        ] {
+            let (kept, pictures) = held_pictures(html);
+            assert_eq!(kept, html);
+            assert!(pictures.is_empty());
+        }
     }
 
     #[test]
