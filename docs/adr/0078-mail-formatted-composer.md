@@ -1,4 +1,4 @@
-# 0077. Mail: a formatted composer, sent as text and HTML
+# 0078. Mail: a formatted composer, sent as text and HTML
 
 Date: 2026-12-15 · Status: accepted
 

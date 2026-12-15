@@ -19,6 +19,8 @@ import {
   threadMessages,
 } from "./mail";
 import { mailBody } from "./mail-body";
+import { mailFrame } from "./mail-html";
+import { splitQuotedText } from "./mail-quote";
 
 const message = (overrides: Partial<MailView>): MailView => ({
   id: "m1",
@@ -134,6 +136,34 @@ describe("replies, forwards and signatures", () => {
       const { text, html } = mailBody(openingHtml(init, "none"));
       expect(html).toMatch(/<blockquote type="cite"[^>]*><h1>Hi<\/h1><\/blockquote>$/);
       expect(text.endsWith("\n> Hi")).toBe(true);
+    }
+  });
+
+  it("sends replies whose history folds when read, and forwards that stay open", () => {
+    const history = '<blockquote type="cite"><p>Older</p></blockquote>';
+    const originals = [
+      message({ html: `<div><b>Numbers</b></div><p>On 3 Dec 2026, Ana wrote:</p>${history}` }),
+      message({ body: "Numbers\n\nOn 3 Dec 2026, Ana wrote:\n> Older" }),
+    ];
+    for (const original of originals) {
+      const sent = (init: ComposeInit) => {
+        const { text, html } = mailBody(openingHtml({ ...init, html: "<p><b>Mine</b></p>" }, "x"));
+        return { text, html: html ?? "", subject: init.subject };
+      };
+      const reply = sent(replyTo(original, false, ["me@orbit.test"]));
+      const read = mailFrame(reply.html, false, reply.subject);
+      expect(read.quoted).toBe(true);
+      const body = new DOMParser().parseFromString(read.srcdoc, "text/html").body;
+      for (const hidden of body.querySelectorAll("[data-orbit-quoted]")) hidden.remove();
+      expect(body.textContent.trim()).toBe("Mine");
+      expect(splitQuotedText(reply.text, reply.subject).text).toBe("Mine");
+
+      const forward = sent(forwardOf(original));
+      // The forward mark is enough: the user may have changed the subject.
+      for (const subject of [forward.subject, "Budget"]) {
+        expect(mailFrame(forward.html, false, subject).quoted).toBe(false);
+        expect(splitQuotedText(forward.text, subject).quoted).toBe("");
+      }
     }
   });
 

@@ -4,7 +4,7 @@ import { Fragment, Slice } from "@tiptap/pm/model";
 import type { EditorProps } from "@tiptap/pm/view";
 import StarterKit from "@tiptap/starter-kit";
 import { editableHtml, editableQuote, ORIGINAL, quotedMail } from "../app/mail-body";
-import { fitZoom, mailFrame } from "../app/mail-html";
+import { fitZoom, mailFrame, QUOTE_SHOWN } from "../app/mail-html";
 import { t } from "../i18n";
 import { smallButton } from "../ui/inputs";
 
@@ -113,6 +113,8 @@ const OriginalMail = Node.create({
         resize();
       });
       frame.addEventListener("load", () => {
+        // All of what is sent shows, older history included.
+        frame.contentDocument?.documentElement.setAttribute(QUOTE_SHOWN, "");
         resize();
         // A link followed here would replace the quote.
         frame.contentDocument?.addEventListener("click", (event) => event.preventDefault());
