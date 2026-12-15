@@ -239,8 +239,15 @@ export const commands = {
 	/**  Saves an attachment to Downloads and shows it in the file manager. */
 	downloadMailAttachment: (message: string, index: number, options?: InvokeOptions) => __TAURI_INVOKE<string>("download_mail_attachment", { message, index }, options),
 	/**
-	 *  The attachments of `message`, downloaded again to be forwarded: allowed for sending, as the
-	 *  composer shows them.
+	 *  Opens an attachment with the system's app for it. `false`, and nothing opened, when its type
+	 *  could run code and the user has not `confirmed`.
+	 */
+	openMailAttachment: (message: string, index: number, confirmed: boolean, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("open_mail_attachment", { message, index, confirmed }, options),
+	/**  An image attachment as a `data:` URL; `null` for another type or an image too large to show. */
+	previewMailAttachment: (message: string, index: number, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("preview_mail_attachment", { message, index }, options),
+	/**
+	 *  The attachments of `message`, copied to be forwarded: allowed for sending, as the composer
+	 *  shows them.
 	 */
 	forwardMailFiles: (message: string, options?: InvokeOptions) => __TAURI_INVOKE<HandedFile[]>("forward_mail_files", { message }, options),
 	/**
@@ -2292,6 +2299,7 @@ export type MailView_Deserialize = {
 	html?: string | null,
 	attachments: AttachmentView_Deserialize[],
 	truncated: boolean,
+	seen: boolean,
 	outgoing: boolean,
 	/**  Not sent yet (from the Drafts folder). */
 	draft: boolean,
@@ -2320,6 +2328,7 @@ export type MailView_Serialize = {
 	html: string | null,
 	attachments: AttachmentView_Serialize[],
 	truncated: boolean,
+	seen: boolean,
 	outgoing: boolean,
 	/**  Not sent yet (from the Drafts folder). */
 	draft: boolean,

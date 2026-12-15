@@ -26,6 +26,7 @@ function newsletter(link: string | null, oneClick: boolean): MailView {
     html: null,
     attachments: [],
     truncated: false,
+    seen: true,
     outgoing: false,
     draft: false,
     starred: false,

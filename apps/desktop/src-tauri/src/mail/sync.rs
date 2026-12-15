@@ -1200,6 +1200,8 @@ mod fake_server_tests {
     #![allow(clippy::unwrap_used)]
 
     use super::*;
+    use crate::error::CommandError;
+    use crate::mail::attachments::{cached_attachment, copy_into};
     use orbit_mail::fake_server::{message, FakeServer};
     use orbit_store::mail::{Mailbox, Place};
 
@@ -1329,13 +1331,21 @@ mod fake_server_tests {
         let dir = std::env::temp_dir().join(format!("orbit-attachment-{}", Uuid::now_v7()));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("pricing.xlsx"), b"older").unwrap();
-        let saved = crate::mail::attachments::save_attachment(&store, &secret(), message, 0, &dir)
+        let cache = dir.join("cache");
+        let online = async { Ok(secret()) };
+        let cached = cached_attachment(&store, &cache, message, 0, online)
             .await
             .unwrap();
+        let offline = async { Err(CommandError::invalid("offline")) };
+        let again = cached_attachment(&store, &cache, message, 0, offline)
+            .await
+            .unwrap();
+        assert_eq!(again, cached, "served from the cache, no sign-in");
+        let saved = copy_into(again, &dir).await.unwrap();
         assert_eq!(saved, dir.join("pricing (2).xlsx"));
         assert_eq!(std::fs::read(&saved).unwrap(), b"cells");
         assert!(
-            crate::mail::attachments::save_attachment(&store, &secret(), message, 1, &dir)
+            cached_attachment(&store, &cache, message, 1, async { Ok(secret()) })
                 .await
                 .is_err(),
             "no second attachment"
@@ -1470,10 +1480,9 @@ mod fake_server_tests {
         std::fs::create_dir_all(&dir).unwrap();
 
         // Not filed yet, and no copy kept: a clear message, not "no longer on the server".
-        let waiting =
-            crate::mail::attachments::save_attachment(&store, &secret(), message, 0, &dir)
-                .await
-                .unwrap_err();
+        let waiting = cached_attachment(&store, &dir, message, 0, async { Ok(secret()) })
+            .await
+            .unwrap_err();
         assert!(
             format!("{waiting:?}").contains("still being filed"),
             "{waiting:?}"
@@ -1484,7 +1493,7 @@ mod fake_server_tests {
             .queue_sent_copy(account.id, "Sent", &raw)
             .await
             .unwrap();
-        let saved = crate::mail::attachments::save_attachment(&store, &secret(), message, 0, &dir)
+        let saved = cached_attachment(&store, &dir, message, 0, async { Ok(secret()) })
             .await
             .unwrap();
         assert_eq!(std::fs::read(&saved).unwrap(), b"slides");

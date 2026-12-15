@@ -335,6 +335,36 @@ const SHOTS: Shot[] = [
     },
   },
   {
+    name: "mail-thread",
+    route: { type: "module", module: "mail" },
+    onDemand: true,
+    storage: { "orbit.mail.place": JSON.stringify({ account: null, mailbox: "inbox" }) },
+    prepare: async (page) => {
+      await page.getByRole("listbox").getByText("Contract renewal for Q1").click();
+      await visible(page.frameLocator("iframe").getByText("The renewal is ready to sign"));
+      await page.getByRole("button", { name: /I scanned the current one/ }).click();
+      await page.getByRole("button", { name: /20 seats is fine/ }).click();
+      await page.getByRole("button", { name: "Show quoted text" }).first().click();
+      await page
+        .getByRole("button", { name: /^to me/ })
+        .first()
+        .click();
+      await page.mouse.move(150, 600);
+    },
+  },
+  {
+    name: "mail-image",
+    route: { type: "module", module: "mail" },
+    onDemand: true,
+    storage: { "orbit.mail.place": JSON.stringify({ account: null, mailbox: "inbox" }) },
+    prepare: async (page) => {
+      await page.getByRole("listbox").getByText("Contract renewal for Q1").click();
+      await page.getByRole("button", { name: /I scanned the current one/ }).click();
+      await page.getByRole("button", { name: "Preview contract-page-2.png" }).click();
+      await visible(page.getByRole("img", { name: "contract-page-2.png" }));
+    },
+  },
+  {
     name: "mail-html",
     route: { type: "module", module: "mail" },
     onDemand: true,

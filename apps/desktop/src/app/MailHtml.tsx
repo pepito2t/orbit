@@ -2,13 +2,21 @@ import ImageOff from "lucide-solid/icons/image-off";
 import { createMemo, createSignal, type JSX, onCleanup, Show } from "solid-js";
 import { t } from "../i18n";
 import { smallButton } from "../ui/inputs";
+import { QuoteToggle } from "./MailQuoteToggle";
 import { openMailLink } from "./mail";
-import { clickedLink, fitZoom, mailFrame } from "./mail-html";
+import { clickedLink, fitZoom, mailFrame, QUOTE_SHOWN } from "./mail-html";
 
 /** An HTML mail on a light sheet, in a frame that runs no script and loads web images only on request. */
-export function MailHtml(props: { html: string; subject: string }): JSX.Element {
+export function MailHtml(props: {
+  html: string;
+  subject: string;
+  /** On paper: the quoted history shows, without its button. */
+  printing?: boolean;
+}): JSX.Element {
   const [allowImages, setAllowImages] = createSignal(false);
-  const frame = createMemo(() => mailFrame(props.html, allowImages()));
+  const frame = createMemo(() => mailFrame(props.html, allowImages(), props.subject));
+  const [quoteShown, setQuoteShown] = createSignal(props.printing === true);
+  let applyQuote = (_shrink: boolean) => {};
   let observers: ResizeObserver[] = [];
   const disconnect = () => {
     for (const observer of observers) observer.disconnect();
@@ -18,6 +26,7 @@ export function MailHtml(props: { html: string; subject: string }): JSX.Element 
   const watchFrame = (element: HTMLIFrameElement) => {
     const doc = element.contentDocument;
     if (!doc) return;
+    const root = doc.documentElement;
     const fitHeight = () => {
       element.style.height = `${doc.documentElement.scrollHeight}px`;
     };
@@ -31,8 +40,14 @@ export function MailHtml(props: { html: string; subject: string }): JSX.Element 
       doc.body.style.setProperty("zoom", String(fitZoom(doc.documentElement.scrollWidth, width)));
       fitHeight();
     };
-    fitWidth();
-    fitHeight();
+    applyQuote = (shrink) => {
+      root.toggleAttribute(QUOTE_SHOWN, quoteShown());
+      // A page is never measured smaller than its frame: start over to let it shrink.
+      if (shrink) element.style.height = "0";
+      fittedWidth = -1;
+      fitWidth();
+    };
+    applyQuote(false);
     disconnect();
     observers = [new ResizeObserver(fitHeight), new ResizeObserver(fitWidth)];
     observers[0]?.observe(doc.body);
@@ -69,6 +84,16 @@ export function MailHtml(props: { html: string; subject: string }): JSX.Element 
           onLoad={(event) => watchFrame(event.currentTarget)}
         />
       </div>
+      {/* Outside the frame: on macOS, WebKit runs no listener in a frame without scripts (ADR 0074). */}
+      <Show when={frame().quoted && !props.printing}>
+        <QuoteToggle
+          shown={quoteShown()}
+          onToggle={(shown) => {
+            setQuoteShown(shown);
+            applyQuote(!shown);
+          }}
+        />
+      </Show>
     </div>
   );
 }

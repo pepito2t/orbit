@@ -81,6 +81,7 @@ const message = (threadId: string): Message => ({
   body: `Body of ${threadId}`,
   attachments: [],
   truncated: false,
+  seen: true,
   outgoing: false,
   draft: false,
   starred: false,

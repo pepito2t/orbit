@@ -619,6 +619,7 @@ pub struct MailView {
     pub html: Option<String>,
     pub attachments: Vec<AttachmentView>,
     pub truncated: bool,
+    pub seen: bool,
     pub outgoing: bool,
     /// Not sent yet (from the Drafts folder).
     pub draft: bool,
@@ -654,11 +655,12 @@ impl From<StoredMail> for MailView {
                 .attachments
                 .into_iter()
                 .map(|a| AttachmentView {
-                    name: a.name,
+                    name: attachments::safe_name(&a.name),
                     size: a.size.and_then(|size| u32::try_from(size).ok()),
                 })
                 .collect(),
             truncated: mail.truncated,
+            seen: mail.seen,
             outgoing: mail.outgoing,
             draft: mail.draft,
             starred: mail.flagged,
@@ -817,6 +819,7 @@ pub async fn add_mail_account(
 #[tauri::command]
 #[specta::specta]
 pub async fn remove_mail_account(
+    app: AppHandle,
     store: State<'_, Store>,
     secrets: State<'_, MailSecrets>,
     google_state: State<'_, GoogleState>,
@@ -824,6 +827,7 @@ pub async fn remove_mail_account(
 ) -> Result<(), CommandError> {
     store.mail().remove_account(id).await?;
     idle::stop(id);
+    attachments::forget(&app, id).await;
     for key in [id.to_string(), crate::providers::caldav_key(id)] {
         secrets.0.delete(&key).map_err(CommandError::internal)?;
     }

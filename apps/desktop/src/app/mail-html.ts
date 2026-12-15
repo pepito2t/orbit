@@ -1,16 +1,22 @@
 import DOMPurify from "dompurify";
+import { markQuotedHtml, QUOTED } from "./mail-quote";
 
 export interface MailFrame {
   srcdoc: string;
   /** The mail asks for images from the web (shown only when allowed). */
   remoteImages: boolean;
+  /** It ends with quoted history, hidden until the page element carries `QUOTE_SHOWN`. */
+  quoted: boolean;
 }
+
+export const QUOTE_SHOWN = "data-orbit-quote-shown";
 
 const FORBIDDEN_TAGS = ["form", "input", "button", "select", "textarea", "base", "link", "meta"];
 const REMOTE_IMAGE =
   /\b(?:src|srcset|background)\s*=\s*["']?\s*(?:https?:)?\/\/|url\(\s*["']?\s*(?:https?:)?\/\//i;
 const BASE_STYLE =
   "html{color-scheme:light;overflow-y:hidden}body{margin:0;padding:16px;font-family:system-ui,sans-serif;font-size:14px;line-height:1.5;overflow-wrap:break-word}img{max-width:100%;height:auto}";
+const QUOTE_STYLE = `html:not([${QUOTE_SHOWN}]) [${QUOTED}]{display:none!important}`;
 
 function policy(remoteImages: boolean): string {
   const images = remoteImages ? "data: https: http:" : "data:";
@@ -18,20 +24,23 @@ function policy(remoteImages: boolean): string {
 }
 
 /** A mail's HTML made safe to show in a sandboxed frame: sanitized, scripts and forms out, web images only when allowed. */
-export function mailFrame(html: string, allowRemoteImages: boolean): MailFrame {
+export function mailFrame(html: string, allowRemoteImages: boolean, subject = ""): MailFrame {
   const root = DOMPurify.sanitize(html, {
     WHOLE_DOCUMENT: true,
     RETURN_DOM: true,
     FORBID_TAGS: FORBIDDEN_TAGS,
     // A link without a target navigates the frame itself, which the app's native guard opens in the browser.
-    FORBID_ATTR: ["target"],
+    FORBID_ATTR: ["target", QUOTED],
   });
   const head = root?.querySelector("head")?.innerHTML ?? "";
-  const body = root?.querySelector("body")?.outerHTML ?? "<body></body>";
+  const content = root?.querySelector("body");
+  const quoted = !!content && markQuotedHtml(content, subject);
+  const body = content?.outerHTML ?? "<body></body>";
   const csp = `<meta http-equiv="Content-Security-Policy" content="${policy(allowRemoteImages)}">`;
   return {
-    srcdoc: `<!DOCTYPE html><html><head>${csp}<style>${BASE_STYLE}</style>${head}</head>${body}</html>`,
+    srcdoc: `<!DOCTYPE html><html><head>${csp}<style>${BASE_STYLE}${QUOTE_STYLE}</style>${head}</head>${body}</html>`,
     remoteImages: REMOTE_IMAGE.test(head + body),
+    quoted,
   };
 }
 
