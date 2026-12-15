@@ -22,6 +22,7 @@ import type {
   FileView_Serialize,
   ForgeAccountView_Serialize,
   ForgeItemView_Serialize,
+  InviteView_Serialize,
   ItemDetailView_Serialize,
   JobView_Serialize,
   KanbanBoard_Serialize,
@@ -597,6 +598,48 @@ const RENEWAL_HTML = `<div dir="ltr"><p>Hi Alex,</p><p>The renewal is ready to s
 const CONTRACT_PAGE = `data:image/svg+xml,${encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="480" height="640"><rect width="480" height="640" fill="#fff"/><text x="40" y="80" font-family="Georgia" font-size="28">2. Seats</text><text x="40" y="130" font-family="Georgia" font-size="16">The customer may use up to 12 seats.</text></svg>',
 )}`;
+/** The invitation in the "Design review" conversation. */
+const DEMO_INVITE: InviteView_Serialize = {
+  kind: "request",
+  state: "current",
+  title: "Design review: onboarding flow",
+  location: "Room 4, Harbor Street 12",
+  start: dayAt(1, 14, 0).toISOString(),
+  end: dayAt(1, 15, 0).toISOString(),
+  start_date: null,
+  end_date: null,
+  repeat: null,
+  occurrence: false,
+  organizer: { name: "Mei Lin", address: "mei@example.com" },
+  attendees: [
+    {
+      email: "mei@example.com",
+      name: "Mei Lin",
+      response: "accepted",
+      organizer: true,
+      is_self: false,
+    },
+    {
+      email: MAIL_ACCOUNT.email,
+      name: ME.name,
+      response: "needsAction",
+      organizer: false,
+      is_self: true,
+    },
+    {
+      email: "daniel@example.com",
+      name: "Daniel Okafor",
+      response: "tentative",
+      organizer: false,
+      is_self: false,
+    },
+  ],
+  guests: 3,
+  answer: null,
+  can_answer: true,
+  clashes: ["Launch rehearsal"],
+  unknown_zone: null,
+};
 
 const THREADS: DemoThread[] = [
   thread(
@@ -2451,6 +2494,8 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
       .map((entry) => entry.view),
   load_older_mail: () => 0,
   unsubscribe_mail: () => null,
+  mail_invite: (args) => (args.message === `${uuid(31)}-m0` ? DEMO_INVITE : null),
+  answer_mail_invite: () => null,
   mail_unread_counts: unreadCounts,
   mail_held_counts: () => ({ snoozed: 0, drafts: 0 }),
   mail_sender_photos: (args) => (args.emails as string[]).map(() => null),

@@ -18,7 +18,7 @@ use crate::{Attendee, CalendarError, Event, EventInput, When};
 /// Occurrences beyond this many in one window are dropped (a daily series over 67 days is 67).
 const MAX_OCCURRENCES: u16 = 1000;
 
-fn bad(what: impl std::fmt::Display) -> CalendarError {
+pub(crate) fn bad(what: impl std::fmt::Display) -> CalendarError {
     CalendarError::Protocol(format!("iCalendar: {what}"))
 }
 
@@ -147,7 +147,7 @@ fn in_zone(local: NaiveDateTime, tzid: &str) -> Result<OffsetDateTime, CalendarE
     to_instant(seconds)
 }
 
-fn when(value: &DatePerhapsTime) -> Result<When, CalendarError> {
+pub(crate) fn when(value: &DatePerhapsTime) -> Result<When, CalendarError> {
     Ok(match value {
         DatePerhapsTime::Date(date) => When::Date(to_date(*date)?),
         DatePerhapsTime::DateTime(CalendarDateTime::Utc(at)) => {
@@ -167,7 +167,7 @@ fn when(value: &DatePerhapsTime) -> Result<When, CalendarError> {
 
 /// The key naming one occurrence: its original start, UTC for timed events, the date otherwise.
 /// Also the RECURRENCE-ID of an override, so both meet.
-fn key(start: When) -> String {
+pub(crate) fn key(start: When) -> String {
     match start {
         When::Date(date) => format!(
             "{:04}{:02}{:02}",
@@ -206,7 +206,8 @@ pub fn split_id(id: &str) -> (&str, Option<&str>) {
 fn plus(start: When, length: time::Duration) -> When {
     match start {
         When::Date(date) => When::Date(date.saturating_add(length)),
-        When::At(at) => When::At(at + length),
+        // Saturating: an invitation from a stranger can claim a duration of thousands of years.
+        When::At(at) => When::At(at.saturating_add(length)),
     }
 }
 
@@ -256,7 +257,7 @@ fn minutes_before(trigger: &str) -> Option<u32> {
     Some(minutes)
 }
 
-fn address(value: &str) -> String {
+pub(crate) fn address(value: &str) -> String {
     let value = value.trim();
     value
         .strip_prefix("mailto:")
@@ -275,7 +276,7 @@ fn response(partstat: Option<&str>) -> String {
     .to_owned()
 }
 
-fn partstat(response: &str) -> Option<&'static str> {
+pub(crate) fn partstat(response: &str) -> Option<&'static str> {
     match response {
         "accepted" => Some("ACCEPTED"),
         "declined" => Some("DECLINED"),
@@ -285,7 +286,7 @@ fn partstat(response: &str) -> Option<&'static str> {
 }
 
 /// One VEVENT as an `Event`, at its own times. `me`: the user's addresses, lowercase.
-fn event_of(
+pub(crate) fn event_of(
     vevent: &icalendar::Event,
     id: String,
     me: &[String],
@@ -339,6 +340,7 @@ fn event_of(
     let meet = crate::video_link_in([vevent.get_location(), vevent.get_description()]);
     Ok(Some(Event {
         id,
+        uid: vevent.property_value("UID").map(str::to_owned),
         title: vevent.get_summary().unwrap_or_default().to_owned(),
         description: vevent.get_description().map(str::to_owned),
         location: vevent.get_location().map(str::to_owned),
@@ -371,8 +373,8 @@ fn duration(text: &str) -> Option<time::Duration> {
 }
 
 /// For reading: every TZID turned into its IANA name, so series expand in the right zone.
-fn parse(ics: &str) -> Result<icalendar::Calendar, CalendarError> {
-    let mut tree = owned(ics)?;
+pub(crate) fn parse(ics: &str) -> Result<icalendar::Calendar, CalendarError> {
+    let mut tree = read_tree(&unfold(ics))?;
     for node in &mut tree.components {
         iana_zones(node);
     }
@@ -528,7 +530,7 @@ fn escape(text: &str) -> String {
     out
 }
 
-fn prop(name: &str, value: String, params: &[(&str, &str)]) -> Prop<'static> {
+pub(crate) fn prop(name: &str, value: String, params: &[(&str, &str)]) -> Prop<'static> {
     Prop {
         name: name.to_owned().into(),
         val: value.into(),
@@ -542,7 +544,7 @@ fn prop(name: &str, value: String, params: &[(&str, &str)]) -> Prop<'static> {
     }
 }
 
-fn param<'a>(property: &'a Prop<'_>, name: &str) -> Option<&'a str> {
+pub(crate) fn param<'a>(property: &'a Prop<'_>, name: &str) -> Option<&'a str> {
     property
         .params
         .iter()
@@ -551,7 +553,7 @@ fn param<'a>(property: &'a Prop<'_>, name: &str) -> Option<&'a str> {
         .map(|v| v.as_str())
 }
 
-fn stamp(at: OffsetDateTime) -> String {
+pub(crate) fn stamp(at: OffsetDateTime) -> String {
     key(When::At(at))
 }
 
@@ -781,9 +783,42 @@ pub enum Target<'a> {
     Occurrence(&'a str),
 }
 
-fn owned(ics: &str) -> Result<Tree<'static>, CalendarError> {
-    let unfolded = unfold(ics);
-    let tree = read_calendar(&unfolded).map_err(bad)?;
+/// Stands for `\` while a file goes through the parser.
+const BACKSLASH: &str = "\u{E000}";
+
+/// For writing back: every value exactly as the server sent it. The parser unescapes texts
+/// (`\n`, `\,`) but prints them as they are, which would break a description of several lines:
+/// backslashes are hidden from it.
+pub(crate) fn owned(ics: &str) -> Result<Tree<'static>, CalendarError> {
+    let mut tree = read_tree(&unfold(ics).replace('\\', BACKSLASH))?;
+    tree.properties.iter_mut().for_each(as_sent);
+    tree.components.iter_mut().for_each(node_as_sent);
+    Ok(tree)
+}
+
+fn node_as_sent(node: &mut Node<'static>) {
+    node.properties.iter_mut().for_each(as_sent);
+    node.components.iter_mut().for_each(node_as_sent);
+}
+
+/// Puts the backslashes back, and the quotes the parser takes off parameters that need them.
+fn as_sent(property: &mut Prop<'static>) {
+    let restored = |text: &str| text.replace(BACKSLASH, "\\");
+    property.val = restored(property.val.as_str()).into();
+    for parameter in &mut property.params {
+        parameter.val = parameter.val.as_ref().map(|value| {
+            let value = restored(value.as_str());
+            if value.contains([':', ';', ',']) && !value.starts_with('"') {
+                format!("\"{value}\"").into()
+            } else {
+                value.into()
+            }
+        });
+    }
+}
+
+fn read_tree(unfolded: &str) -> Result<Tree<'static>, CalendarError> {
+    let tree = read_calendar(unfolded).map_err(bad)?;
     Ok(Tree {
         properties: tree.properties.into_iter().map(owned_prop).collect(),
         components: tree.components.into_iter().map(owned_node).collect(),
@@ -813,7 +848,7 @@ fn owned_node(node: Node<'_>) -> Node<'static> {
     }
 }
 
-fn is_vevent(node: &Node<'_>) -> bool {
+pub(crate) fn is_vevent(node: &Node<'_>) -> bool {
     node.name.as_str().eq_ignore_ascii_case("VEVENT")
 }
 
@@ -1154,6 +1189,15 @@ fn answer_in(node: &mut Node<'static>, me: &[String], status: &str, now: OffsetD
     true
 }
 
+/// Whether the resource holds the event with this UID.
+pub(crate) fn has_uid(ics: &str, uid: &str) -> bool {
+    parse(ics).is_ok_and(|calendar| {
+        calendar
+            .events()
+            .any(|vevent| vevent.property_value("UID") == Some(uid))
+    })
+}
+
 /// The series itself (its first start, its `RRULE:…` lines), for editing the whole series.
 pub fn series(ics: &str, href: &str, me: &[String]) -> Result<Event, CalendarError> {
     let calendar = parse(ics)?;
@@ -1194,6 +1238,28 @@ mod tests {
         assert_eq!(minutes_before("-P1W"), Some(10080));
         assert_eq!(minutes_before("PT5M"), None, "after the start");
         assert_eq!(duration("PT1H"), Some(time::Duration::hours(1)));
+    }
+
+    #[test]
+    fn answering_keeps_a_description_of_several_lines() {
+        let ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:x\r\n\
+DTSTART:20270112T130000Z\r\nDESCRIPTION:One\\, two\\nthree\r\n\
+ORGANIZER;CN=\"Rochat, Camille: CEO\":mailto:c@example.com\r\n\
+ATTENDEE;CN=\"Me; myself\":mailto:me@example.com\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+        let now = datetime!(2026-12-15 10:00 UTC);
+        let me = ["me@example.com".to_owned()];
+        let answered = set_response(ics, Target::Whole, &me, "accepted", now)
+            .unwrap()
+            .unwrap();
+        assert!(
+            answered.contains("DESCRIPTION:One\\, two\\nthree\r\n"),
+            "{answered}"
+        );
+        assert!(
+            answered.contains("CN=\"Rochat, Camille: CEO\""),
+            "{answered}"
+        );
+        assert!(answered.contains("CN=\"Me; myself\""), "{answered}");
     }
 
     #[test]

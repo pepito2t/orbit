@@ -257,6 +257,13 @@ export const commands = {
 	loadOlderMail: (mailbox: Mailbox, account: string | null, folder: string | null, options?: InvokeOptions) => __TAURI_INVOKE<number>("load_older_mail", { mailbox, account, folder }, options),
 	/**  Unsubscribes from the list that sent this message, with the one-click POST it offers. */
 	unsubscribeMail: (message: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("unsubscribe_mail", { message }, options),
+	/**
+	 *  The invitation a message carries; `None` for other mail, and for mail stored before Orbit
+	 *  read invitations.
+	 */
+	mailInvite: (message: string, options?: InvokeOptions) => __TAURI_INVOKE<InviteView_Serialize | null>("mail_invite", { message }, options),
+	/**  Answers an invitation ("accepted", "tentative" or "declined") and tells the organizer. */
+	answerMailInvite: (message: string, response: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("answer_mail_invite", { message, response }, options),
 	archiveMailThread: (id: string, archived: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("archive_mail_thread", { id, archived }, options),
 	/**
 	 *  "Always Signal / always Noise" for this sender, existing threads included. Returns the
@@ -1767,6 +1774,75 @@ export type HunkView = {
 	 *  numbers no longer mean the same lines, and nothing is staged.
 	 */
 	signature: string,
+};
+
+export type InviteKind = "request" | "cancel" | 
+/**  A guest's answer to the user's own invitation. */
+"reply" | 
+/**  An event sent for information: nothing to answer. */
+"info";
+
+export type InviteState = "current" | 
+/**  A later message changed the event. */
+"replaced" | "cancelled";
+
+/**  What the invite card shows. Every text comes from the sender: plain text, cut to size. */
+export type InviteView = InviteView_Serialize | InviteView_Deserialize;
+
+/**  What the invite card shows. Every text comes from the sender: plain text, cut to size. */
+export type InviteView_Deserialize = {
+	kind: InviteKind,
+	state: InviteState,
+	title: string,
+	location?: string | null,
+	/**  Timed events: RFC 3339 instants. All-day: `start_date`, `end_date` (exclusive). */
+	start?: string | null,
+	end?: string | null,
+	start_date?: string | null,
+	end_date?: string | null,
+	/**  The repetition rule, without `RRULE:`. */
+	repeat?: string | null,
+	/**  About one occurrence of a series. */
+	occurrence: boolean,
+	organizer?: AddressView_Deserialize | null,
+	attendees: AttendeeView_Deserialize[],
+	/**  Every guest, `attendees` being cut. */
+	guests: number,
+	/**  The user's answer: "accepted", "tentative" or "declined". */
+	answer?: string | null,
+	can_answer: boolean,
+	/**  Titles of the user's events at the same time (the first occurrence, for a series). */
+	clashes: string[],
+	/**  A time zone Orbit does not know: the times were read as UTC. */
+	unknown_zone?: string | null,
+};
+
+/**  What the invite card shows. Every text comes from the sender: plain text, cut to size. */
+export type InviteView_Serialize = {
+	kind: InviteKind,
+	state: InviteState,
+	title: string,
+	location: string | null,
+	/**  Timed events: RFC 3339 instants. All-day: `start_date`, `end_date` (exclusive). */
+	start: string | null,
+	end: string | null,
+	start_date: string | null,
+	end_date: string | null,
+	/**  The repetition rule, without `RRULE:`. */
+	repeat: string | null,
+	/**  About one occurrence of a series. */
+	occurrence: boolean,
+	organizer: AddressView_Serialize | null,
+	attendees: AttendeeView_Serialize[],
+	/**  Every guest, `attendees` being cut. */
+	guests: number,
+	/**  The user's answer: "accepted", "tentative" or "declined". */
+	answer: string | null,
+	can_answer: boolean,
+	/**  Titles of the user's events at the same time (the first occurrence, for a series). */
+	clashes: string[],
+	/**  A time zone Orbit does not know: the times were read as UTC. */
+	unknown_zone: string | null,
 };
 
 /**  What a session shows and stores: never the CLI's raw output. */

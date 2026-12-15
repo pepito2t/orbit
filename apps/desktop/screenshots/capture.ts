@@ -414,6 +414,19 @@ const SHOTS: Shot[] = [
     crops: [{ name: "dialog", target: (page) => page.getByRole("dialog"), margin: 0 }],
   },
   {
+    name: "mail-invite",
+    route: { type: "module", module: "mail" },
+    onDemand: true,
+    storage: { "orbit.mail.place": JSON.stringify({ account: null, mailbox: "inbox" }) },
+    prepare: async (page) => {
+      await page
+        .getByRole("listbox", { name: "Inbox" })
+        .getByText("Design review: onboarding flow")
+        .click();
+      await visible(page.getByRole("button", { name: "Decline" }));
+    },
+  },
+  {
     name: "mail-select",
     route: { type: "module", module: "mail" },
     onDemand: true,

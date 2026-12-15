@@ -6,6 +6,7 @@ use std::time::Duration;
 
 pub mod caldav;
 pub mod ical;
+pub mod itip;
 
 use serde::{Deserialize, Serialize};
 use time::format_description::well_known::Rfc3339;
@@ -93,6 +94,8 @@ pub enum When {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Event {
     pub id: String,
+    /// The iCalendar UID, the same in every calendar and in the invitation mail.
+    pub uid: Option<String>,
     pub title: String,
     pub description: Option<String>,
     pub location: Option<String>,
@@ -203,6 +206,8 @@ struct WireReminders {
 #[serde(rename_all = "camelCase")]
 struct WireEvent {
     id: String,
+    #[serde(rename = "iCalUID")]
+    uid: Option<String>,
     status: Option<String>,
     summary: Option<String>,
     description: Option<String>,
@@ -293,6 +298,7 @@ impl WireEvent {
             busy: self.transparency.as_deref() != Some("transparent"),
             color_id: self.color_id,
             private: self.visibility.as_deref() == Some("private"),
+            uid: self.uid,
             id: self.id,
         }))
     }
@@ -849,6 +855,52 @@ impl CalendarClient {
             .get(self.event_url(calendar, id))
             .bearer_auth(token);
         self.event_answer(request).await
+    }
+
+    /// The id of the event an invitation mail names: the series or single event with this UID,
+    /// or one occurrence of it (its original start as `ical` writes keys). `None` when the
+    /// calendar does not hold it.
+    pub async fn find_by_uid(
+        &self,
+        token: &str,
+        calendar: &str,
+        uid: &str,
+        occurrence: Option<&str>,
+    ) -> Result<Option<String>, CalendarError> {
+        let request = self
+            .http
+            .get(format!(
+                "{}/calendars/{}/events",
+                self.api,
+                encode(calendar)
+            ))
+            .bearer_auth(token)
+            .query(&[("iCalUID", uid), ("maxResults", PAGE)]);
+        let page: Page<WireEvent> = check(request.send().await?)
+            .await?
+            .json()
+            .await
+            .map_err(|error| CalendarError::Protocol(error.to_string()))?;
+        let known: Vec<WireEvent> = page
+            .items
+            .into_iter()
+            .filter(|event| event.status.as_deref() != Some("cancelled"))
+            .collect();
+        let master = known
+            .iter()
+            .find(|event| event.recurring_event_id.is_none());
+        Ok(match occurrence {
+            None => master.map(|event| event.id.clone()),
+            Some(key) => known
+                .iter()
+                .find(|event| event.id.ends_with(&format!("_{key}")))
+                .map(|event| event.id.clone())
+                .or_else(|| {
+                    master
+                        .filter(|event| !event.recurrence.is_empty())
+                        .map(|event| format!("{}_{key}", event.id))
+                }),
+        })
     }
 
     /// Answers an invitation; the organizer is told.

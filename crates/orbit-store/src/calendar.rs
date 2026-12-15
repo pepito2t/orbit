@@ -61,6 +61,8 @@ pub struct EventExtras {
     pub busy: bool,
     pub color_id: Option<String>,
     pub private: bool,
+    /// The iCalendar UID, to find the event an invitation mail is about.
+    pub uid: Option<String>,
 }
 
 impl Default for EventExtras {
@@ -73,6 +75,7 @@ impl Default for EventExtras {
             busy: true,
             color_id: None,
             private: false,
+            uid: None,
         }
     }
 }
@@ -384,6 +387,28 @@ impl SqliteCalendar {
         .fetch_optional(&self.pool)
         .await?;
         row.map(EventSqlRow::into_event).transpose()
+    }
+
+    /// The account's stored events (every occurrence of a series) with this iCalendar UID.
+    /// `primary_only` leaves out calendars shared with the account, where the answer stored is
+    /// someone else's.
+    pub async fn events_by_uid(
+        &self,
+        account: Uuid,
+        uid: &str,
+        primary_only: bool,
+    ) -> Result<Vec<StoredEvent>, StoreError> {
+        let rows: Vec<EventSqlRow> = sqlx::query_as(event_query!(
+            "WHERE c.account_id = ? AND json_extract(e.extras_json, '$.uid') = ?
+               AND (c.is_primary = 1 OR NOT ?)
+             ORDER BY e.start_at"
+        ))
+        .bind(account.to_string())
+        .bind(uid)
+        .bind(primary_only)
+        .fetch_all(&self.pool)
+        .await?;
+        rows.into_iter().map(EventSqlRow::into_event).collect()
     }
 
     /// Events of shown calendars, cancelled ones left out: timed ones overlapping

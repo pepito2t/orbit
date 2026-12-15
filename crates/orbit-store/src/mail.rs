@@ -13,7 +13,9 @@ use crate::codec::{from_millis, parse_uuid, to_millis};
 use crate::StoreError;
 
 mod compose;
+mod invites;
 pub use compose::{DraftSave, LocalDraft, MailContact};
+pub use invites::{MailInvite, StoredInvite};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Endpoint {
@@ -134,6 +136,8 @@ pub struct IncomingMail {
     pub unsubscribe: Option<String>,
     /// The `https:` link takes a one-click POST (RFC 8058).
     pub unsubscribe_one_click: bool,
+    /// The invitation, update, cancellation or answer it carries.
+    pub invite: Option<MailInvite>,
 }
 
 /// What the server says about one stored message, for reconciliation.
@@ -1700,6 +1704,9 @@ impl SqliteMail {
         .bind(mail.unsubscribe_one_click)
         .execute(&mut *transaction)
         .await?;
+        if let Some(invite) = &mail.invite {
+            invites::insert(&mut transaction, &account_text, &message_text, invite).await?;
+        }
         if let Some(folder) = &mail.folder {
             place(
                 &mut transaction,

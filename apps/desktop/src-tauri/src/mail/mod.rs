@@ -4,6 +4,7 @@ pub mod attachments;
 pub mod credentials;
 pub mod drafts;
 pub mod idle;
+pub mod invites;
 pub mod older;
 pub mod outbox;
 pub mod secrets;
@@ -1255,11 +1256,27 @@ async fn deliver(
     let outgoing = compose(store, &account, draft, attachments).await?;
     let (message, raw) =
         build_message(&outgoing).map_err(|error| CommandError::invalid(describe(&error)))?;
+    let thread = send_and_file(store, &account, &credential, message, &raw).await?;
+    if let Err(error) = after_sending(store, draft.reply_to, draft.from_draft).await {
+        tracing::warn!(%error, "answered flag or draft cleanup not recorded");
+    }
+    mark_seen(store).await;
+    Ok(thread)
+}
+
+/// Sends a built message, shows it in its conversation and files a copy in Sent.
+async fn send_and_file(
+    store: &Store,
+    account: &MailAccount,
+    credential: &Credential,
+    message: orbit_mail::Message,
+    raw: &[u8],
+) -> Result<Option<Uuid>, CommandError> {
     send(
         &server_config(
             &account.smtp,
-            crate::providers::smtp_username(&account),
-            &credential,
+            crate::providers::smtp_username(account),
+            credential,
         ),
         message,
     )
@@ -1267,24 +1284,20 @@ async fn deliver(
     .map_err(|error| CommandError::invalid(describe(&error)))?;
 
     // Sent for real from here: a local failure must not tell the user to send it again.
-    let thread = match file_sent_mail(store, &account, &raw).await {
+    let thread = match file_sent_mail(store, account, raw).await {
         Ok(thread) => thread,
         Err(error) => {
             tracing::error!(%error, "sent mail could not be stored locally");
             None
         }
     };
-    if let Err(error) = after_sending(store, draft.reply_to, draft.from_draft).await {
-        tracing::warn!(%error, "answered flag or draft cleanup not recorded");
-    }
-    mark_seen(store).await;
     if !server_keeps_sent_copy(&account.imap.host) {
         // Filed by the next pass, which retries until the server has it.
         let queued = match store.mail().folder(account.id, ROLE_SENT).await {
             Ok(Some(sent)) => {
                 store
                     .mail()
-                    .queue_sent_copy(account.id, &sent.name, &raw)
+                    .queue_sent_copy(account.id, &sent.name, raw)
                     .await
             }
             Ok(None) => Ok(()),
@@ -1389,6 +1402,7 @@ async fn file_sent_mail(
                 labels: Vec::new(),
                 unsubscribe: None,
                 unsubscribe_one_click: false,
+                invite: invites::found_in(&parsed),
             },
         )
         .await?;
@@ -1511,6 +1525,7 @@ mod tests {
             labels: Vec::new(),
             unsubscribe: None,
             unsubscribe_one_click: false,
+            invite: None,
         };
         let stored = store
             .mail()

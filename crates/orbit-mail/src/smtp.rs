@@ -264,6 +264,41 @@ fn picture(address: &str) -> Option<(String, Vec<u8>)> {
     Some((subtype.to_owned(), data))
 }
 
+/// An answer to an invitation: its text, and the iTIP reply (RFC 6047) calendar apps read.
+/// `outgoing`'s attachments are not used.
+pub fn build_invite_reply(outgoing: &Outgoing, ics: &str) -> Result<(Message, Vec<u8>), MailError> {
+    let build = |error: String| MailError::Build(error);
+    let mut builder = Message::builder()
+        .from(mailbox(&outgoing.from)?)
+        .message_id(None)
+        .subject(outgoing.subject.clone());
+    for to in &outgoing.to {
+        builder = builder.to(mailbox(to)?);
+    }
+    let bracketed = |id: &String| format!("<{}>", id.trim_matches(['<', '>']));
+    if let Some(id) = &outgoing.in_reply_to {
+        builder = builder.in_reply_to(bracketed(id));
+    }
+    if !outgoing.references.is_empty() {
+        let references: Vec<String> = outgoing.references.iter().map(bracketed).collect();
+        builder = builder.references(references.join(" "));
+    }
+    let calendar = ContentType::parse("text/calendar; charset=utf-8; method=REPLY")
+        .map_err(|error| build(error.to_string()))?;
+    // Base64 keeps the CRLF line ends iCalendar asks for.
+    let body = Body::new_with_encoding(ics.to_owned(), ContentTransferEncoding::Base64)
+        .map_err(|_| build("cannot encode the calendar part".into()))?;
+    let message = builder
+        .multipart(
+            MultiPart::alternative()
+                .singlepart(SinglePart::plain(outgoing.text.clone()))
+                .singlepart(SinglePart::builder().header(calendar).body(body)),
+        )
+        .map_err(|error| build(error.to_string()))?;
+    let raw = message.formatted();
+    Ok((message, raw))
+}
+
 fn smtp_error(error: lettre::transport::smtp::Error) -> MailError {
     MailError::Smtp(error.to_string())
 }
@@ -350,6 +385,35 @@ mod tests {
         assert_eq!(parsed.cc[0].address, "ana@orbit.test");
         assert_eq!(parsed.text, "Merci, c'est noté.");
         assert!(parsed.message_id.is_some());
+    }
+
+    #[test]
+    fn an_invitation_answer_carries_the_calendar_reply() {
+        let ics = "BEGIN:VCALENDAR\r\nMETHOD:REPLY\r\nEND:VCALENDAR\r\n";
+        let (message, raw) = build_invite_reply(
+            &Outgoing {
+                from: address("thomas@orbit.test"),
+                to: vec![address("camille@example.com")],
+                subject: "Accepté : Budget".into(),
+                text: "Thomas a accepté.".into(),
+                in_reply_to: Some("invite@example.com".into()),
+                ..Outgoing::default()
+            },
+            ics,
+        )
+        .unwrap();
+        assert_eq!(message.envelope().to().len(), 1);
+        let text = String::from_utf8_lossy(&raw);
+        assert!(text.contains("multipart/alternative"));
+        assert!(
+            text.contains("text/calendar; charset=utf-8; method=REPLY"),
+            "{text}"
+        );
+        let parsed = crate::parse_message(&raw).unwrap();
+        assert_eq!(parsed.calendar.as_deref(), Some(ics));
+        assert_eq!(parsed.text, "Thomas a accepté.");
+        assert_eq!(parsed.in_reply_to.as_deref(), Some("invite@example.com"));
+        assert!(parsed.attachments.is_empty());
     }
 
     #[test]

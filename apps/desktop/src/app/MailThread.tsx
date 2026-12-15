@@ -30,6 +30,7 @@ import { linkify } from "./linkify";
 import { MailAttachment } from "./MailAttachment";
 import { MailHtml } from "./MailHtml";
 import { MailInlineReply } from "./MailInlineReply";
+import { MailInvite } from "./MailInvite";
 import { QuoteToggle } from "./MailQuoteToggle";
 import { MailUnsubscribe } from "./MailUnsubscribe";
 import {
@@ -623,6 +624,7 @@ function MessageContent(props: { message: MailView; printing?: boolean }): JSX.E
           </p>
         }
       >
+        <MailInvite message={props.message} />
         <Show
           when={props.message.html}
           fallback={

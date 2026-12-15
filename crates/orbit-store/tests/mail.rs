@@ -4,8 +4,9 @@ use orbit_core::ports::BlockRepository;
 use orbit_core::{BlockKind, OffsetDateTime, Uuid};
 use orbit_store::mail::{
     Endpoint, FolderCursor, Gone, HeldCounts, IncomingMail, MailAccount, MailAddress, MailFolder,
-    Mailbox, MissingBody, Outcome, Place, ServerState, UnreadCount, ACTION_ANSWERED, ACTION_MOVE,
-    ACTION_SEEN, ACTION_STAR, ACTION_UNSTAR, ROLE_ARCHIVE, ROLE_INBOX, ROLE_JUNK, ROLE_TRASH,
+    MailInvite, Mailbox, MissingBody, Outcome, Place, ServerState, UnreadCount, ACTION_ANSWERED,
+    ACTION_MOVE, ACTION_SEEN, ACTION_STAR, ACTION_UNSTAR, ROLE_ARCHIVE, ROLE_INBOX, ROLE_JUNK,
+    ROLE_TRASH,
 };
 use orbit_store::workspace::{home_feed, take_index_batch, ReadFilter};
 use orbit_store::Store;
@@ -112,6 +113,7 @@ fn mail(uid: u32, id: &str, key: &str, from: &str, minutes: i64) -> IncomingMail
         labels: Vec::new(),
         unsubscribe: None,
         unsubscribe_one_click: false,
+        invite: None,
     }
 }
 
@@ -2029,4 +2031,77 @@ async fn starred_lists_flagged_conversations_out_of_trash_and_counts_held_ones()
         }
     );
     assert_eq!(store.mail().unread_inbox_threads().await.unwrap(), 1);
+}
+
+fn invite(method: &str, sequence: u32, occurrence: &str) -> MailInvite {
+    MailInvite {
+        uid: "review@example.com".into(),
+        occurrence: occurrence.into(),
+        organizer: "camille@x.com".into(),
+        method: method.into(),
+        sequence,
+        stamp: 1_000,
+        ics: format!("{method} {sequence}"),
+    }
+}
+
+#[tokio::test]
+async fn a_later_invitation_replaces_the_earlier_one() {
+    let (store, account) = setup().await;
+    let mut uid = 0;
+    let mut receive = async |invite: MailInvite| {
+        uid += 1;
+        let mut incoming = mail(uid, &format!("i{uid}@x"), "i1@x", "camille@x.com", 0);
+        incoming.invite = Some(invite);
+        let stored = store.mail().ingest(account, &incoming).await.unwrap();
+        stored.unwrap().message_id
+    };
+    let newer = async |message| store.mail().invite(message).await.unwrap().unwrap().newer;
+
+    let first = receive(invite("REQUEST", 0, "")).await;
+    let occurrence = receive(invite("REQUEST", 0, "20270111T083000Z")).await;
+    assert_eq!(newer(first).await, None);
+
+    // A stranger who knows the UID, and someone's answer, change nothing.
+    let mut forged = invite("CANCEL", 9, "");
+    forged.organizer = "mallory@x.com".into();
+    receive(forged).await;
+    receive(invite("REPLY", 5, "")).await;
+    assert_eq!(newer(first).await, None);
+
+    // Cancelling one occurrence leaves the series.
+    receive(invite("CANCEL", 1, "20270111T083000Z")).await;
+    assert_eq!(newer(occurrence).await.as_deref(), Some("CANCEL"));
+    assert_eq!(newer(first).await, None);
+
+    let update = receive(invite("REQUEST", 1, "")).await;
+    assert_eq!(newer(first).await.as_deref(), Some("REQUEST"));
+    assert_eq!(newer(update).await, None);
+    receive(invite("CANCEL", 1, "")).await;
+    assert_eq!(
+        newer(update).await.as_deref(),
+        Some("CANCEL"),
+        "a cancel wins a tie"
+    );
+}
+
+#[tokio::test]
+async fn the_answer_to_an_invitation_is_kept() {
+    let (store, account) = setup().await;
+    let mut incoming = mail(1, "i@x", "i@x", "camille@x.com", 0);
+    incoming.invite = Some(invite("REQUEST", 0, ""));
+    let ingested = store.mail().ingest(account, &incoming).await.unwrap();
+    let message = ingested.unwrap().message_id;
+    let stored = store.mail().invite(message).await.unwrap().unwrap();
+    assert_eq!((stored.ics.as_str(), stored.answer), ("REQUEST 0", None));
+    store
+        .mail()
+        .set_invite_answer(message, "declined")
+        .await
+        .unwrap();
+    let stored = store.mail().invite(message).await.unwrap().unwrap();
+    assert_eq!(stored.answer.as_deref(), Some("declined"));
+    let plain = mail(2, "p@x", "p@x", "camille@x.com", 0);
+    let plain = store.mail().ingest(account, &plain).await.unwrap().unwrap();
+    assert_eq!(store.mail().invite(plain.message_id).await.unwrap(), None);
 }

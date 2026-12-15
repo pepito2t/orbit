@@ -515,11 +515,37 @@ impl DavClient {
         from: OffsetDateTime,
         to: OffsetDateTime,
     ) -> Result<Vec<Resource>, CalendarError> {
-        let url = self.resolve(&checked_url(calendar)?, calendar)?;
-        let body = format!(
-            r#"<?xml version="1.0" encoding="utf-8"?><c:calendar-query xmlns:d="DAV:" xmlns:c="{CALDAV}"><d:prop><d:getetag/><c:calendar-data/></d:prop><c:filter><c:comp-filter name="VCALENDAR"><c:comp-filter name="VEVENT"><c:time-range start="{}" end="{}"/></c:comp-filter></c:comp-filter></c:filter></c:calendar-query>"#,
+        let range = format!(
+            r#"<c:time-range start="{}" end="{}"/>"#,
             utc_stamp(from),
             utc_stamp(to)
+        );
+        self.query(calendar, &range).await
+    }
+
+    /// The resource holding the event with this iCalendar UID, wherever it is in time.
+    pub async fn find_by_uid(
+        &self,
+        calendar: &str,
+        uid: &str,
+    ) -> Result<Option<Resource>, CalendarError> {
+        let filter = format!(
+            r#"<c:prop-filter name="UID"><c:text-match collation="i;octet">{}</c:text-match></c:prop-filter>"#,
+            quick_xml::escape::escape(uid)
+        );
+        // The match is "contains" (RFC 4791 §9.7.5): keep the exact one.
+        Ok(self
+            .query(calendar, &filter)
+            .await?
+            .into_iter()
+            .find(|resource| crate::ical::has_uid(&resource.ics, uid)))
+    }
+
+    /// The resources whose VEVENT passes `filter` (the XML inside its `comp-filter`).
+    async fn query(&self, calendar: &str, filter: &str) -> Result<Vec<Resource>, CalendarError> {
+        let url = self.resolve(&checked_url(calendar)?, calendar)?;
+        let body = format!(
+            r#"<?xml version="1.0" encoding="utf-8"?><c:calendar-query xmlns:d="DAV:" xmlns:c="{CALDAV}"><d:prop><d:getetag/><c:calendar-data/></d:prop><c:filter><c:comp-filter name="VCALENDAR"><c:comp-filter name="VEVENT">{filter}</c:comp-filter></c:comp-filter></c:filter></c:calendar-query>"#
         );
         let mut headers = HeaderMap::new();
         headers.insert("Depth", HeaderValue::from_static("1"));
