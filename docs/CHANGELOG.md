@@ -3,6 +3,8 @@
 ## Unreleased
 
 - Fix: "Summarize my unread mail" works. The agent can now look for the unread mail of the inbox. When the assistant isn't allowed to read mail (or the calendar, for "Plan my day"), the suggestion says so with an Allow button, and the agent says where to allow it instead of asking you to paste your mail.
+- **Double-click a repository to open it.** In the Git sidebar, a double click (or Enter) on a local repository opens its history; one click shows its changes. On a GitHub or GitLab repository it opens the folder on this computer, or the web page when there is none. The actions stay on right-click and `a`.
+- Fix: in the Notes sidebar, a long list of Trello boards no longer draws over the folders below it; the sidebar scrolls.
 - **Mentions only, for WhatsApp and Telegram.** Settings › Notifications now offers All, Mentions or Off for both. Mentions keeps private messages and, in groups, what names you (or everyone) and the replies to your messages. "Fine-tune" has the two kinds apart. An app you had turned off stays off.
 - **Choose the repositories you follow.** Settings › Apps › GitHub (or GitLab) lists each account's repositories with a switch. Turned off, a repository's issues and pull requests leave the Forges inbox, Home, the badge and the notifications; turned back on, they return without a burst of old news. Demo: open GitHub in Settings › Apps, turn a repository off, look at Forges.
 - **Closer to the mockups.** Sidebar rows are muted until selected, and the selected one's icon takes the accent (Mail, Drive, Forges, Git, Agent, Settings). The message and agent composers have the text on top and their buttons below. The calendar's toolbar spans the event panel, and short events no longer sit low in their card.
