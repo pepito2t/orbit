@@ -10,7 +10,14 @@ import { AgentChat } from "./AgentChat";
 import { AgentComposer } from "./AgentComposer";
 import { AgentHistory, DeleteChatDialog } from "./AgentHistory";
 import { startChat } from "./AgentPanel";
-import { agentDraft, agentItem, agentVersion, setAgentDraft, setAgentItem } from "./agents";
+import {
+  agentDraft,
+  agentItem,
+  agentVersion,
+  setAgentDraft,
+  setAgentItem,
+  starters,
+} from "./agents";
 import { dataVersion, displayTitle, ready } from "./blocks";
 import { CodeSession } from "./CodeSession";
 import { codeVersion } from "./code";
@@ -92,15 +99,7 @@ export function AgentView(): JSX.Element {
                       autofocus
                       initialText={agentDraft()}
                       initialContext={from ? [from] : []}
-                      suggestions={
-                        from
-                          ? undefined
-                          : [
-                              t("Summarize my unread mail"),
-                              t("Plan my day"),
-                              t("What's due this week?"),
-                            ]
-                      }
+                      suggestions={from ? undefined : starters()}
                       onSend={async (message) => {
                         const id = await startChat(message);
                         if (id) {

@@ -16,6 +16,10 @@ export const FR_AI_AGENTS: Readonly<Record<string, string>> = {
   "Previous 7 days": "7 jours précédents",
   Older: "Plus ancien",
   "Summarize my unread mail": "Résume mes mails non lus",
+  "{name} can't read your mail yet. Once allowed, the mail it reads is sent to it.":
+    "{name} ne peut pas encore lire tes mails. Si tu l'autorises, les mails qu'il lit lui sont envoyés.",
+  "{name} can't read your calendar yet. Once allowed, the events it reads are sent to it.":
+    "{name} ne peut pas encore lire ton calendrier. Si tu l'autorises, les événements qu'il lit lui sont envoyés.",
   "Plan my day": "Planifie ma journée",
   "What's due this week?": "Qu'est-ce qui est à rendre cette semaine ?",
   Fast: "Rapide",
