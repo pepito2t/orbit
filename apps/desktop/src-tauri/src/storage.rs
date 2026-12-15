@@ -69,10 +69,16 @@ impl StorageService {
 
     fn caches(self) -> &'static [Cache] {
         match self {
-            StorageService::Mail => &[Cache {
-                folder: "mail-photos",
-                prefix: None,
-            }],
+            StorageService::Mail => &[
+                Cache {
+                    folder: "mail-photos",
+                    prefix: None,
+                },
+                Cache {
+                    folder: "mail-attachments",
+                    prefix: None,
+                },
+            ],
             StorageService::Telegram => &[
                 Cache {
                     folder: "telegram-photos",

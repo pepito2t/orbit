@@ -20,6 +20,7 @@ const received: MailView = {
   html: null,
   attachments: [],
   truncated: false,
+  seen: true,
   outgoing: false,
   draft: false,
   starred: false,

@@ -1,6 +1,6 @@
 import { DropdownMenu } from "@kobalte/core/dropdown-menu";
+import ChevronDown from "lucide-solid/icons/chevron-down";
 import Clock from "lucide-solid/icons/clock";
-import Download from "lucide-solid/icons/download";
 import Ellipsis from "lucide-solid/icons/ellipsis";
 import Printer from "lucide-solid/icons/printer";
 import Reply from "lucide-solid/icons/reply";
@@ -16,23 +16,24 @@ import {
   onMount,
   Show,
 } from "solid-js";
-import { Dynamic, Portal } from "solid-js/web";
-import { type AttachmentView, commands, type MailView } from "../bindings";
+import { Portal } from "solid-js/web";
+import { type AddressView, commands, type MailView } from "../bindings";
 import { intlLocale, t } from "../i18n";
 import { Avatar } from "../ui/Avatar";
 import { Chip } from "../ui/Chip";
 import { ErrorState, SkeletonText } from "../ui/Feedback";
 import { card, iconButton, menuContent, menuItem } from "../ui/inputs";
 import { dataVersion, notifyDataChanged, ready } from "./blocks";
-import { DRIVE_KINDS, type DriveKind } from "./drive";
-import { fileSize } from "./drop";
 import { errorMessage } from "./errors";
 import { back } from "./layout";
 import { linkify } from "./linkify";
+import { MailAttachment } from "./MailAttachment";
 import { MailHtml } from "./MailHtml";
 import { MailInlineReply } from "./MailInlineReply";
+import { QuoteToggle } from "./MailQuoteToggle";
 import { MailUnsubscribe } from "./MailUnsubscribe";
 import {
+  formatAddress,
   forwardOf,
   forwardTarget,
   myAddresses,
@@ -45,6 +46,7 @@ import {
   threadMessages,
 } from "./mail";
 import { provideMailKeys } from "./mail-keys";
+import { splitQuotedText } from "./mail-quote";
 import { chatTime } from "./messaging";
 import { senderPhoto } from "./sender-photos";
 import { activeRoute, pushUndo, showError, showToast, updateLayout } from "./state";
@@ -103,37 +105,20 @@ function ToolbarButton(props: {
   );
 }
 
-const EXTENSION_KINDS: Record<string, DriveKind> = {
-  csv: "sheet",
-  numbers: "sheet",
-  ods: "sheet",
-  xls: "sheet",
-  xlsx: "sheet",
-  doc: "doc",
-  docx: "doc",
-  md: "doc",
-  odt: "doc",
-  pages: "doc",
-  rtf: "doc",
-  txt: "doc",
-  key: "slides",
-  odp: "slides",
-  ppt: "slides",
-  pptx: "slides",
-  pdf: "pdf",
-  gif: "image",
-  heic: "image",
-  jpeg: "image",
-  jpg: "image",
-  png: "image",
-  svg: "image",
-  webp: "image",
-};
+/** From this many messages on, the older ones a reader has seen start closed. */
+const LONG_THREAD = 4;
 
-/** What a mail attachment is, from its file name. */
-export function attachmentKind(name: string): DriveKind {
-  const extension = name.includes(".") ? name.split(".").pop()?.toLowerCase() : undefined;
-  return (extension && EXTENSION_KINDS[extension]) || "other";
+/** Reading marks messages seen: that alone must not rebuild them. */
+const sameMessage = (a: MailView, b: MailView) =>
+  JSON.stringify({ ...a, seen: true }) === JSON.stringify({ ...b, seen: true });
+
+/** The HTML frames of the print sheet, once loaded; printed anyway if one never does. */
+function printFramesLoaded(): Promise<unknown> {
+  const frames = [...document.querySelectorAll("[data-print-sheet] iframe")];
+  const loaded = frames.map(
+    (frame) => new Promise((done) => frame.addEventListener("load", done, { once: true })),
+  );
+  return Promise.race([Promise.all(loaded), new Promise((late) => setTimeout(late, 3000))]);
 }
 
 /**
@@ -163,14 +148,31 @@ export function MailThread(props: {
     ({ id }) => threadMessages(id),
   );
 
+  /** Whether each message was open when first seen: reading it, or a newer one, doesn't close it. */
+  const startsOpen = new Map<string, boolean>();
   /** Newest first. A refetch keeps unchanged messages as they are, so their HTML frames don't reload and the scroll stays put. */
   const newestFirst = createMemo<MailView[]>((previous) => {
     const kept = new Map(previous.map((message) => [message.id, message]));
-    return [...(ready(messages) ?? [])].reverse().map((message) => {
+    const list = [...(ready(messages) ?? [])].reverse().map((message) => {
       const old = kept.get(message.id);
-      return old && JSON.stringify(old) === JSON.stringify(message) ? old : message;
+      return old && sameMessage(old, message) ? old : message;
     });
+    const newest = list.find((message) => !message.draft);
+    for (const message of list) {
+      if (startsOpen.has(message.id)) continue;
+      const unread = !message.seen && !message.outgoing;
+      startsOpen.set(
+        message.id,
+        list.length < LONG_THREAD || message === newest || message.draft || unread,
+      );
+    }
+    return list;
   }, []);
+  const [toggled, setToggled] = createSignal<Record<string, boolean>>({});
+  const isOpen = (id: string) => toggled()[id] ?? startsOpen.get(id) ?? true;
+
+  const [accounts] = createResource(() => commands.mailAccounts());
+  const mine = createMemo(() => myAddresses(ready(accounts) ?? [], ready(messages) ?? []));
 
   let opened: string | null = null;
   createEffect(() => {
@@ -184,9 +186,14 @@ export function MailThread(props: {
   });
 
   const [printing, setPrinting] = createSignal(false);
-  const print = () => {
+  const print = async () => {
+    if (!ready(messages)) return;
+    // A fresh sheet each time: its frames must load again for the wait below to end.
+    setPrinting(false);
     setPrinting(true);
-    window.print();
+    await printFramesLoaded();
+    // The thread may have been left meanwhile.
+    if (document.querySelector("[data-print-sheet]")) window.print();
   };
   onMount(() => {
     const done = () => setPrinting(false);
@@ -372,7 +379,7 @@ export function MailThread(props: {
             <ToolbarButton label={t("Reply")} onClick={() => reply(false)}>
               <Reply size={14} />
             </ToolbarButton>
-            <ToolbarButton label={t("Print")} onClick={print}>
+            <ToolbarButton label={t("Print")} onClick={() => void print()}>
               <Printer size={14} />
             </ToolbarButton>
             <DropdownMenu modal={false}>
@@ -437,7 +444,16 @@ export function MailThread(props: {
         <Show when={messages.state === "pending"}>
           <SkeletonText label={t("Thread")} lines={6} />
         </Show>
-        <For each={newestFirst()}>{(message) => <MailMessage message={message} />}</For>
+        <For each={newestFirst()}>
+          {(message) => (
+            <MailMessage
+              message={message}
+              mine={mine()}
+              open={isOpen(message.id)}
+              onToggle={() => setToggled((all) => ({ ...all, [message.id]: !isOpen(message.id) }))}
+            />
+          )}
+        </For>
       </div>
       <Show when={ready(messages)}>
         {(loaded) => (
@@ -446,7 +462,7 @@ export function MailThread(props: {
               <MailInlineReply threadId={props.id} messages={loaded()} />
             </div>
             <Show when={printing()}>
-              <PrintSheet messages={loaded()} />
+              <PrintSheet messages={loaded()} mine={mine()} />
             </Show>
           </>
         )}
@@ -455,93 +471,215 @@ export function MailThread(props: {
   );
 }
 
-/** What `window.print()` prints: the app is hidden for print and this sheet, in light colours, shows. */
-function PrintSheet(props: { messages: MailView[] }): JSX.Element {
+/**
+ * What `window.print()` prints: the app is hidden for print and this sheet, in light colours,
+ * shows. Until then it is laid out off screen, not hidden: a frame without a layout has no height.
+ */
+function PrintSheet(props: { messages: MailView[]; mine: string[] }): JSX.Element {
   return (
     <Portal>
-      <div data-theme="light" data-print-sheet class="hidden bg-bg p-4 text-text print:block">
+      <div
+        data-theme="light"
+        data-print-sheet
+        class="fixed top-0 left-[-200vw] w-[180mm] bg-bg p-4 text-text print:static"
+      >
         <h1 class="mb-4 text-display">{props.messages[0]?.subject}</h1>
         <div class="flex flex-col gap-4">
-          <For each={props.messages}>{(message) => <MailMessage message={message} />}</For>
+          <For each={props.messages}>
+            {(message) => <MailMessage message={message} mine={props.mine} open printing />}
+          </For>
         </div>
       </div>
     </Portal>
   );
 }
 
-function MailMessage(props: { message: MailView }): JSX.Element {
-  const recipients = () =>
-    [...props.message.to, ...props.message.cc].map(personName).join(", ") || "—";
+function MailMessage(props: {
+  message: MailView;
+  /** The user's own addresses, lowercased. */
+  mine: string[];
+  open: boolean;
+  onToggle?: () => void;
+  printing?: boolean;
+}): JSX.Element {
+  const [detailed, setDetailed] = createSignal(false);
+  const names = (people: AddressView[]) =>
+    people
+      .map((person) =>
+        props.mine.includes(person.address.toLowerCase()) ? t("me") : personName(person),
+      )
+      .join(", ");
+  const recipients = () => {
+    const to = t("to {recipients}", { recipients: names(props.message.to) || "—" });
+    return props.message.cc.length > 0 ? `${to}, Cc ${names(props.message.cc)}` : to;
+  };
+  const snippet = () =>
+    splitQuotedText(props.message.body, props.message.subject)
+      .text.slice(0, 300)
+      .replace(/\s+/g, " ");
+  const sentAt = () => new Date(props.message.sent_at);
+  const time = () => (
+    <time
+      class="ml-auto shrink-0 font-mono text-mono text-muted"
+      datetime={props.message.sent_at}
+      title={sentAt().toLocaleString(intlLocale())}
+    >
+      {chatTime(sentAt())}
+    </time>
+  );
   return (
     <article class="flex flex-col gap-2">
       <header class="flex min-w-0 items-center gap-2">
-        <Avatar
-          name={personName(props.message.from)}
-          src={senderPhoto(props.message.from.address)}
-          size={24}
-        />
-        <span class="shrink-0 font-semibold">
-          {props.message.outgoing ? t("You") : personName(props.message.from)}
-        </span>
-        <Show when={props.message.draft}>
-          <Chip>{t("Draft")}</Chip>
+        <button
+          type="button"
+          aria-expanded={props.open}
+          title={props.open ? t("Collapse message") : t("Show message")}
+          onClick={() => props.onToggle?.()}
+          class="flex items-center gap-2 rounded-key text-left"
+          classList={{ "shrink-0": props.open, "min-w-0 flex-1 hover:bg-hover": !props.open }}
+        >
+          <Avatar
+            name={personName(props.message.from)}
+            src={senderPhoto(props.message.from.address)}
+            size={24}
+          />
+          <span class="shrink-0 font-semibold">
+            {props.message.outgoing ? t("You") : personName(props.message.from)}
+          </span>
+          <Show when={!props.open}>
+            <span class="truncate text-meta text-muted">{snippet()}</span>
+            {time()}
+          </Show>
+        </button>
+        <Show when={props.open}>
+          <Show when={props.message.draft}>
+            <Chip>{t("Draft")}</Chip>
+          </Show>
+          <span class="truncate text-meta text-muted">{props.message.from.address}</span>
+          <button
+            type="button"
+            aria-expanded={detailed()}
+            title={detailed() ? t("Hide addresses") : t("Show addresses")}
+            onClick={() => setDetailed(!detailed())}
+            class="flex min-w-0 items-center gap-1 rounded-key text-meta text-muted hover:text-text"
+          >
+            <span class="truncate">{recipients()}</span>
+            <ChevronDown
+              size={12}
+              aria-hidden="true"
+              class="shrink-0"
+              classList={{ "rotate-180": detailed() }}
+            />
+          </button>
+          {time()}
+          <MailUnsubscribe message={props.message} />
         </Show>
-        <span
-          class="truncate text-meta text-muted"
-          title={t("to {recipients}", { recipients: recipients() })}
-        >
-          {props.message.from.address}
-        </span>
-        <time
-          class="ml-auto shrink-0 font-mono text-mono text-muted"
-          datetime={props.message.sent_at}
-          title={new Date(props.message.sent_at).toLocaleString(intlLocale())}
-        >
-          {chatTime(new Date(props.message.sent_at))}
-        </time>
-        <MailUnsubscribe message={props.message} />
       </header>
-      <div
-        class={`flex flex-col gap-3 p-4 ${
-          props.message.outgoing ? "rounded-card bg-accent-soft" : card
-        }`}
+      <Show when={props.open}>
+        <Show when={detailed() || props.printing}>
+          <MessageAddresses message={props.message} />
+        </Show>
+        <MessageContent message={props.message} printing={props.printing} />
+      </Show>
+    </article>
+  );
+}
+
+/** Everyone a message names, with full addresses. */
+function MessageAddresses(props: { message: MailView }): JSX.Element {
+  const rows = () =>
+    [
+      { label: t("From"), people: [props.message.from] },
+      { label: t("Reply to"), people: props.message.reply_to },
+      { label: t("To"), people: props.message.to },
+      { label: "Cc", people: props.message.cc },
+    ].filter((row) => row.people.length > 0);
+  return (
+    <dl class="grid select-text grid-cols-[auto_1fr] gap-x-3 gap-y-1 pl-8 text-meta">
+      <For each={rows()}>
+        {(row) => (
+          <>
+            <dt class="text-muted">{row.label}</dt>
+            <dd class="min-w-0 break-words">{row.people.map(formatAddress).join(", ")}</dd>
+          </>
+        )}
+      </For>
+    </dl>
+  );
+}
+
+function MessageContent(props: { message: MailView; printing?: boolean }): JSX.Element {
+  return (
+    <div
+      class={`flex flex-col gap-3 p-4 ${
+        props.message.outgoing ? "rounded-card bg-accent-soft" : card
+      }`}
+    >
+      <Show
+        when={!props.message.truncated}
+        fallback={
+          <p class="text-muted">
+            {t("Message too large to download here: open it in your mail client.")}
+          </p>
+        }
       >
         <Show
-          when={!props.message.truncated}
+          when={props.message.html}
           fallback={
-            <p class="text-muted">
-              {t("Message too large to download here: open it in your mail client.")}
-            </p>
+            <PlainText
+              body={props.message.body}
+              subject={props.message.subject}
+              printing={props.printing}
+            />
           }
         >
-          <Show
-            when={props.message.html}
-            fallback={
-              <div class="whitespace-pre-wrap break-words leading-relaxed">
-                <For each={linkify(props.message.body)}>
-                  {(part) => (part.href ? <MailLink {...part} /> : part.text)}
-                </For>
-              </div>
-            }
-          >
-            {(html) => <MailHtml html={html()} subject={props.message.subject} />}
-          </Show>
+          {(html) => (
+            <MailHtml html={html()} subject={props.message.subject} printing={props.printing} />
+          )}
         </Show>
-        <Show when={props.message.attachments.length > 0}>
-          <ul aria-label={t("Attachments")} class="flex flex-wrap gap-2">
-            <For each={props.message.attachments}>
-              {(attachment, index) => (
-                <AttachmentCard
-                  attachment={attachment}
-                  messageId={props.message.id}
-                  index={index()}
-                />
-              )}
-            </For>
-          </ul>
+      </Show>
+      <Show when={props.message.attachments.length > 0}>
+        <ul aria-label={t("Attachments")} class="flex flex-wrap gap-2">
+          <For each={props.message.attachments}>
+            {(attachment, index) => (
+              <MailAttachment
+                attachment={attachment}
+                messageId={props.message.id}
+                index={index()}
+              />
+            )}
+          </For>
+        </ul>
+      </Show>
+    </div>
+  );
+}
+
+function PlainText(props: { body: string; subject: string; printing?: boolean }): JSX.Element {
+  const parts = createMemo(() =>
+    props.printing ? { text: props.body, quoted: "" } : splitQuotedText(props.body, props.subject),
+  );
+  const [quoteShown, setQuoteShown] = createSignal(false);
+  return (
+    <>
+      <LinkedText text={parts().text} />
+      <Show when={parts().quoted}>
+        <QuoteToggle shown={quoteShown()} onToggle={setQuoteShown} />
+        <Show when={quoteShown()}>
+          <LinkedText text={parts().quoted} />
         </Show>
-      </div>
-    </article>
+      </Show>
+    </>
+  );
+}
+
+function LinkedText(props: { text: string }): JSX.Element {
+  return (
+    <div class="whitespace-pre-wrap break-words leading-relaxed">
+      <For each={linkify(props.text)}>
+        {(part) => (part.href ? <MailLink {...part} /> : part.text)}
+      </For>
+    </div>
   );
 }
 
@@ -557,48 +695,5 @@ function MailLink(props: { text: string; href?: string }): JSX.Element {
     >
       {props.text}
     </a>
-  );
-}
-
-function AttachmentCard(props: {
-  attachment: AttachmentView;
-  messageId: string;
-  index: number;
-}): JSX.Element {
-  const kind = () => DRIVE_KINDS[attachmentKind(props.attachment.name)];
-  const [saving, setSaving] = createSignal(false);
-  const download = async () => {
-    setSaving(true);
-    try {
-      await commands.downloadMailAttachment(props.messageId, props.index);
-      showToast(t("Saved to Downloads"), "success");
-    } catch (failure) {
-      showError(failure, t("Couldn't download the attachment."));
-    } finally {
-      setSaving(false);
-    }
-  };
-  const meta = () =>
-    [props.attachment.size != null ? fileSize(props.attachment.size) : null, t(kind().label)]
-      .filter(Boolean)
-      .join(" · ");
-  return (
-    <li class="flex h-11 w-65 max-w-full items-center gap-2.5 rounded-tile border border-border bg-elev-2 px-3">
-      <Dynamic component={kind().icon} size={16} class={`shrink-0 ${kind().color}`} />
-      <span class="flex min-w-0 flex-col leading-tight">
-        <span class="truncate text-meta font-medium">{props.attachment.name}</span>
-        <span class="truncate text-[0.6875rem] text-muted">{meta()}</span>
-      </span>
-      <button
-        type="button"
-        aria-label={t("Download {name}", { name: props.attachment.name })}
-        title={t("Download")}
-        disabled={saving()}
-        onClick={() => void download()}
-        class={`${iconButton} ml-auto size-7 shrink-0`}
-      >
-        <Download size={14} />
-      </button>
-    </li>
   );
 }

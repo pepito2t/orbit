@@ -47,6 +47,20 @@ export const FR_MAIL: Readonly<Record<string, string>> = {
   "Images from the web are hidden to protect your privacy.":
     "Les images venant du web sont masquées pour protéger votre vie privée.",
   "Load images": "Charger les images",
+  "Show quoted text": "Afficher le texte cité",
+  "Hide quoted text": "Masquer le texte cité",
+  "Show message": "Afficher le message",
+  "Collapse message": "Replier le message",
+  "Show addresses": "Afficher les adresses",
+  "Hide addresses": "Masquer les adresses",
+  me: "moi",
+  "Reply to": "Répondre à",
+  "Open {name}": "Ouvrir {name}",
+  "Open {name}?": "Ouvrir {name} ?",
+  "Preview {name}": "Aperçu de {name}",
+  "Open anyway": "Ouvrir quand même",
+  "This type of file can run code on your computer. Open it only if you expected it from this sender.":
+    "Ce type de fichier peut exécuter du code sur votre ordinateur. Ouvrez-le seulement si vous l'attendiez de cet expéditeur.",
   Unsubscribe: "Se désabonner",
   "Unsubscribe from {sender}?": "Se désabonner de {sender} ?",
   "Orbit asks the sender to take you off this list.":

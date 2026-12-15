@@ -20,8 +20,9 @@ const MEDIA_MAX_AGE: Duration = Duration::from_secs(30 * 24 * 3600);
 const INLINE_LIMIT: u64 = 25 * 1024 * 1024;
 
 /// Extensions by MIME type, for the cached file's name; the system picks its app by them.
-const EXTENSIONS: [(&str, &str); 14] = [
+const EXTENSIONS: [(&str, &str); 15] = [
     ("image/jpeg", "jpg"),
+    ("image/jpeg", "jpeg"),
     ("image/png", "png"),
     ("image/gif", "gif"),
     ("image/webp", "webp"),
@@ -56,10 +57,12 @@ fn extension(mime: &str) -> &'static str {
 }
 
 fn mime_of(path: &Path) -> &'static str {
-    let found = path.extension().and_then(|extension| extension.to_str());
+    let found = path
+        .extension()
+        .map(|extension| extension.to_string_lossy().to_ascii_lowercase());
     EXTENSIONS
         .iter()
-        .find(|(_, extension)| Some(*extension) == found)
+        .find(|(_, extension)| Some(*extension) == found.as_deref())
         .map_or("application/octet-stream", |(mime, _)| mime)
 }
 
@@ -283,5 +286,6 @@ mod tests {
         assert_eq!(extension("application/x-unknown"), "bin");
         assert_eq!(mime_of(Path::new("x.bin")), "application/octet-stream");
         assert_eq!(mime_of(Path::new("x.webp")), "image/webp");
+        assert_eq!(mime_of(Path::new("x.JPEG")), "image/jpeg");
     }
 }

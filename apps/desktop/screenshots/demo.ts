@@ -523,6 +523,7 @@ function thread(
       html: message.html ?? null,
       attachments: index === 1 ? (options.attachments ?? []) : [],
       truncated: false,
+      seen: (options.unread ?? 0) === 0 || index < bodies.length - 1,
       outgoing: message.from === "me",
       draft: false,
       starred: options.starred ?? false,
@@ -589,6 +590,14 @@ If Tuesday slips, Thursday works too, but not later: the newsletter goes out on 
 Thanks,
 Priya`;
 
+const RENEWAL_HTML = `<div dir="ltr"><p>Hi Alex,</p><p>The renewal is ready to sign. Same terms, 20 seats.</p><p>Daniel</p></div>
+<div class="gmail_quote"><div class="gmail_attr">On Sun, Dec 6, 2026 at 06:24 Alex Morgan &lt;alex@example.com&gt; wrote:<br></div>
+<blockquote class="gmail_quote" style="margin:0 0 0 .8ex;border-left:1px solid #ccc;padding-left:1ex">Thanks. We need 20 seats instead of 12.</blockquote></div>`;
+
+const CONTRACT_PAGE = `data:image/svg+xml,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="480" height="640"><rect width="480" height="640" fill="#fff"/><text x="40" y="80" font-family="Georgia" font-size="28">2. Seats</text><text x="40" y="130" font-family="Georgia" font-size="16">The customer may use up to 12 seats.</text></svg>',
+)}`;
+
 const THREADS: DemoThread[] = [
   thread(
     LAUNCH_THREAD,
@@ -647,7 +656,21 @@ const THREADS: DemoThread[] = [
     "signal",
     { name: "Daniel Okafor", address: "daniel@example.com" },
     "The renewal is ready to sign. Same terms, seats go from 12 to 20.",
-    [{ minutesAgo: 60 * 27, body: "The renewal is ready to sign. Same terms, 20 seats." }],
+    [
+      { from: "me", minutesAgo: 60 * 75, body: "Our contract ends in January. Can we renew it?" },
+      { minutesAgo: 60 * 73, body: "Sure. I scanned the current one, see the seats on page 2." },
+      { from: "me", minutesAgo: 60 * 52, body: "Thanks. We need 20 seats instead of 12." },
+      {
+        minutesAgo: 60 * 50,
+        body: "20 seats is fine.\n\nOn Sun, Dec 6, 2026 at 06:24, Alex Morgan wrote:\n> Thanks. We need 20 seats instead of 12.",
+      },
+      {
+        minutesAgo: 60 * 27,
+        body: "The renewal is ready to sign. Same terms, 20 seats.",
+        html: RENEWAL_HTML,
+      },
+    ],
+    { attachments: [{ name: "contract-page-2.png", size: 212 * 1024 }] },
   ),
   thread(
     uuid(35),
@@ -2444,6 +2467,8 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
   load_mail_bodies: (args) => THREADS.find((entry) => entry.view.id === args.id)?.messages ?? [],
   open_mail_thread: () => null,
   download_mail_attachment: () => "/Users/alex/Downloads/launch-plan-v3.pdf",
+  open_mail_attachment: () => true,
+  preview_mail_attachment: () => CONTRACT_PAGE,
   forward_mail_files: () => [],
   save_mail_draft: () => null,
   mail_draft: () => null,
