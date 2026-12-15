@@ -29,6 +29,8 @@ const CLIENT_SECRET_KEY: &str = "google:client_secret";
 pub struct GoogleState {
     tokens: Mutex<HashMap<Uuid, AccessToken>>,
     cancel: Notify,
+    /// Where Google Calendar is; tests put a fake server there.
+    pub(crate) calendar: orbit_calendar::Endpoints,
 }
 
 impl GoogleState {

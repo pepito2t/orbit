@@ -31,6 +31,9 @@ pub enum CalendarError {
     /// Answering an event the user is not a guest of.
     #[error("not invited to this event")]
     NotInvited,
+    /// Answering in a copy whose changes reach nobody: the organizer is answered by mail.
+    #[error("the organizer would not be told")]
+    PrivateCopy,
     /// The server refused this account access (CalDAV: no permission on this resource).
     #[error("forbidden")]
     Forbidden,
@@ -44,6 +47,17 @@ pub enum CalendarError {
     Network(String),
     #[error("unexpected answer: {0}")]
     Protocol(String),
+}
+
+impl CalendarError {
+    /// The server answered no (a 4xx status): nothing was written.
+    pub fn refused(&self) -> bool {
+        match self {
+            CalendarError::Network(_) => false,
+            CalendarError::Protocol(status) => status.starts_with('4'),
+            _ => true,
+        }
+    }
 }
 
 impl From<reqwest::Error> for CalendarError {
@@ -62,6 +76,20 @@ impl Endpoints {
             api: "https://www.googleapis.com/calendar/v3".into(),
         }
     }
+}
+
+impl Default for Endpoints {
+    fn default() -> Self {
+        Endpoints::google()
+    }
+}
+
+/// The event `find_by_uid` found.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Found {
+    pub id: String,
+    /// Google tells nobody about changes to it: the copies `import` makes.
+    pub private_copy: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -219,6 +247,9 @@ struct WireEvent {
     #[serde(default)]
     attendees: Vec<WirePerson>,
     recurring_event_id: Option<String>,
+    original_start_time: Option<WireTime>,
+    #[serde(default)]
+    private_copy: bool,
     #[serde(default)]
     recurrence: Vec<String>,
     hangout_link: Option<String>,
@@ -857,7 +888,7 @@ impl CalendarClient {
         self.event_answer(request).await
     }
 
-    /// The id of the event an invitation mail names: the series or single event with this UID,
+    /// The event an invitation mail names: the series or single event with this UID,
     /// or one occurrence of it (its original start as `ical` writes keys). `None` when the
     /// calendar does not hold it.
     pub async fn find_by_uid(
@@ -866,7 +897,7 @@ impl CalendarClient {
         calendar: &str,
         uid: &str,
         occurrence: Option<&str>,
-    ) -> Result<Option<String>, CalendarError> {
+    ) -> Result<Option<Found>, CalendarError> {
         let request = self
             .http
             .get(format!(
@@ -889,18 +920,82 @@ impl CalendarClient {
         let master = known
             .iter()
             .find(|event| event.recurring_event_id.is_none());
+        let found = |event: &WireEvent| Found {
+            id: event.id.clone(),
+            private_copy: event.private_copy,
+        };
         Ok(match occurrence {
-            None => master.map(|event| event.id.clone()),
+            None => master
+                .filter(|event| event.original_start_time.is_none())
+                .map(found),
             Some(key) => known
                 .iter()
-                .find(|event| event.id.ends_with(&format!("_{key}")))
-                .map(|event| event.id.clone())
+                .find(|event| {
+                    event.id.ends_with(&format!("_{key}"))
+                        || event
+                            .original_start_time
+                            .as_ref()
+                            .and_then(|at| at.parse().ok())
+                            .is_some_and(|at| ical::key(at) == key)
+                })
+                .map(found)
                 .or_else(|| {
                     master
                         .filter(|event| !event.recurrence.is_empty())
-                        .map(|event| format!("{}_{key}", event.id))
+                        .map(|event| Found {
+                            id: format!("{}_{key}", event.id),
+                            private_copy: event.private_copy,
+                        })
                 }),
         })
+    }
+
+    /// Adds an invitation answered by mail (see `itip::google_copy`). An import sends no mail.
+    pub async fn import(
+        &self,
+        token: &str,
+        calendar: &str,
+        copy: &serde_json::Value,
+    ) -> Result<Event, CalendarError> {
+        let request = self
+            .http
+            .post(format!(
+                "{}/calendars/{}/events/import",
+                self.api,
+                encode(calendar)
+            ))
+            .bearer_auth(token)
+            .json(copy);
+        self.event_answer(request).await
+    }
+
+    /// Brings an imported copy to what a later invitation and answer say; nobody is told.
+    pub async fn update_copy(
+        &self,
+        token: &str,
+        calendar: &str,
+        id: &str,
+        mut copy: serde_json::Value,
+    ) -> Result<Event, CalendarError> {
+        if let Some(fields) = copy.as_object_mut() {
+            // Set by the import only.
+            for name in [
+                "iCalUID",
+                "privateCopy",
+                "sequence",
+                "organizer",
+                "originalStartTime",
+            ] {
+                fields.remove(name);
+            }
+        }
+        let request = self
+            .http
+            .patch(self.event_url(calendar, id))
+            .bearer_auth(token)
+            .query(&[("sendUpdates", send_updates(false))])
+            .json(&copy);
+        self.event_answer(request).await
     }
 
     /// Answers an invitation; the organizer is told.
@@ -928,6 +1023,9 @@ impl CalendarClient {
         .json()
         .await
         .map_err(|error| CalendarError::Protocol(error.to_string()))?;
+        if current["privateCopy"] == true {
+            return Err(CalendarError::PrivateCopy);
+        }
         let attendees = current["attendees"]
             .as_array_mut()
             .ok_or(CalendarError::NotInvited)?;

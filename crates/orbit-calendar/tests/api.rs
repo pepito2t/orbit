@@ -445,6 +445,7 @@ async fn an_invitation_is_found_by_its_uid() {
             .find_by_uid("good", "primary@gmail.com", uid, occurrence)
             .await
             .unwrap()
+            .map(|found| found.id)
     };
     assert_eq!(find("weekly@x.com", None).await.as_deref(), Some("w"));
     for key in ["20270118T083000Z", "20270125T083000Z"] {

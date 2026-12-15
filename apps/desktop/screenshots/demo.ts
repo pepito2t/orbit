@@ -2520,7 +2520,7 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
   load_older_mail: () => 0,
   unsubscribe_mail: () => null,
   mail_invite: (args) => (args.message === `${uuid(31)}-m0` ? DEMO_INVITE : null),
-  answer_mail_invite: () => null,
+  answer_mail_invite: () => true,
   mail_unread_counts: unreadCounts,
   mail_held_counts: () => ({ snoozed: 0, drafts: 0 }),
   mail_sender_photos: (args) => (args.emails as string[]).map(() => null),

@@ -8,9 +8,10 @@ use icalendar::Component as _;
 use time::OffsetDateTime;
 
 use crate::ical::{
-    address, bad, event_of, is_vevent, key, owned, param, parse, partstat, prop, stamp, when, zone,
+    address, answer_in, bad, event_of, is_vevent, key, override_key, owned, param, parse, partstat,
+    prop, prop_when, stamp, when, zone,
 };
-use crate::{is_address, CalendarError, Event};
+use crate::{is_address, wire_time, CalendarError, Event, When};
 
 pub const MAX_BYTES: usize = 256 * 1024;
 /// Components in one file. The parser recurses into them: a file nested thousands deep would
@@ -20,6 +21,8 @@ const MAX_UID: usize = 500;
 const MAX_TEXT: usize = 300;
 const MAX_NAME: usize = 120;
 const MAX_GUESTS: usize = 100;
+/// Google refuses longer descriptions.
+const MAX_DESCRIPTION: usize = 8_000;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Organizer {
@@ -253,6 +256,169 @@ pub fn reply(
     Ok(reply.to_string())
 }
 
+/// The lines that make an event repeat, as Google takes them: zones by their IANA name.
+fn recurrence_lines(node: &Node<'_>) -> Vec<String> {
+    node.properties
+        .iter()
+        .filter(|property| {
+            ["RRULE", "EXRULE", "RDATE", "EXDATE"]
+                .iter()
+                .any(|name| property.name.as_str().eq_ignore_ascii_case(name))
+        })
+        .map(|property| {
+            let mut line = property.name.as_str().to_ascii_uppercase();
+            if let Some(tz) = param(property, "TZID").and_then(zone) {
+                line.push_str(&format!(";TZID={}", tz.name()));
+            }
+            if let Some(kind) = param(property, "VALUE") {
+                line.push_str(&format!(";VALUE={kind}"));
+            }
+            format!("{line}:{}", property.val.as_str())
+        })
+        .collect()
+}
+
+/// The invitation as Google's `events.import` takes it, with the user's answer. `privateCopy`:
+/// Google passes nothing on to the organizer, who is answered by mail.
+// shortcut: occurrences changed in the same file as their series are left out (Google wants one import each); add them if organizers send such files.
+pub fn google_copy(ics: &str, me: &str, answer: &str) -> Result<serde_json::Value, CalendarError> {
+    partstat(answer).ok_or_else(|| bad(format!("unknown response {answer}")))?;
+    let me = me.to_lowercase();
+    let invite = read_invite(ics, std::slice::from_ref(&me))?;
+    let tree = checked_tree(ics)?;
+    let node = subject_of(&tree)?;
+    let zone_of = |name: &str| {
+        node.find_prop(name)
+            .and_then(|property| zone(param(property, "TZID")?))
+            .map_or("UTC", |tz| tz.name())
+    };
+    let event = &invite.event;
+    let mut guests: Vec<serde_json::Value> = event
+        .attendees
+        .iter()
+        .filter(|guest| !guest.is_self && is_address(&guest.email))
+        .map(|guest| {
+            serde_json::json!({
+                "email": guest.email,
+                "displayName": guest.name,
+                "responseStatus": guest.response,
+            })
+        })
+        .collect();
+    guests.push(serde_json::json!({ "email": me, "responseStatus": answer }));
+    let mut body = serde_json::json!({
+        "iCalUID": invite.uid,
+        "privateCopy": true,
+        "sequence": invite.sequence,
+        "organizer": invite.organizer.map(|organizer| serde_json::json!({
+            "email": organizer.email,
+            "displayName": organizer.name,
+        })),
+        "summary": event.title,
+        "description": event.description.as_deref()
+            .map(|text| text.chars().take(MAX_DESCRIPTION).collect::<String>()),
+        "location": event.location,
+        "start": wire_time(event.start, Some(zone_of("DTSTART")))?,
+        "end": wire_time(event.end, Some(zone_of("DTSTART")))?,
+        "status": if event.status == "tentative" { "tentative" } else { "confirmed" },
+        "transparency": if event.busy { "opaque" } else { "transparent" },
+        "attendees": guests,
+    });
+    if event.private {
+        body["visibility"] = "private".into();
+    }
+    match node.find_prop("RECURRENCE-ID").and_then(prop_when) {
+        Some(original) => {
+            let original: When = original;
+            body["originalStartTime"] =
+                serde_json::json!(wire_time(original, Some(zone_of("RECURRENCE-ID")))?);
+        }
+        None => body["recurrence"] = recurrence_lines(node).into(),
+    }
+    Ok(body)
+}
+
+/// The invitation as a CalDAV resource holding the user's answer. `silent`: the organizer is
+/// told by mail, so the server must not answer too. `current`: the resource it goes into, whose
+/// other occurrences stay when the invitation is about only one.
+pub fn caldav_copy(
+    ics: &str,
+    current: Option<&str>,
+    me: &str,
+    answer: &str,
+    silent: bool,
+    now: OffsetDateTime,
+) -> Result<String, CalendarError> {
+    let status = partstat(answer).ok_or_else(|| bad(format!("unknown response {answer}")))?;
+    if !is_address(me) {
+        return Err(bad("invalid guest address"));
+    }
+    let tree = checked_tree(ics)?;
+    let uid = value(subject_of(&tree)?, "UID").ok_or_else(|| bad("no usable UID"))?;
+    let mut events: Vec<Node<'static>> = tree
+        .components
+        .iter()
+        .filter(|node| is_vevent(node) && value(node, "UID") == Some(uid))
+        .cloned()
+        .collect();
+    let guest = [me.to_lowercase()];
+    for node in &mut events {
+        // The sender's alarms (they can send mail) and scheduling orders to the server.
+        node.components.clear();
+        for property in &mut node.properties {
+            property.params.retain(|parameter| {
+                !parameter
+                    .key
+                    .as_str()
+                    .to_ascii_uppercase()
+                    .starts_with("SCHEDULE-")
+            });
+            if silent && property.name.as_str().eq_ignore_ascii_case("ORGANIZER") {
+                let agent = prop("", String::new(), &[("SCHEDULE-AGENT", "CLIENT")]);
+                property.params.extend(agent.params);
+            }
+        }
+        if !answer_in(node, &guest, status, now) {
+            node.properties.push(prop(
+                "ATTENDEE",
+                format!("mailto:{me}"),
+                &[("PARTSTAT", status)],
+            ));
+        }
+    }
+    let mut zones: Vec<Node<'static>> = tree
+        .components
+        .iter()
+        .filter(|node| node.name.as_str().eq_ignore_ascii_case("VTIMEZONE"))
+        .cloned()
+        .collect();
+    if let Some(current) = current {
+        let changed: Vec<Option<String>> = events.iter().map(override_key).collect();
+        if !changed.contains(&None) {
+            for node in checked_tree(current)?.components {
+                if is_vevent(&node) {
+                    if !changed.contains(&override_key(&node)) {
+                        events.push(node);
+                    }
+                } else if !zones
+                    .iter()
+                    .any(|known| value(known, "TZID") == value(&node, "TZID"))
+                {
+                    zones.push(node);
+                }
+            }
+        }
+    }
+    let copy = Tree {
+        properties: vec![
+            prop("VERSION", "2.0".into(), &[]),
+            prop("PRODID", "-//Orbit//Orbit Calendar//EN".into(), &[]),
+        ],
+        components: zones.into_iter().chain(events).collect(),
+    };
+    Ok(copy.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used)]
@@ -406,6 +572,102 @@ mod tests {
             read_invite(&answer, &[]).unwrap().occurrence,
             invite.occurrence
         );
+    }
+
+    #[test]
+    fn a_google_copy_names_its_series_in_iana_zones() {
+        let body = google_copy(
+            &fixture("outlook-request"),
+            "thomas@orbit.test",
+            "tentative",
+        )
+        .unwrap();
+        assert_eq!(body["privateCopy"], true);
+        assert_eq!(body["sequence"], 2);
+        assert_eq!(body["organizer"]["email"], "omar@contoso.example");
+        assert_eq!(body["start"]["dateTime"], "2027-01-11T08:30:00Z");
+        assert_eq!(body["start"]["timeZone"], "Europe/Berlin");
+        assert_eq!(
+            body["recurrence"],
+            serde_json::json!([
+                "RRULE:FREQ=WEEKLY;UNTIL=20270329T073000Z;INTERVAL=1;BYDAY=MO;WKST=MO"
+            ])
+        );
+        assert_eq!(
+            body["attendees"],
+            serde_json::json!([{ "email": "thomas@orbit.test", "responseStatus": "tentative" }])
+        );
+        assert!(body.get("originalStartTime").is_none());
+
+        let except =
+            event("RRULE:FREQ=DAILY\r\nEXDATE;TZID=Romance Standard Time:20270113T140000\r\n");
+        assert_eq!(
+            google_copy(&except, "thomas@orbit.test", "accepted").unwrap()["recurrence"][1],
+            "EXDATE;TZID=Europe/Paris:20270113T140000"
+        );
+    }
+
+    #[test]
+    fn a_google_copy_of_one_occurrence_says_which() {
+        let request = fixture("exchange-occurrence");
+        let body = google_copy(&request, "Thomas@Orbit.test", "accepted").unwrap();
+        assert_eq!(
+            body["originalStartTime"]["dateTime"],
+            "2027-01-25T08:30:00Z"
+        );
+        assert_eq!(body["start"]["dateTime"], "2027-01-26T08:30:00Z");
+        assert!(body.get("recurrence").is_none());
+        assert_eq!(body["attendees"].as_array().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_caldav_copy_is_a_plain_event_with_my_answer() {
+        let now = datetime!(2026-12-15 10:00 UTC);
+        let hostile =
+            fixture("outlook-request").replace("ORGANIZER;CN", "ORGANIZER;SCHEDULE-AGENT=NONE;CN");
+        let told =
+            caldav_copy(&hostile, None, "thomas@orbit.test", "accepted", false, now).unwrap();
+        let text = unfold(&told);
+        assert!(!text.contains("METHOD"), "{text}");
+        assert!(
+            !text.contains("VALARM") && !text.contains("SCHEDULE-AGENT"),
+            "{text}"
+        );
+        assert!(
+            text.contains("PARTSTAT=ACCEPTED:mailto:thomas@orbit.test"),
+            "{text}"
+        );
+        assert!(text.contains("BEGIN:VTIMEZONE"));
+        assert!(!crate::ical::is_silent(&told));
+
+        let silent =
+            caldav_copy(&hostile, None, "thomas@orbit.test", "accepted", true, now).unwrap();
+        assert!(crate::ical::is_silent(&silent));
+
+        let forwarded =
+            caldav_copy(&hostile, None, "new@orbit.test", "accepted", true, now).unwrap();
+        assert!(unfold(&forwarded).contains("ATTENDEE;PARTSTAT=ACCEPTED:mailto:new@orbit.test"));
+        assert!(caldav_copy(&hostile, None, "x@y.z\r\nX:1", "accepted", true, now).is_err());
+    }
+
+    #[test]
+    fn a_changed_occurrence_joins_the_copy_of_its_series() {
+        let now = datetime!(2026-12-15 10:00 UTC);
+        let copy = |ics: &str, current: Option<&str>, answer: &str| {
+            caldav_copy(ics, current, "thomas@orbit.test", answer, true, now).unwrap()
+        };
+        let series = copy(&fixture("outlook-request"), None, "accepted");
+        let request = fixture("exchange-occurrence");
+        let both = copy(&request, Some(&series), "declined");
+        let again = copy(&request, Some(&both), "tentative");
+        for (text, answer) in [(&both, "DECLINED"), (&again, "TENTATIVE")] {
+            assert_eq!(text.matches("BEGIN:VEVENT").count(), 2, "{text}");
+            assert!(text.contains("RRULE:") && text.contains("PARTSTAT=ACCEPTED"));
+            assert!(unfold(text).contains(&format!("PARTSTAT={answer}")));
+        }
+        // A new version of the whole series replaces everything.
+        let whole = copy(&fixture("outlook-request"), Some(&again), "accepted");
+        assert_eq!(whole.matches("BEGIN:VEVENT").count(), 1);
     }
 
     #[test]

@@ -12,12 +12,20 @@ An invitation (`text/calendar`, iTIP, RFC 5546) showed only as an attachment. It
 - **Versions.** A REQUEST or CANCEL with a higher (SEQUENCE, DTSTAMP) replaces an earlier one, only when the organizer is the same: whoever knows the UID could otherwise cancel an event.
 - **One answer, one way.** On an explicit click, Orbit looks the event up by UID on the calendar server of the account that received the mail. If it is there, the answer is written there and the server tells the organizer. Otherwise a `METHOD:REPLY` mail goes from that account to the organizer. A network error on the calendar path is reported; it never falls back to mail, since the answer may have gone.
 - **Google:** only the account's primary calendar is looked at. In a calendar shared with the account, the guest is someone else. The existing calendar scope is enough.
-- **CalDAV:** the calendar is used only if the server sends answers itself (`calendar-auto-schedule`, asked at each answer). Otherwise the mail goes and the calendar copy is left alone.
+- **CalDAV:** the calendar is used only if the server sends answers itself (`calendar-auto-schedule`, asked at each answer). Otherwise the mail goes, and an event put there by something else is left alone.
+- **The event is added too.** Accepting or answering Maybe an event the account's calendar does not hold also adds it there, with the answer: the Google primary calendar, or the first writable CalDAV one. Declining adds nothing.
+  - Google, after the mail: `events.import`, which sends no mail and takes the invitation's UID and organizer, as a `privateCopy`, whose changes Google passes to nobody. The existing calendar scope covers it.
+  - CalDAV server that sends answers: the event is written once, with the answer, and the server tells the organizer; no mail goes. One request, since some servers (sabre/dav) would already reply to an event added without an answer. If the server refuses it (4xx), nothing was written: the mail goes. If the request is lost, it is reported and no mail goes.
+  - Other CalDAV servers, after the mail: the event is written with `SCHEDULE-AGENT=CLIENT` on the organizer, so the server stays silent even if it starts to schedule later. METHOD, the sender's alarms and scheduling parameters are dropped.
+  - These copies are recognized by that mark. A later answer goes by mail (the Calendar module refuses to answer there, since nobody would be told) and brings the copy to the answered version. An update or CANCEL mail alone changes nothing in the calendar.
+  - The answer is recorded as sent even if adding fails; a note says so.
+- **Older mail.** A message stored before invitations were read has its listed `.ics` file downloaded when it is opened, then kept like the others. A download that fails is not tried again for a minute, and the file stays an attachment. A file without METHOD is shown for information, never answered.
 - **Untrusted content.** Plain text only, cut to size, without control or bidirectional characters; at most 200 components, since the parser is recursive; a repetition rule is never expanded.
 
 ## Consequences
 
-- Mail stored before this version is not read again: its invitations stay attachments.
-- Accepting by mail does not add the event to a calendar.
+- An older message whose calendar part has no file name (most from Outlook) lists no attachment, so its invitation is not found.
+- An older invitation knows a later version only once the later message was opened too.
+- Google copies leave out occurrences changed in the same file as their series.
 - Clashes are known only inside the synced calendar window, and for the first occurrence of a series.
 - An invitation sent to an alias is answered with the account's own address.

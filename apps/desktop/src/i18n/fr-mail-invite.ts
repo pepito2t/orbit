@@ -15,6 +15,8 @@ export const FR_MAIL_INVITE: Readonly<Record<string, string>> = {
   "At the same time: {events}": "En même temps : {events}",
   "This event changed since: see the latest invitation.":
     "Cet événement a changé depuis : voir la dernière invitation.",
+  "Reply sent: {answer}. The event couldn't be added to your calendar.":
+    "Réponse envoyée : {answer}. L'événement n'a pas pu être ajouté à ton agenda.",
   "Answers the whole series": "Répond pour toute la série",
   "This occurrence only": "Cette occurrence seulement",
 };

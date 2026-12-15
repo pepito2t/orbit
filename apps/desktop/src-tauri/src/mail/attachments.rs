@@ -170,7 +170,7 @@ where
     .map_err(|error: std::io::Error| CommandError::internal(error))
 }
 
-fn cache_folder(app: &AppHandle) -> Result<PathBuf, CommandError> {
+pub(super) fn cache_folder(app: &AppHandle) -> Result<PathBuf, CommandError> {
     app.path()
         .app_cache_dir()
         .map(|dir| dir.join("mail-attachments"))
