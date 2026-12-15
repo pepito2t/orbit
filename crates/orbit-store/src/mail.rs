@@ -12,6 +12,9 @@ use crate::blocks::fold;
 use crate::codec::{from_millis, parse_uuid, to_millis};
 use crate::StoreError;
 
+mod compose;
+pub use compose::{DraftSave, LocalDraft, MailContact};
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Endpoint {
     pub host: String,
@@ -2054,7 +2057,9 @@ impl SqliteMail {
                     (SELECT count(DISTINCT m.thread_id) FROM mail_messages m
                      JOIN mail_places p ON p.message_id = m.id
                      JOIN mail_folders f ON f.account_id = p.account_id AND f.name = p.folder
-                     WHERE f.role = 'drafts')",
+                     WHERE f.role = 'drafts'
+                       AND coalesce(m.message_id, '') NOT IN (SELECT message_id FROM mail_drafts))
+                    + (SELECT count(*) FROM mail_drafts WHERE inline = 0 AND discarded = 0)",
         )
         .fetch_one(&self.pool)
         .await?;

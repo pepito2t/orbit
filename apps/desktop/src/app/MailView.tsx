@@ -41,15 +41,16 @@ import { reportSelection } from "./agents";
 import { dataVersion, loadState, notifyDataChanged, ready } from "./blocks";
 import { errorMessage } from "./errors";
 import { closeFocused, focusPane } from "./layout";
+import { reopenDraft } from "./MailCompose";
 import { MailLoadOlder, THREAD_PAGE } from "./MailLoadOlder";
 import { MailMoveDialog } from "./MailMoveDialog";
 import { MailScheduled } from "./MailScheduled";
 import { forwardThread, MailThread, replyToThread, threadToCard } from "./MailThread";
 import {
   collapsedRows,
+  composeFromDraft,
   composeNew,
   folderLabel,
-  formatAddress,
   loadThreads,
   MAILBOX_LABELS,
   type MailPlace,
@@ -259,17 +260,15 @@ export function MailView(props: MailViewProps): JSX.Element {
   /** A draft opens in the composer, to finish and send; false when the thread holds none. */
   const editDraft = async (thread: ThreadView): Promise<boolean> => {
     try {
+      const local = await commands.mailDraft(thread.id);
+      const reopened = local === null ? null : reopenDraft(local, thread.id);
+      if (reopened) {
+        setComposing(reopened);
+        return true;
+      }
       const draft = [...(await commands.mailThread(thread.id))].reverse().find((m) => m.draft);
       if (!draft) return false;
-      setComposing({
-        accountId: draft.account_id,
-        to: draft.to.map(formatAddress).join(", "),
-        cc: draft.cc.map(formatAddress).join(", "),
-        subject: draft.subject,
-        replyTo: null,
-        text: draft.body,
-        fromDraft: draft.id,
-      });
+      setComposing(composeFromDraft(draft));
     } catch (failure) {
       console.error("mail_thread failed", failure);
       showToast(t("Couldn't open this draft."), "error");

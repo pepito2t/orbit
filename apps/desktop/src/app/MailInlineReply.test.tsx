@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import userEvent from "@testing-library/user-event";
+import { createSignal } from "solid-js";
 import { afterEach, describe, expect, it } from "vitest";
 import type { MailView } from "../bindings";
 import { MailInlineReply } from "./MailInlineReply";
@@ -125,5 +126,39 @@ describe("MailInlineReply", () => {
     fireEvent.click(screen.getByRole("button", { name: "Insert an emoji" }));
     fireEvent.click(await screen.findByRole("button", { name: "🙏" }));
     expect(box.value).toBe("Thanks 🙏!");
+  });
+
+  it("keeps what was typed as the conversation's draft and gives it back on return", async () => {
+    const saves: unknown[] = [];
+    const discarded: unknown[] = [];
+    mockIPC((command, args) => {
+      if (command === "mail_accounts") return [{ id: "acc", email: "me@orbit.test" }];
+      if (command === "mail_draft") {
+        return (args as { id: string }).id === "t2" ? JSON.stringify({ text: "Earlier" }) : null;
+      }
+      if (command === "save_mail_draft") saves.push(args);
+      if (command === "discard_mail_draft") discarded.push(args);
+      return null;
+    });
+    const [thread, setThread] = createSignal("t1");
+    render(() => <MailInlineReply threadId={thread()} messages={[received]} />);
+    const box = (await screen.findByRole("textbox", { name: "Reply" })) as HTMLTextAreaElement;
+    fireEvent.input(box, { target: { value: "Half a reply" } });
+
+    // Another conversation: the text is saved for t1 at once, and t2 gets its own back.
+    setThread("t2");
+    await waitFor(() => expect(box.value).toBe("Earlier"));
+    expect(saves).toEqual([
+      expect.objectContaining({
+        id: "t1",
+        inline: true,
+        push: false,
+        state: '{"text":"Half a reply"}',
+      }),
+    ]);
+
+    fireEvent.input(box, { target: { value: "" } });
+    setThread("t1");
+    await waitFor(() => expect(discarded).toEqual([{ id: "t2" }]));
   });
 });

@@ -787,15 +787,58 @@ pub async fn find_by_message_id(
     folder: &str,
     message_id: &str,
 ) -> Result<Option<u32>, MailError> {
+    Ok(uids_by_message_id(session, folder, message_id)
+        .await?
+        .into_iter()
+        .max())
+}
+
+/// Every UID with this Message-ID in `folder` (a draft saved several times has one per copy).
+pub async fn uids_by_message_id(
+    session: &mut ImapSession,
+    folder: &str,
+    message_id: &str,
+) -> Result<Vec<u32>, MailError> {
     let id = message_id.trim_matches(['<', '>']);
     if id.is_empty() || id.contains(['"', '\\', '\r', '\n']) {
-        return Ok(None);
+        return Ok(Vec::new());
     }
     session.select(folder).await?;
     let found = session
         .uid_search(format!("HEADER Message-ID \"<{id}>\""))
         .await?;
-    Ok(found.into_iter().max())
+    Ok(found.into_iter().collect())
+}
+
+/// Deletes these messages for good with UID EXPUNGE. Without UIDPLUS they are only flagged
+/// \\Deleted: a plain EXPUNGE would also erase mail other clients flagged.
+pub async fn delete_messages(
+    session: &mut ImapSession,
+    folder: &str,
+    uids: &[u32],
+) -> Result<(), MailError> {
+    if uids.is_empty() {
+        return Ok(());
+    }
+    let set = uids
+        .iter()
+        .map(u32::to_string)
+        .collect::<Vec<_>>()
+        .join(",");
+    session.select(folder).await?;
+    session
+        .uid_store(&set, "+FLAGS.SILENT (\\Deleted)")
+        .await?
+        .try_collect::<Vec<_>>()
+        .await?;
+    if session.capabilities().await?.has_str("UIDPLUS") {
+        session
+            .uid_expunge(&set)
+            .await?
+            .try_collect::<Vec<_>>()
+            .await?;
+    }
+    Ok(())
 }
 
 /// Moves one message: MOVE when the server has it, else copy + delete of that UID only
@@ -918,6 +961,18 @@ pub async fn append_message(
     raw: &[u8],
 ) -> Result<(), MailError> {
     session.append(folder, Some("(\\Seen)"), None, raw).await?;
+    Ok(())
+}
+
+/// Stores a draft in the Drafts folder, read and flagged \\Draft as other mail apps do.
+pub async fn append_draft(
+    session: &mut ImapSession,
+    folder: &str,
+    raw: &[u8],
+) -> Result<(), MailError> {
+    session
+        .append(folder, Some("(\\Seen \\Draft)"), None, raw)
+        .await?;
     Ok(())
 }
 

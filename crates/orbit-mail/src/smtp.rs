@@ -1,5 +1,6 @@
+use lettre::address::Envelope;
 use lettre::message::header::{ContentTransferEncoding, ContentType};
-use lettre::message::{Attachment, Body, Mailbox, MultiPart, SinglePart};
+use lettre::message::{Attachment, Body, Mailbox, MessageBuilder, MultiPart, SinglePart};
 use lettre::transport::smtp::authentication::{Credentials, Mechanism};
 use lettre::{AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor};
 
@@ -92,7 +93,6 @@ pub fn build_message(outgoing: &Outgoing) -> Result<(Message, Vec<u8>), MailErro
     }
     let mut builder = Message::builder()
         .from(mailbox(&outgoing.from)?)
-        .subject(outgoing.subject.clone())
         .message_id(None);
     for to in &outgoing.to {
         builder = builder.to(mailbox(to)?);
@@ -104,6 +104,41 @@ pub fn build_message(outgoing: &Outgoing) -> Result<(Message, Vec<u8>), MailErro
     for bcc in &outgoing.bcc {
         builder = builder.bcc(mailbox(bcc)?);
     }
+    let message = with_content(builder, outgoing)?;
+    let raw = message.formatted();
+    Ok((message, raw))
+}
+
+/// A draft as the Drafts folder keeps it: never sent, so recipients may be missing or still
+/// half typed (those are left out), Bcc stays in the headers, and every saved version keeps
+/// the same `message_id`.
+pub fn build_draft(outgoing: &Outgoing, message_id: &str) -> Result<Vec<u8>, MailError> {
+    let from = mailbox(&outgoing.from)?;
+    let envelope = Envelope::new(Some(from.email.clone()), vec![from.email.clone()])
+        .map_err(|error| MailError::Build(error.to_string()))?;
+    let mut builder = Message::builder()
+        .from(from)
+        .message_id(Some(format!("<{}>", message_id.trim_matches(['<', '>']))))
+        .envelope(envelope)
+        .keep_bcc();
+    let valid = |addresses: &[Address]| -> Vec<Mailbox> {
+        addresses.iter().filter_map(|a| mailbox(a).ok()).collect()
+    };
+    for to in valid(&outgoing.to) {
+        builder = builder.to(to);
+    }
+    for cc in valid(&outgoing.cc) {
+        builder = builder.cc(cc);
+    }
+    for bcc in valid(&outgoing.bcc) {
+        builder = builder.bcc(bcc);
+    }
+    Ok(with_content(builder, outgoing)?.formatted())
+}
+
+/// Subject, reply headers, text and files: what a sent message and a draft share.
+fn with_content(builder: MessageBuilder, outgoing: &Outgoing) -> Result<Message, MailError> {
+    let mut builder = builder.subject(outgoing.subject.clone());
     if let Some(id) = &outgoing.in_reply_to {
         builder = builder.in_reply_to(format!("<{}>", id.trim_matches(['<', '>'])));
     }
@@ -124,7 +159,7 @@ pub fn build_message(outgoing: &Outgoing) -> Result<(Message, Vec<u8>), MailErro
     if total > MAX_ATTACHMENTS_BYTES {
         return Err(MailError::TooLarge);
     }
-    let message = if outgoing.attachments.is_empty() {
+    if outgoing.attachments.is_empty() {
         builder
             .header(ContentType::TEXT_PLAIN)
             .body(outgoing.text.clone())
@@ -135,9 +170,7 @@ pub fn build_message(outgoing: &Outgoing) -> Result<(Message, Vec<u8>), MailErro
         }
         builder.multipart(parts)
     }
-    .map_err(|error| MailError::Build(error.to_string()))?;
-    let raw = message.formatted();
-    Ok((message, raw))
+    .map_err(|error| MailError::Build(error.to_string()))
 }
 
 fn smtp_error(error: lettre::transport::smtp::Error) -> MailError {
@@ -225,6 +258,32 @@ mod tests {
         assert_eq!(parsed.cc[0].address, "ana@orbit.test");
         assert_eq!(parsed.text, "Merci, c'est noté.");
         assert!(parsed.message_id.is_some());
+    }
+
+    #[test]
+    fn a_draft_keeps_its_message_id_and_bcc_and_skips_unfinished_addresses() {
+        let draft = Outgoing {
+            from: address("thomas@orbit.test"),
+            to: vec![address("camille@example.com"), address("ana@")],
+            bcc: vec![address("secret@example.com")],
+            subject: "Plan".into(),
+            text: "Half written".into(),
+            ..Outgoing::default()
+        };
+        let raw = build_draft(&draft, "d1@orbit.test").unwrap();
+        let parsed = crate::parse_message(&raw).unwrap();
+        assert_eq!(parsed.message_id.as_deref(), Some("d1@orbit.test"));
+        assert_eq!(parsed.to.len(), 1);
+        assert!(String::from_utf8_lossy(&raw).contains("secret@example.com"));
+
+        let empty = build_draft(
+            &Outgoing {
+                from: address("thomas@orbit.test"),
+                ..Outgoing::default()
+            },
+            "d2@orbit.test",
+        );
+        assert!(empty.is_ok(), "a draft needs no recipient");
     }
 
     #[test]

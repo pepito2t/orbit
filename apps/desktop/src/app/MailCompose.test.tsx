@@ -20,13 +20,13 @@ describe("MailCompose", () => {
     mockIPC(() => []);
     render(() => <MailCompose />);
     setComposing({ to: "", cc: "", subject: "", replyTo: null });
-    const to = await screen.findByRole("textbox", { name: "To" });
+    const to = await screen.findByRole("combobox", { name: "To" });
     await waitFor(() => expect(document.activeElement).toBe(to));
     expect(screen.getByText("To")).toBeTruthy();
 
     const user = userEvent.setup();
     await user.tab();
-    expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Cc" }));
+    expect(document.activeElement).toBe(screen.getByRole("combobox", { name: "Cc" }));
     await user.tab();
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Bcc" }));
     await user.tab();
@@ -54,7 +54,7 @@ describe("MailCompose", () => {
     });
     render(() => <MailCompose />);
     setComposing({ to: "camille@example.com", cc: "", subject: "Budget", replyTo: null });
-    const form = (await screen.findByRole("textbox", { name: "To" })).closest("form");
+    const form = (await screen.findByRole("combobox", { name: "To" })).closest("form");
     if (!form) throw new Error("no form");
     Object.defineProperty(document, "elementFromPoint", {
       configurable: true,
@@ -77,15 +77,16 @@ describe("MailCompose", () => {
     const sent: unknown[] = [];
     mockIPC((command, args) => {
       if (command === "mail_accounts") return [{ id: "acc", email: "me@orbit.test" }];
-      if (command === "queue_mail") sent.push((args as { draft: unknown }).draft);
+      if (command !== "queue_mail") return null;
+      sent.push((args as { draft: unknown }).draft);
       return "q1";
     });
     render(() => <MailCompose />);
     setComposing({ accountId: "acc", to: "ana@y.com", cc: "", subject: "Plan", replyTo: null });
-    await screen.findByRole("textbox", { name: "To" });
-    expect(screen.queryByRole("textbox", { name: "Bcc" })).toBeNull();
+    await screen.findByRole("combobox", { name: "To" });
+    expect(screen.queryByRole("combobox", { name: "Bcc" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Bcc" }));
-    const bcc = await screen.findByRole("textbox", { name: "Bcc" });
+    const bcc = await screen.findByRole("combobox", { name: "Bcc" });
     fireEvent.input(bcc, { target: { value: "boss@y.com" } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     await waitFor(() => expect(sent).toHaveLength(1));
@@ -163,7 +164,7 @@ describe("MailCompose", () => {
       replyTo: null,
       fromDraft: "d1",
     });
-    await screen.findByRole("textbox", { name: "To" });
+    await screen.findByRole("combobox", { name: "To" });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]).toMatchObject({ from_draft: "d1", reply_to: null });
@@ -251,33 +252,95 @@ describe("MailCompose", () => {
     expect(calls).not.toContain("queue_mail");
   });
 
-  it("asks before closing over unsent text, and closes at once when nothing changed", async () => {
-    mockIPC(() => []);
+  it("keeps what was written as a draft when closed, saved and pushed to the server", async () => {
+    const saves: { id: string; draft: { text: string }; inline: boolean; push: boolean }[] = [];
+    mockIPC((command, args) => {
+      if (command === "mail_accounts") return [{ id: "acc", email: "me@orbit.test" }];
+      if (command === "save_mail_draft") saves.push(args as (typeof saves)[number]);
+      return null;
+    });
     render(() => <MailCompose />);
-    setComposing({ to: "ana@y.com", cc: "", subject: "Plan", replyTo: null });
+    setComposing({ accountId: "acc", to: "ana@y.com", cc: "", subject: "Plan", replyTo: null });
     const message = await screen.findByRole("textbox", { name: "Message" });
     const user = userEvent.setup();
     await user.type(message, "Hello");
-    await user.keyboard("{Escape}");
-    await screen.findByText("Discard this message?");
-    expect(composing()).not.toBeNull();
+    // Saved on its own once typing pauses.
+    await screen.findByText("Saved", undefined, { timeout: 8000 });
+    expect(saves.at(-1)).toMatchObject({ draft: { text: "Hello" }, inline: false, push: false });
 
-    fireEvent.click(screen.getByRole("button", { name: "Keep editing" }));
-    await waitFor(() => expect(screen.queryByText("Discard this message?")).toBeNull());
-    expect(composing()).not.toBeNull();
-    // The closing dialog unhides the page asynchronously: wait for the textbox to be reachable.
-    const kept = await screen.findByRole("textbox", { name: "Message" });
-    expect((kept as HTMLTextAreaElement).value).toBe("Hello");
-
-    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Discard message" }));
-    await waitFor(() => expect(composing()).toBeNull());
-
-    setComposing({ to: "ana@y.com", cc: "", subject: "Plan", replyTo: null });
-    await screen.findByRole("textbox", { name: "Message" });
     await user.keyboard("{Escape}");
     await waitFor(() => expect(composing()).toBeNull());
     expect(screen.queryByText("Discard this message?")).toBeNull();
+    expect(saves.at(-1)).toMatchObject({ draft: { text: "Hello" }, push: true });
+    expect(new Set(saves.map((save) => save.id)).size).toBe(1);
+  }, 15_000);
+
+  it("throws a saved draft away only through Discard draft", async () => {
+    const calls: { command: string; args: unknown }[] = [];
+    mockIPC((command, args) => {
+      calls.push({ command, args });
+      return command === "mail_accounts" ? [{ id: "acc", email: "me@orbit.test" }] : null;
+    });
+    render(() => <MailCompose />);
+    setComposing({
+      accountId: "acc",
+      to: "ana@y.com",
+      cc: "",
+      subject: "Plan",
+      replyTo: null,
+      text: "Saved before",
+      restored: true,
+      draftId: "local1",
+    });
+    await screen.findByText("Saved");
+    fireEvent.click(screen.getByRole("button", { name: "Discard draft" }));
+    await screen.findByText("Discard this message?");
+    const confirm = await screen.findAllByRole("button", { name: "Discard draft" });
+    fireEvent.click(confirm.at(-1) as HTMLElement);
+    await waitFor(() => expect(composing()).toBeNull());
+    await waitFor(() =>
+      expect(calls.find((call) => call.command === "discard_mail_draft")?.args).toEqual({
+        id: "local1",
+      }),
+    );
+    expect(calls.some((call) => call.command === "save_mail_draft")).toBe(false);
+  });
+
+  it("closes at once, saving nothing, when nothing changed", async () => {
+    const calls: string[] = [];
+    mockIPC((command) => {
+      calls.push(command);
+      return null;
+    });
+    render(() => <MailCompose />);
+    setComposing({ to: "ana@y.com", cc: "", subject: "Plan", replyTo: null });
+    await screen.findByRole("textbox", { name: "Message" });
+    await userEvent.setup().keyboard("{Escape}");
+    await waitFor(() => expect(composing()).toBeNull());
+    expect(calls).not.toContain("save_mail_draft");
+  });
+
+  it("turns typed and suggested recipients into chips", async () => {
+    const sent: unknown[] = [];
+    mockIPC((command, args) => {
+      if (command === "mail_accounts") return [{ id: "acc", email: "me@orbit.test" }];
+      if (command === "mail_contacts") return [{ name: "Priya Shah", address: "priya@x.com" }];
+      if (command !== "queue_mail") return null;
+      sent.push((args as { draft: unknown }).draft);
+      return "q1";
+    });
+    render(() => <MailCompose />);
+    setComposing({ accountId: "acc", to: "", cc: "", subject: "Plan", replyTo: null });
+    const to = await screen.findByRole("combobox", { name: "To" });
+    const user = userEvent.setup();
+    await user.type(to, "pri");
+    await user.keyboard("{Enter}");
+    await user.type(to, "ana@y.com,");
+    expect(screen.getByText("Priya Shah")).toBeTruthy();
+    expect(screen.getByText("ana@y.com")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toMatchObject({ to: "Priya Shah <priya@x.com>, ana@y.com" });
   });
 });
 
@@ -296,7 +359,7 @@ describe("MailCompose size", () => {
     mockIPC(() => []);
     render(() => <MailCompose />);
     setComposing({ to: "", cc: "", subject: "", replyTo: null });
-    await screen.findByRole("textbox", { name: "To" });
+    await screen.findByRole("combobox", { name: "To" });
   };
 
   it("resizes from the corner and remembers the size", async () => {

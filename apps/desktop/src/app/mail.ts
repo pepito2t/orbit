@@ -5,6 +5,7 @@ import {
   type HandedFile,
   type MailAccountView,
   type Mailbox,
+  type MailContactView,
   type MailFolderView,
   type MailTarget,
   type MailUnread,
@@ -14,6 +15,7 @@ import {
 import { intlLocale, t } from "../i18n";
 import { settingAt, writeSetting } from "../settings/settings-file";
 import { openExternal } from "./links";
+import { pendingSaves } from "./pending-saves";
 import { persistedSet } from "./persisted-set";
 
 /** What the composer opens with; `null` keeps it closed. */
@@ -41,9 +43,103 @@ export interface ComposeInit {
   restored?: boolean;
   /** The scheduled message this edits: it leaves the outbox when this one is sent. */
   replacing?: string;
+  /** The local draft this composer saves to; a new one when missing. */
+  draftId?: string;
+  /** A message whose attachments are downloaded into the composer (a server draft taken up). */
+  filesFrom?: string;
+  /** Taken up from a formatted (HTML) draft: it goes out as plain text. */
+  formattingDropped?: boolean;
 }
 
 export const [composing, setComposing] = createSignal<ComposeInit | null>(null);
+
+export const SAVE_DELAY_MS = 1000;
+export const PUSH_DELAY_MS = 5000;
+
+/**
+ * A draft saved once edits pause for a second and, with `push`, copied to the server after
+ * five quiet seconds. Quitting the app saves what still waits.
+ */
+export function createAutosave(save: (push: boolean) => Promise<void>, push = true) {
+  let saveTimer: ReturnType<typeof setTimeout> | undefined;
+  let pushTimer: ReturnType<typeof setTimeout> | undefined;
+  const cancel = () => {
+    clearTimeout(saveTimer);
+    clearTimeout(pushTimer);
+    pendingSaves.delete(flush);
+  };
+  const flush = (): Promise<void> => {
+    cancel();
+    return save(false);
+  };
+  const touch = () => {
+    clearTimeout(saveTimer);
+    pendingSaves.add(flush);
+    saveTimer = setTimeout(() => {
+      pendingSaves.delete(flush);
+      void save(false);
+    }, SAVE_DELAY_MS);
+    if (!push) return;
+    clearTimeout(pushTimer);
+    pushTimer = setTimeout(() => void save(true), PUSH_DELAY_MS);
+  };
+  return { touch, flush, cancel };
+}
+
+/** One entry per recipient, split on commas, semicolons and new lines outside quotes. */
+export function splitRecipients(text: string): string[] {
+  const parts: string[] = [];
+  let current = "";
+  let quoted = false;
+  for (const char of text) {
+    if (char === '"') quoted = !quoted;
+    if (!quoted && (char === "," || char === ";" || char === "\n")) {
+      parts.push(current);
+      current = "";
+    } else current += char;
+  }
+  parts.push(current);
+  return parts.map((part) => part.trim()).filter(Boolean);
+}
+
+/** The address of `Name <address>`, or the entry itself. */
+export function recipientAddress(entry: string): string {
+  return (/<([^>]*)>\s*$/.exec(entry)?.[1] ?? entry).trim();
+}
+
+/** What a recipient chip shows: the name, else the address. */
+export function recipientLabel(entry: string): string {
+  const name = /^(.*?)\s*<[^>]*>\s*$/.exec(entry)?.[1]?.replace(/^"|"$/g, "").trim();
+  return name || recipientAddress(entry);
+}
+
+export function isValidRecipient(entry: string): boolean {
+  return /^[^\s@<>()",;:]+@[^\s@<>()",;:]+\.[^\s@<>()",;:]+$/.test(recipientAddress(entry));
+}
+
+/** Contacts (best first) matching what is typed, by the start of a word of their name or address. */
+export function suggestRecipients(
+  contacts: readonly MailContactView[],
+  typed: string,
+  chosen: readonly string[],
+  limit = 6,
+): MailContactView[] {
+  const query = typed.trim().toLowerCase();
+  if (!query) return [];
+  const taken = new Set(chosen.map((entry) => recipientAddress(entry).toLowerCase()));
+  const matches = (text: string | null | undefined) => {
+    const lower = text?.toLowerCase() ?? "";
+    return (
+      lower.startsWith(query) || lower.split(/[\s.@_+-]+/).some((word) => word.startsWith(query))
+    );
+  };
+  return contacts
+    .filter(
+      (contact) =>
+        !taken.has(contact.address) && (matches(contact.address) || matches(contact.name)),
+    )
+    .slice(0, limit);
+}
 
 /** A message to write from a `mailto:` link: its recipients, subject and body. */
 export function composeFromMailto(href: string): ComposeInit | null {
@@ -176,6 +272,24 @@ export function forwardOf(message: MailView): ComposeInit {
     quote: `\n\n${header.join("\n")}\n\n${message.body.trimEnd()}`,
     signed: true,
     forwarding: message.id,
+  };
+}
+
+/**
+ * A server draft taken up in the composer: its files are downloaded again (sending trashes the
+ * draft), and formatting it had is announced as lost rather than dropped silently.
+ */
+export function composeFromDraft(draft: MailView): ComposeInit {
+  return {
+    accountId: draft.account_id,
+    to: draft.to.map(formatAddress).join(", "),
+    cc: draft.cc.map(formatAddress).join(", "),
+    subject: draft.subject,
+    replyTo: null,
+    text: draft.body,
+    fromDraft: draft.id,
+    filesFrom: draft.attachments.length > 0 ? draft.id : undefined,
+    formattingDropped: !!draft.html,
   };
 }
 

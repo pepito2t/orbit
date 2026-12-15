@@ -33,4 +33,11 @@ export const FR_MAIL_SEND: Readonly<Record<string, string>> = {
   "Added below new mail, replies and forwards":
     "Ajoutée sous les nouveaux messages, réponses et transferts",
   "Reply all: {people}": "Répondre à tous : {people}",
+  "Couldn't save the draft.": "Impossible d'enregistrer le brouillon.",
+  Saved: "Enregistré",
+  "Discard draft": "Supprimer le brouillon",
+  "This draft had formatting: it is sent as plain text, as shown below.":
+    "Ce brouillon avait une mise en forme : il part en texte brut, tel qu'affiché ci-dessous.",
+  "Invalid address: {address}": "Adresse invalide : {address}",
+  Suggestions: "Suggestions",
 };

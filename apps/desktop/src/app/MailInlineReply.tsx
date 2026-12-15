@@ -21,9 +21,17 @@ import { Spinner } from "../ui/Feedback";
 import { iconButton, primaryButton } from "../ui/inputs";
 import { ready } from "./blocks";
 import { errorMessage } from "./errors";
-import { deliverMail, type HeldMail } from "./MailCompose";
+import { deliverMail, draftOf, type HeldMail } from "./MailCompose";
 import { SendLater } from "./MailSendLater";
-import { myAddresses, openingText, replyTarget, replyTo, setComposing } from "./mail";
+import {
+  type ComposeInit,
+  createAutosave,
+  myAddresses,
+  openingText,
+  replyTarget,
+  replyTo,
+  setComposing,
+} from "./mail";
 import { QUICK_REACTIONS } from "./messaging";
 import { showToast } from "./state";
 
@@ -36,15 +44,66 @@ export function MailInlineReply(props: { threadId: string; messages: MailView[] 
   const [accounts] = createResource(() => commands.mailAccounts());
   const [text, setText] = createSignal("");
   const [all, setAll] = createSignal(false);
-  // The box outlives a thread switch: what was typed must not go to the next conversation.
+
+  /** What was typed, for which conversation, waiting to be saved as that thread's draft. */
+  let typed: { thread: string; text: string; reply: ComposeInit | null } | null = null;
+  let writes: Promise<void> = Promise.resolve();
+  const saveTyped = (): Promise<void> => {
+    const pending = typed;
+    typed = null;
+    if (!pending) return writes;
+    writes = writes
+      .then(async () => {
+        const { thread, text: value, reply } = pending;
+        if (!value.trim()) await commands.discardMailDraft(thread);
+        else if (reply?.accountId) {
+          const mail = { init: reply, accountId: reply.accountId, to: reply.to, cc: reply.cc };
+          const draft = draftOf({
+            ...mail,
+            bcc: "",
+            subject: reply.subject,
+            text: value,
+            attachments: [],
+          });
+          await commands.saveMailDraft(thread, draft, JSON.stringify({ text: value }), true, false);
+        }
+      })
+      .catch((failure) => console.error("inline reply draft not saved", failure));
+    return writes;
+  };
+  const autosave = createAutosave(saveTyped, false);
+  /** Called on the user's own edits only: a thread switch or a send clears the box without them. */
+  const edit = (value: string) => {
+    setText(value);
+    typed = { thread: props.threadId, text: value, reply: init() };
+    autosave.touch();
+  };
+  const forget = () => {
+    setText("");
+    typed = { thread: props.threadId, text: "", reply: null };
+    void autosave.flush();
+  };
+  onCleanup(() => void autosave.flush());
+
+  // The box outlives a thread switch: what was typed is kept as that thread's draft, and the
+  // next conversation gets its own back.
   createEffect(
     on(
       () => props.threadId,
-      () => {
+      (thread) => {
+        void autosave.flush();
         setText("");
         setAll(false);
+        commands
+          .mailDraft(thread)
+          .then((state) => {
+            const kept = state ? (JSON.parse(state) as { text?: unknown }) : null;
+            if (typeof kept?.text === "string" && props.threadId === thread && text() === "") {
+              setText(kept.text);
+            }
+          })
+          .catch((failure) => console.error("inline reply draft not read", failure));
       },
-      { defer: true },
     ),
   );
   const [error, setError] = createSignal<string | null>(null);
@@ -103,7 +162,7 @@ export function MailInlineReply(props: { threadId: string; messages: MailView[] 
         at,
         setHeld,
       );
-      if (outcome === "done") setText("");
+      if (outcome === "done") forget();
     } catch (failure) {
       console.error("inline reply failed", failure);
       setError(errorMessage(failure, t("Couldn't send.")));
@@ -115,7 +174,7 @@ export function MailInlineReply(props: { threadId: string; messages: MailView[] 
   const expand = (attachments?: HandedFile[]) => {
     const reply = init();
     if (reply) setComposing({ ...reply, text: text(), attachments });
-    setText("");
+    forget();
   };
 
   /** Files go with the reply in the full composer, which holds attachments. */
@@ -134,7 +193,7 @@ export function MailInlineReply(props: { threadId: string; messages: MailView[] 
     setPicking(false);
     const start = box?.selectionStart ?? text().length;
     const end = box?.selectionEnd ?? start;
-    setText(text().slice(0, start) + emoji + text().slice(end));
+    edit(text().slice(0, start) + emoji + text().slice(end));
     queueMicrotask(() => {
       box?.focus();
       box?.setSelectionRange(start + emoji.length, start + emoji.length);
@@ -146,7 +205,7 @@ export function MailInlineReply(props: { threadId: string; messages: MailView[] 
     const at = box?.selectionEnd ?? text().length;
     const before = text().slice(0, at);
     const url = `${before === "" || /\s$/.test(before) ? "" : " "}https://`;
-    setText(before + url + text().slice(at));
+    edit(before + url + text().slice(at));
     queueMicrotask(() => {
       box?.focus();
       box?.setSelectionRange(at + url.length, at + url.length);
@@ -181,7 +240,7 @@ export function MailInlineReply(props: { threadId: string; messages: MailView[] 
             placeholder={t("Write a reply…")}
             rows={1}
             value={text()}
-            onInput={(event) => setText(event.currentTarget.value)}
+            onInput={(event) => edit(event.currentTarget.value)}
             class="min-h-6 resize-none bg-transparent text-text outline-none placeholder:text-muted"
           />
           <Show when={error()}>
