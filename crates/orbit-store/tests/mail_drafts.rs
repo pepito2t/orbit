@@ -181,6 +181,14 @@ async fn inline_replies_are_never_listed_or_pushed() {
             .unwrap()
             .inline
     );
+    assert_eq!(store.mail().held_counts().await.unwrap().drafts, 0);
+
+    store
+        .mail()
+        .save_draft(save(Uuid::now_v7(), me, "Plan"))
+        .await
+        .unwrap();
+    assert_eq!(store.mail().held_counts().await.unwrap().drafts, 1);
 }
 
 fn person(name: Option<&str>, address: &str) -> MailAddress {
