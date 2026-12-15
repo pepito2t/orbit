@@ -11,6 +11,7 @@ use tauri_plugin_opener::OpenerExt;
 use super::credentials::{credential_for, GoogleState};
 use super::sync::server_config;
 use super::{describe, MailSecrets};
+use crate::drop::{DroppedPaths, HandedFile};
 use crate::error::CommandError;
 
 /// Writes `data` as `dir/name`, or `dir/stem (2).ext` and up when a file has that name already;
@@ -156,6 +157,43 @@ pub async fn download_mail_attachment(
         tracing::warn!(%error, "couldn't reveal a saved attachment");
     }
     Ok(path.to_string_lossy().into_owned())
+}
+
+/// The attachments of `message`, downloaded again to be forwarded: allowed for sending, as the
+/// composer shows them.
+#[tauri::command]
+#[specta::specta]
+pub async fn forward_mail_files(
+    store: State<'_, Store>,
+    secrets: State<'_, MailSecrets>,
+    google_state: State<'_, GoogleState>,
+    dropped: State<'_, DroppedPaths>,
+    message: Uuid,
+) -> Result<Vec<HandedFile>, CommandError> {
+    let stored = store.mail().message(message).await?;
+    if stored.attachments.is_empty() {
+        return Ok(Vec::new());
+    }
+    let account = store.mail().account(stored.account_id).await?;
+    let credential = credential_for(&store, secrets.0.as_ref(), &google_state, &account)
+        .await
+        .map_err(CommandError::invalid)?;
+    // shortcut: left in the system temp folder for the OS to clean; delete after sending if it grows.
+    let dir = std::env::temp_dir()
+        .join("orbit-forward")
+        .join(Uuid::now_v7().to_string());
+    tokio::fs::create_dir_all(&dir).await?;
+    // shortcut: one IMAP fetch of the whole message per attachment; fetch once if forwards get slow.
+    let mut paths = Vec::with_capacity(stored.attachments.len());
+    for index in 0..stored.attachments.len() {
+        paths.push(save_attachment(&store, &credential, message, index, &dir).await?);
+    }
+    dropped.remember(&paths);
+    let mut files = Vec::with_capacity(paths.len());
+    for path in &paths {
+        files.push(crate::drop::describe(&dropped, &path.to_string_lossy()).await?);
+    }
+    Ok(files)
 }
 
 #[cfg(test)]

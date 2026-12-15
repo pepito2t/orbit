@@ -269,6 +269,7 @@ Content-Type: text/html; charset=utf-8\r\n\
                 address: "ana@orbit.test".into(),
             }],
             cc: Vec::new(),
+            bcc: Vec::new(),
             subject: "Files".into(),
             text: "Two files.".into(),
             in_reply_to: None,

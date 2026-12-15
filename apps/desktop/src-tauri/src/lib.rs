@@ -187,6 +187,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             mail::load_mail_bodies,
             mail::open_mail_thread,
             mail::attachments::download_mail_attachment,
+            mail::attachments::forward_mail_files,
             mail::archive_mail_thread,
             mail::set_sender_category,
             mail::clear_sender_category,

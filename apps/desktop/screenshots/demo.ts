@@ -2434,6 +2434,7 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
   load_mail_bodies: (args) => THREADS.find((entry) => entry.view.id === args.id)?.messages ?? [],
   open_mail_thread: () => null,
   download_mail_attachment: () => "/Users/alex/Downloads/launch-plan-v3.pdf",
+  forward_mail_files: () => [],
   snooze_mail_thread: () => null,
   google_client_settings: () => ({ client_id: "", has_secret: false, builtin: true }),
   detect_mail_servers: () => null,

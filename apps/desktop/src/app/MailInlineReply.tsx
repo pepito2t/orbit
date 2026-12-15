@@ -2,6 +2,7 @@ import { Popover } from "@kobalte/core/popover";
 import Smile from "lucide-solid/icons/face-slightly-smiling";
 import Link from "lucide-solid/icons/link";
 import Paperclip from "lucide-solid/icons/paperclip";
+import ReplyAll from "lucide-solid/icons/reply-all";
 import Timer from "lucide-solid/icons/timer";
 import {
   createEffect,
@@ -22,7 +23,7 @@ import { ready } from "./blocks";
 import { errorMessage } from "./errors";
 import { deliverMail, type HeldMail } from "./MailCompose";
 import { SendLater } from "./MailSendLater";
-import { replyTarget, replyTo, setComposing } from "./mail";
+import { myAddresses, openingText, replyTarget, replyTo, setComposing } from "./mail";
 import { QUICK_REACTIONS } from "./messaging";
 import { showToast } from "./state";
 
@@ -34,11 +35,15 @@ const SEND_KEYS = formatBinding("mod+enter", IS_MAC)
 export function MailInlineReply(props: { threadId: string; messages: MailView[] }): JSX.Element {
   const [accounts] = createResource(() => commands.mailAccounts());
   const [text, setText] = createSignal("");
+  const [all, setAll] = createSignal(false);
   // The box outlives a thread switch: what was typed must not go to the next conversation.
   createEffect(
     on(
       () => props.threadId,
-      () => setText(""),
+      () => {
+        setText("");
+        setAll(false);
+      },
       { defer: true },
     ),
   );
@@ -69,17 +74,14 @@ export function MailInlineReply(props: { threadId: string; messages: MailView[] 
     });
   });
 
-  const init = () => {
+  const answer = (everyone: boolean) => {
     const target = replyTarget(props.messages);
     const mine = ready(accounts);
-    return target && mine
-      ? replyTo(
-          target,
-          false,
-          mine.map((a) => a.email),
-        )
-      : null;
+    return target && mine ? replyTo(target, everyone, myAddresses(mine, props.messages)) : null;
   };
+  const init = () => answer(all());
+  /** Reply all adds someone: only then is the choice offered. */
+  const canReplyAll = () => !!answer(true)?.cc;
 
   const submit = async (at?: Date) => {
     const reply = init();
@@ -93,8 +95,9 @@ export function MailInlineReply(props: { threadId: string; messages: MailView[] 
           accountId: reply.accountId ?? "",
           to: reply.to,
           cc: reply.cc,
+          bcc: "",
           subject: reply.subject,
-          text: text(),
+          text: openingText({ ...reply, text: text() }, reply.accountId ?? ""),
           attachments: [],
         },
         at,
@@ -205,6 +208,21 @@ export function MailInlineReply(props: { threadId: string; messages: MailView[] 
             >
               <Link size={14} />
             </button>
+            <Show when={canReplyAll()}>
+              <button
+                type="button"
+                aria-label={t("Reply all")}
+                title={
+                  all() ? t("Reply all: {people}", { people: init()?.cc ?? "" }) : t("Reply all")
+                }
+                aria-pressed={all()}
+                onClick={() => setAll(!all())}
+                class={`${iconButton} size-7`}
+                classList={{ "bg-accent-soft text-accent": all() }}
+              >
+                <ReplyAll size={14} />
+              </button>
+            </Show>
             <Popover open={picking()} onOpenChange={setPicking} placement="top" gutter={4}>
               <Popover.Trigger
                 aria-label={t("Insert an emoji")}

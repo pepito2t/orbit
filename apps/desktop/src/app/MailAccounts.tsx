@@ -18,7 +18,7 @@ import { domainOf } from "./calendar";
 import { errorMessage } from "./errors";
 import { GuideLauncher } from "./Guide";
 import { openExternal } from "./links";
-import { UNDO_SEND, UNDO_SEND_CHOICES, undoSendSeconds } from "./mail";
+import { setSignature, signatureOf, UNDO_SEND, UNDO_SEND_CHOICES, undoSendSeconds } from "./mail";
 import { SENDER_PHOTOS, senderPhotosOn } from "./sender-photos";
 import { showSuccess } from "./state";
 import { relativeTime } from "./time-groups";
@@ -171,6 +171,28 @@ export function MailAccounts(): JSX.Element {
             )}
           </For>
         </ul>
+      </Show>
+
+      <Show when={accounts().length > 0}>
+        <div class="flex flex-col gap-2">
+          <h3 class="text-meta text-muted">{t("Signatures")}</h3>
+          <For each={accounts()}>
+            {(account) => (
+              <label class="flex flex-col gap-1 text-meta">
+                <span class="text-muted">{account.email}</span>
+                <textarea
+                  {...NO_TEXT_ASSIST}
+                  aria-label={t("Signature for {email}", { email: account.email })}
+                  placeholder={t("Added below new mail, replies and forwards")}
+                  rows={3}
+                  value={signatureOf(account.id)}
+                  onChange={(event) => setSignature(account.id, event.currentTarget.value)}
+                  class={`${field} min-h-16 resize-y py-1.5`}
+                />
+              </label>
+            )}
+          </For>
+        </div>
       </Show>
 
       <div class="flex flex-col gap-2">

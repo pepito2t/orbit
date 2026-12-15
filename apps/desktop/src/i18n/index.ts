@@ -7,7 +7,10 @@ export type Locale = "en" | "fr";
 export type LanguageChoice = "system" | Locale;
 
 // Keys whose English text is ambiguous carry their sense: "Archive (mailbox)" is the noun.
-const EN: Readonly<Record<string, string>> = { "Archive (mailbox)": "Archive" };
+const EN: Readonly<Record<string, string>> = {
+  "Archive (mailbox)": "Archive",
+  "Forward (mail)": "Forward",
+};
 const DICTIONARIES: Record<Locale, Readonly<Record<string, string>>> = { en: EN, fr: FR };
 
 function readChoice(): LanguageChoice {

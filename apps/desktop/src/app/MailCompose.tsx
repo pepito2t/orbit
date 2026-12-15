@@ -10,6 +10,7 @@ import {
   createSignal,
   For,
   type JSX,
+  on,
   onCleanup,
   onMount,
   Show,
@@ -36,6 +37,7 @@ import {
   composing,
   MAILTO_EVENT,
   OUTBOX_EVENT,
+  openingText,
   setComposing,
   undoSendSeconds,
 } from "./mail";
@@ -53,6 +55,7 @@ export interface Held {
   accountId: string;
   to: string;
   cc: string;
+  bcc: string;
   subject: string;
   text: string;
   attachments: HandedFile[];
@@ -86,6 +89,7 @@ export async function deliverMail(
     account_id: mail.accountId,
     to: mail.to,
     cc: mail.cc,
+    bcc: mail.bcc,
     subject: mail.subject,
     text: mail.text,
     reply_to: init.replyTo,
@@ -144,10 +148,15 @@ async function takeBackHeld(id: string): Promise<void> {
       accountId: kept.accountId,
       to: kept.to,
       cc: kept.cc,
+      bcc: kept.bcc,
       subject: kept.subject,
       text: kept.text,
       attachments: kept.attachments,
       restored: true,
+      // The text already holds the signature, the quote and the forwarded files.
+      signed: false,
+      quote: undefined,
+      forwarding: undefined,
     });
   } catch (failure) {
     showError(failure, t("Couldn't undo."));
@@ -167,23 +176,46 @@ export function MailCompose(): JSX.Element {
   const [accountId, setAccountId] = createSignal("");
   const [to, setTo] = createSignal("");
   const [cc, setCc] = createSignal("");
+  const [bcc, setBcc] = createSignal("");
+  const [showBcc, setShowBcc] = createSignal(false);
   const [subject, setSubject] = createSignal("");
   const [text, setText] = createSignal("");
   const [error, setError] = createSignal<string | null>(null);
   const [sending, setSending] = createSignal(false);
   const [attachments, setAttachments] = createSignal<HandedFile[]>([]);
   const [askingDiscard, setAskingDiscard] = createSignal(false);
+  const [fetching, setFetching] = createSignal(false);
+  /** What the composer filled in itself, to tell the user's edits from it. */
+  let opening = "";
+  let openingFiles = "";
+  const paths = (files: HandedFile[]) => files.map((file) => file.path).join("\n");
 
-  const attach = async (pending: Promise<HandedFile[]>) => {
+  const attach = async (pending: Promise<HandedFile[]>, init?: ComposeInit) => {
     try {
       const added = await pending;
+      if (init && composing() !== init) return;
       setAttachments((current) => [
         ...current,
         ...added.filter((file) => !current.some((entry) => entry.path === file.path)),
       ]);
+      if (init) openingFiles = paths(attachments());
     } catch (failure) {
       setError(errorMessage(failure, t("Couldn't attach the file.")));
     }
+  };
+
+  const fetchForwarded = async (init: ComposeInit, message: string) => {
+    setFetching(true);
+    try {
+      await attach(commands.forwardMailFiles(message), init);
+    } finally {
+      setFetching(false);
+    }
+  };
+
+  const fill = (value: string) => {
+    opening = value;
+    setText(value);
   };
 
   createEffect(() => {
@@ -191,12 +223,23 @@ export function MailCompose(): JSX.Element {
     if (!init) return;
     setTo(init.to);
     setCc(init.cc);
+    setBcc(init.bcc ?? "");
+    setShowBcc(!!init.bcc);
     setSubject(init.subject);
-    setText(init.text ?? "");
+    fill(openingText(init, init.accountId ?? ""));
     setError(null);
     setAttachments(init.attachments ?? []);
+    openingFiles = paths(init.attachments ?? []);
     setAccountId(init.accountId ?? "");
+    if (init.forwarding) void fetchForwarded(init, init.forwarding);
   });
+  // Another From account brings its own signature, unless the user already wrote.
+  createEffect(
+    on(accountId, (id) => {
+      const init = composing();
+      if (init?.signed && text() === opening) fill(openingText(init, id));
+    }),
+  );
   createEffect(() => {
     const first = ready(accounts)?.[0];
     if (!accountId() && first) setAccountId(first.id);
@@ -214,9 +257,10 @@ export function MailCompose(): JSX.Element {
       init.restored === true ||
       to() !== init.to ||
       cc() !== init.cc ||
+      bcc() !== (init.bcc ?? "") ||
       subject() !== init.subject ||
-      text() !== (init.text ?? "") ||
-      attachments().length > 0 ||
+      text() !== opening ||
+      paths(attachments()) !== openingFiles ||
       // Its scheduled original is gone: closing would lose the message.
       (init.replacing !== undefined && replaced.has(init.replacing))
     );
@@ -256,7 +300,7 @@ export function MailCompose(): JSX.Element {
   /** Sends, or with `at` schedules the message for then. */
   const submit = async (at?: Date) => {
     const init = composing();
-    if (!init || sending()) return;
+    if (!init || sending() || fetching()) return;
     if (!accountId()) {
       setError(t("Connect a mail account in Settings first."));
       return;
@@ -269,6 +313,7 @@ export function MailCompose(): JSX.Element {
           accountId: accountId(),
           to: to(),
           cc: cc(),
+          bcc: bcc(),
           subject: subject(),
           text: text(),
           attachments: attachments(),
@@ -294,7 +339,13 @@ export function MailCompose(): JSX.Element {
     <Dialog
       open={composing() !== null}
       onOpenChange={(open) => !open && requestClose()}
-      title={composing()?.replyTo ? t("Reply") : t("New message")}
+      title={
+        composing()?.replyTo
+          ? t("Reply")
+          : composing()?.forwarding
+            ? t("Forward (mail)")
+            : t("New message")
+      }
       class="relative flex flex-col p-4"
       style={dialogSize.style()}
       onHeaderDblClick={dialogSize.toggleMaximized}
@@ -363,15 +414,40 @@ export function MailCompose(): JSX.Element {
             class={`${headerInput} placeholder:text-muted`}
           />
         </label>
-        <label class={headerRow}>
-          <span class={headerLabel}>Cc</span>
-          <input
-            {...NO_TEXT_ASSIST}
-            value={cc()}
-            onInput={(event) => setCc(event.currentTarget.value)}
-            class={headerInput}
-          />
-        </label>
+        <div class={headerRow}>
+          <label class="flex h-full min-w-0 flex-1 items-center gap-3">
+            <span class={headerLabel}>Cc</span>
+            <input
+              {...NO_TEXT_ASSIST}
+              value={cc()}
+              onInput={(event) => setCc(event.currentTarget.value)}
+              class={headerInput}
+            />
+          </label>
+          <Show when={!showBcc()}>
+            <button
+              type="button"
+              onClick={() => setShowBcc(true)}
+              class="shrink-0 text-meta text-muted hover:text-text"
+            >
+              Bcc
+            </button>
+          </Show>
+        </div>
+        <Show when={showBcc()}>
+          <label class={headerRow}>
+            <span class={headerLabel} title={t("Hidden from the other recipients")}>
+              Bcc
+            </span>
+            <input
+              {...NO_TEXT_ASSIST}
+              autofocus={!bcc()}
+              value={bcc()}
+              onInput={(event) => setBcc(event.currentTarget.value)}
+              class={headerInput}
+            />
+          </label>
+        </Show>
         <label class={headerRow}>
           <span class={headerLabel}>{t("Subject")}</span>
           <input
@@ -383,12 +459,21 @@ export function MailCompose(): JSX.Element {
         </label>
         <textarea
           autofocus={!!composing()?.to}
+          ref={(element) => {
+            // Replies open with the cursor above the signature and the quote, not after them.
+            queueMicrotask(() => element.setSelectionRange(0, 0));
+          }}
           aria-label={t("Message")}
           placeholder={t("Your message")}
           value={text()}
           onInput={(event) => setText(event.currentTarget.value)}
           class="mt-1 min-h-24 flex-1 resize-none rounded-card border border-border bg-elev-2 p-3 text-text placeholder:text-muted focus:border-accent focus:outline-none"
         />
+        <Show when={fetching()}>
+          <p class="flex items-center gap-1.5 text-xs text-muted">
+            <Spinner /> {t("Attaching the forwarded files…")}
+          </p>
+        </Show>
         <Show when={attachments().length > 0}>
           <ul aria-label={t("Attachments")} class="flex flex-wrap gap-1.5 text-xs">
             <For each={attachments()}>
@@ -429,11 +514,11 @@ export function MailCompose(): JSX.Element {
             <Paperclip size={13} /> {t("Attach")}
           </button>
           <SendLater
-            disabled={sending()}
+            disabled={sending() || fetching()}
             onSchedule={scheduleAt}
             onPast={() => setError(t("Pick a time in the future."))}
           />
-          <button type="submit" disabled={sending()} class={primaryButton}>
+          <button type="submit" disabled={sending() || fetching()} class={primaryButton}>
             {sending() ? (
               <>
                 <Spinner /> {t("Sending…")}

@@ -1204,6 +1204,7 @@ mod fake_server_tests {
                 address: ME.into(),
             }],
             cc: Vec::new(),
+            bcc: Vec::new(),
             subject: "Pricing".into(),
             text: "The sheet.".into(),
             in_reply_to: None,

@@ -39,7 +39,7 @@ import { errorMessage } from "./errors";
 import { closeFocused, focusPane } from "./layout";
 import { MailMoveDialog } from "./MailMoveDialog";
 import { MailScheduled } from "./MailScheduled";
-import { MailThread, replyToThread, threadToCard } from "./MailThread";
+import { forwardThread, MailThread, replyToThread, threadToCard } from "./MailThread";
 import {
   collapsedRows,
   composeNew,
@@ -441,6 +441,7 @@ export function MailView(props: MailViewProps): JSX.Element {
           key: "R",
           run: () => void replyToThread(thread.id, true),
         },
+        { label: t("Forward (mail)"), key: "f", run: () => void forwardThread(thread.id) },
       ],
       [
         ...archive,

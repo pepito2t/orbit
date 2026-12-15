@@ -4,11 +4,16 @@ import type { MailAccountView, MailFolderRole, MailFolderView, MailView } from "
 import {
   composeFromMailto,
   folderLabel,
+  forwardOf,
   loadThreads,
   type MailEntry,
   mailEntries,
+  myAddresses,
+  openingText,
   placeTarget,
+  replyTarget,
   replyTo,
+  setSignature,
   threadMessages,
 } from "./mail";
 
@@ -68,6 +73,78 @@ describe("replyTo", () => {
       to: "ana@y.com",
       subject: "RE: Budget",
     });
+  });
+});
+
+describe("replies, forwards and signatures", () => {
+  afterEach(() => setSignature("a1", ""));
+
+  it("answers my mail sent only to myself to myself, not to nobody", () => {
+    const toSelf = message({
+      outgoing: true,
+      from: { name: null, address: "me@orbit.test" },
+      to: [{ name: null, address: "me@orbit.test" }],
+      cc: [],
+    });
+    expect(replyTo(toSelf, false, ["me@orbit.test"]).to).toBe("me@orbit.test");
+  });
+
+  it("treats an alias I sent from as me, in any case", () => {
+    const sent = message({
+      id: "m2",
+      outgoing: true,
+      from: { name: null, address: "Alias@Orbit.test" },
+      to: [{ name: null, address: "camille@x.ch" }],
+    });
+    const received = message({
+      to: [
+        { name: null, address: "alias@orbit.test" },
+        { name: null, address: "ana@y.com" },
+      ],
+    });
+    const mine = myAddresses([{ email: "Me@Orbit.test" }], [received, sent]);
+    expect(mine).toEqual(["me@orbit.test", "alias@orbit.test"]);
+    expect(replyTo(received, true, mine).cc).toBe("ana@y.com, leo@z.io");
+  });
+
+  it("answers the thread's last message, mine included, but never a draft", () => {
+    const received = message({ id: "r" });
+    const sent = message({ id: "s", outgoing: true });
+    const draft = message({ id: "d", outgoing: true, draft: true });
+    expect(replyTarget([received, sent, draft])?.id).toBe("s");
+  });
+
+  it("quotes the original under the reply, after the signature", () => {
+    setSignature("a1", "Thomas\n");
+    const reply = replyTo(message({ body: "Salut\n\n> avant" }), false, ["me@orbit.test"]);
+    const text = openingText({ ...reply, text: "Merci" }, "a1");
+    expect(text).toMatch(/^Merci\n\n-- \nThomas\n\nOn .+, Camille wrote:\n> Salut\n>\n>> avant$/);
+  });
+
+  it("forwards with Fwd:, no recipient, the original headers and its files", () => {
+    const original = message({ attachments: [{ name: "a.pdf", size: 3 }] });
+    const forward = forwardOf(original);
+    expect(forward).toMatchObject({
+      to: "",
+      subject: "Fwd: Budget",
+      forwarding: "m1",
+      replyTo: null,
+    });
+    expect(forward.quote).toContain("From: Camille <camille@x.ch>");
+    expect(forward.quote).toContain("To: me@orbit.test, ana@y.com");
+    expect(forward.quote).toContain("Cc: leo@z.io");
+    expect(forward.quote?.endsWith("\n\nSalut")).toBe(true);
+    expect(forwardOf(message({ subject: "FWD: Budget" })).subject).toBe("FWD: Budget");
+  });
+
+  it("adds no signature where none was written or none is wanted", () => {
+    expect(openingText({ to: "", cc: "", subject: "", replyTo: null, signed: true }, "a1")).toBe(
+      "",
+    );
+    setSignature("a1", "Thomas");
+    expect(openingText({ to: "", cc: "", subject: "", replyTo: null, text: "Hi" }, "a1")).toBe(
+      "Hi",
+    );
   });
 });
 
@@ -294,6 +371,7 @@ describe("composeFromMailto", () => {
       subject: "Hello there",
       text: "1+1=2",
       replyTo: null,
+      signed: true,
     });
   });
 

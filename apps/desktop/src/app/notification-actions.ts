@@ -3,7 +3,7 @@ import { t } from "../i18n";
 import { openAgent } from "./agents";
 import { addDays, localDay } from "./calendar";
 import { approve, rerunCi, setChangesAsked } from "./forge-actions";
-import { replyTo, setComposing } from "./mail";
+import { myAddresses, replyTarget, replyTo, setComposing } from "./mail";
 import { joinMeeting } from "./meetings";
 import { inMinutes, tomorrowAt } from "./reminders";
 import {
@@ -38,16 +38,10 @@ async function reply(thread: string): Promise<void> {
     commands.mailThread(thread),
     commands.mailAccounts(),
   ]);
-  const last = [...messages].reverse().find((message) => !message.outgoing) ?? messages.at(-1);
+  const last = replyTarget(messages);
   if (!last) return;
   openBlock(thread, false);
-  setComposing(
-    replyTo(
-      last,
-      false,
-      accounts.map((account) => account.email.toLowerCase()),
-    ),
-  );
+  setComposing(replyTo(last, false, myAddresses(accounts, messages)));
 }
 
 async function muteSender(sender: string): Promise<void> {
