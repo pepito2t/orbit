@@ -37,7 +37,7 @@ pub(super) async fn insert(
     invite: &MailInvite,
 ) -> Result<(), StoreError> {
     sqlx::query(
-        "INSERT INTO mail_invites (message_id, account_id, uid, occurrence, organizer, method,
+        "INSERT OR IGNORE INTO mail_invites (message_id, account_id, uid, occurrence, organizer, method,
              sequence, stamp, ics)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
@@ -75,6 +75,25 @@ impl SqliteMail {
         .bind(message.to_string())
         .fetch_optional(&self.pool)
         .await?)
+    }
+
+    /// Keeps the invitation found in a message stored before Orbit read them.
+    pub async fn add_invite(
+        &self,
+        account: Uuid,
+        message: Uuid,
+        invite: &MailInvite,
+    ) -> Result<(), StoreError> {
+        let mut transaction = self.pool.begin().await?;
+        insert(
+            &mut transaction,
+            &account.to_string(),
+            &message.to_string(),
+            invite,
+        )
+        .await?;
+        transaction.commit().await?;
+        Ok(())
     }
 
     pub async fn set_invite_answer(&self, message: Uuid, answer: &str) -> Result<(), StoreError> {

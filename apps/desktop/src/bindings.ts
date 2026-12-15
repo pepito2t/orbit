@@ -267,13 +267,13 @@ export const commands = {
 	searchMailServer: (query: string, options?: InvokeOptions) => __TAURI_INVOKE<MailServerSearch>("search_mail_server", { query }, options),
 	/**  Unsubscribes from the list that sent this message, with the one-click POST it offers. */
 	unsubscribeMail: (message: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("unsubscribe_mail", { message }, options),
-	/**
-	 *  The invitation a message carries; `None` for other mail, and for mail stored before Orbit
-	 *  read invitations.
-	 */
+	/**  The invitation a message carries; `None` for other mail. */
 	mailInvite: (message: string, options?: InvokeOptions) => __TAURI_INVOKE<InviteView_Serialize | null>("mail_invite", { message }, options),
-	/**  Answers an invitation ("accepted", "tentative" or "declined") and tells the organizer. */
-	answerMailInvite: (message: string, response: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("answer_mail_invite", { message, response }, options),
+	/**
+	 *  Answers an invitation ("accepted", "tentative" or "declined") and tells the organizer.
+	 *  `false`: the answer went, but the event could not be written in the account's calendar.
+	 */
+	answerMailInvite: (message: string, response: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("answer_mail_invite", { message, response }, options),
 	archiveMailThread: (id: string, archived: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("archive_mail_thread", { id, archived }, options),
 	/**
 	 *  "Always Signal / always Noise" for this sender, existing threads included. Returns the

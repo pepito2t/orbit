@@ -6,9 +6,9 @@ use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
 use std::time::Duration;
 
-use orbit_calendar::caldav::{DavClient, ICLOUD};
+use orbit_calendar::caldav::{DavClient, Resource, ICLOUD};
 use orbit_calendar::ical::{self, Author, Target};
-use orbit_calendar::{CalendarError, Event, EventInput};
+use orbit_calendar::{itip, CalendarError, Event, EventInput};
 use orbit_core::{OffsetDateTime, Uuid};
 use orbit_mail::autoconfig::{self, Servers};
 use orbit_mail::{check_smtp, connect, Credential, Security};
@@ -18,6 +18,7 @@ use orbit_store::Store;
 use serde::Serialize;
 use tauri::State;
 
+use crate::calendar::{Invitation, ToldBy};
 use crate::changes::mark_seen;
 use crate::error::CommandError;
 use crate::mail::credentials::AUTH_PASSWORD;
@@ -582,21 +583,15 @@ pub fn own_addresses(account: &MailAccount) -> Vec<String> {
     }
 }
 
-/// Answers the invitation with this UID in the account's CalDAV calendars. `false`, with
-/// nothing written, when the organizer must be told by mail: the event is in none of them, or
-/// the server does not send answers itself.
-pub async fn answer_by_uid(
+/// The event with this UID in the account's writable CalDAV calendars, and the calendar holding
+/// it; without one, the calendar a new event goes to.
+async fn locate_uid(
     store: &Store,
-    secrets: &dyn Secrets,
     account: &MailAccount,
+    client: &DavClient,
     uid: &str,
-    occurrence: Option<&str>,
-    response: &str,
-) -> Result<bool, CommandError> {
-    let (client, link) = client_for(account, secrets).map_err(CommandError::invalid)?;
-    if !client.schedules(&link.url).await.map_err(write_error)? {
-        return Ok(false);
-    }
+) -> Result<Option<(StoredCalendar, Option<Resource>)>, CommandError> {
+    let mut first = None;
     for calendar in store.calendar().calendars(Some(account.id)).await? {
         if !calendar.writable {
             continue;
@@ -605,19 +600,101 @@ pub async fn answer_by_uid(
             .find_by_uid(&calendar.remote_id, uid)
             .await
             .map_err(write_error)?;
-        let Some(resource) = found else {
-            continue;
-        };
-        let dav = DavCalendar {
-            calendar,
-            account: account.clone(),
-            client,
-            me: me(account, &link),
-        };
-        let target = occurrence.map_or(Target::Whole, Target::Occurrence);
-        return dav.answer(store, &resource.href, target, response).await;
+        if found.is_some() {
+            return Ok(Some((calendar, found)));
+        }
+        first.get_or_insert(calendar);
     }
-    Ok(false)
+    Ok(first.map(|calendar| (calendar, None)))
+}
+
+/// Answers an invitation in the account's CalDAV calendars, when the server tells the organizer
+/// itself: where the event is, else by adding it with the answer. Otherwise nothing is written.
+pub(crate) async fn answer_by_uid(
+    store: &Store,
+    secrets: &dyn Secrets,
+    account: &MailAccount,
+    invitation: &Invitation<'_>,
+    response: &str,
+) -> Result<ToldBy, CommandError> {
+    let (client, link) = client_for(account, secrets).map_err(CommandError::invalid)?;
+    if !client.schedules(&link.url).await.map_err(write_error)? {
+        return Ok(ToldBy::MailThenCopy);
+    }
+    let Some((calendar, found)) = locate_uid(store, account, &client, invitation.uid).await? else {
+        return Ok(ToldBy::Mail);
+    };
+    let dav = DavCalendar {
+        calendar,
+        account: account.clone(),
+        client,
+        me: me(account, &link),
+    };
+    let Some(resource) = found else {
+        if response == "declined" {
+            return Ok(ToldBy::Mail);
+        }
+        return dav.add(store, invitation, response).await;
+    };
+    if ical::is_silent(&resource.ics) {
+        return Ok(ToldBy::MailThenCopy);
+    }
+    let target = invitation
+        .occurrence
+        .map_or(Target::Whole, Target::Occurrence);
+    let told = dav.answer(store, &resource.href, target, response).await?;
+    Ok(if told { ToldBy::Calendar } else { ToldBy::Mail })
+}
+
+/// After an answer by mail: adds the event with that answer, or updates the copy Orbit added
+/// before, marked so that the server never answers too. An event put there by something else is
+/// left alone.
+pub(crate) async fn keep_copy(
+    store: &Store,
+    secrets: &dyn Secrets,
+    account: &MailAccount,
+    invitation: &Invitation<'_>,
+    response: &str,
+) -> Result<(), CommandError> {
+    let (client, link) = client_for(account, secrets).map_err(CommandError::invalid)?;
+    let Some((calendar, found)) = locate_uid(store, account, &client, invitation.uid).await? else {
+        return Ok(());
+    };
+    match &found {
+        Some(resource) if !ical::is_silent(&resource.ics) => return Ok(()),
+        None if response == "declined" => return Ok(()),
+        // Some servers may not know SCHEDULE-AGENT: one that answers by itself gets no new event
+        // once the mail is gone.
+        None if client.schedules(&link.url).await.map_err(write_error)? => {
+            return Err(CommandError::invalid("The calendar refused this event."))
+        }
+        _ => {}
+    }
+    let dav = DavCalendar {
+        calendar,
+        account: account.clone(),
+        client,
+        me: me(account, &link),
+    };
+    let ics = itip::caldav_copy(
+        invitation.ics,
+        found.as_ref().map(|resource| resource.ics.as_str()),
+        invitation.me,
+        response,
+        true,
+        OffsetDateTime::now_utc(),
+    )
+    .map_err(CommandError::internal)?;
+    let (href, etag) = match found {
+        Some(resource) => (resource.href, resource.etag),
+        None => (dav.new_href(&Uuid::now_v7().to_string()), None),
+    };
+    dav.client
+        .put(&href, &ics, etag.as_deref())
+        .await
+        .map_err(write_error)?;
+    dav.show_answer(store, &href, &ics).await;
+    Ok(())
 }
 
 fn write_error(error: CalendarError) -> CommandError {
@@ -628,6 +705,9 @@ fn write_error(error: CalendarError) -> CommandError {
             CommandError::invalid("This event no longer exists on the server.")
         }
         CalendarError::NotInvited => CommandError::invalid("You aren't invited to this event."),
+        CalendarError::PrivateCopy => CommandError::invalid(
+            "This calendar server can't send your answer: reply from the invitation email.",
+        ),
         CalendarError::Unauthorized | CalendarError::Forbidden | CalendarError::Insecure => {
             CommandError::invalid(describe_calendar(&error))
         }
@@ -683,6 +763,56 @@ impl DavCalendar {
         Ok(())
     }
 
+    fn new_href(&self, name: &str) -> String {
+        format!(
+            "{}/{name}.ics",
+            self.calendar.remote_id.trim_end_matches('/')
+        )
+    }
+
+    /// Adds an invitation with the user's answer, on a server that sends it to the organizer.
+    /// One request: some servers would already answer an event added without an answer.
+    async fn add(
+        &self,
+        store: &Store,
+        invitation: &Invitation<'_>,
+        response: &str,
+    ) -> Result<ToldBy, CommandError> {
+        let ics = itip::caldav_copy(
+            invitation.ics,
+            None,
+            invitation.me,
+            response,
+            false,
+            OffsetDateTime::now_utc(),
+        )
+        .map_err(CommandError::internal)?;
+        let href = self.new_href(&Uuid::now_v7().to_string());
+        match self.client.put(&href, &ics, None).await {
+            Ok(_) => {}
+            // Nothing was written, so nobody was told: the mail can go.
+            Err(error) if error.refused() => {
+                tracing::warn!(%error, "the calendar refused an invitation");
+                return Ok(ToldBy::MailThenCopy);
+            }
+            // Lost on the way: the server may have answered, so no mail.
+            Err(error) => return Err(write_error(error)),
+        }
+        self.show_answer(store, &href, &ics).await;
+        Ok(ToldBy::Calendar)
+    }
+
+    /// Stores an event just answered. The organizer is told by then: a local failure must not
+    /// make the user answer again.
+    async fn show_answer(&self, store: &Store, href: &str, ics: &str) {
+        if let Err(error) = self.keep(store, href, Some(ics)).await {
+            tracing::warn!(
+                ?error,
+                "answer not shown in the calendar until the next sync"
+            );
+        }
+    }
+
     pub async fn create(
         &self,
         store: &Store,
@@ -690,10 +820,7 @@ impl DavCalendar {
         notify: bool,
     ) -> Result<(), CommandError> {
         let uid = Uuid::now_v7().to_string();
-        let href = format!(
-            "{}/{uid}.ics",
-            self.calendar.remote_id.trim_end_matches('/')
-        );
+        let href = self.new_href(&uid);
         let ics = ical::new_resource(&uid, input, &self.author(notify), OffsetDateTime::now_utc())
             .map_err(CommandError::internal)?;
         self.client
@@ -772,6 +899,9 @@ impl DavCalendar {
         response: &str,
     ) -> Result<bool, CommandError> {
         let current = self.client.get(href).await.map_err(write_error)?;
+        if ical::is_silent(&current.ics) {
+            return Err(write_error(CalendarError::PrivateCopy));
+        }
         let Some(ics) = ical::set_response(
             &current.ics,
             target,
@@ -787,7 +917,7 @@ impl DavCalendar {
             .put(href, &ics, current.etag.as_deref())
             .await
             .map_err(write_error)?;
-        self.keep(store, href, Some(&ics)).await?;
+        self.show_answer(store, href, &ics).await;
         Ok(true)
     }
 
@@ -800,9 +930,7 @@ impl DavCalendar {
         series: bool,
     ) -> Result<(), CommandError> {
         if !can_respond(self.account.id) {
-            return Err(CommandError::invalid(
-                "This calendar server can't send your answer: reply from the invitation email.",
-            ));
+            return Err(write_error(CalendarError::PrivateCopy));
         }
         let (href, target) = Self::locate(stored, series);
         if self.answer(store, href, target, response).await? {
@@ -844,6 +972,8 @@ mod tests {
         bodies: Vec<String>,
         /// The server emails answers itself (RFC 6638).
         schedules: bool,
+        /// What writing answers instead of working.
+        refuse: Option<StatusCode>,
     }
 
     const EVENT: &str = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:e1\r\n\
@@ -875,17 +1005,33 @@ ATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:me@x.com\r\nEND:VEVENT\r\nEND:VCALENDAR\r\
             )),
             ("REPORT", "/home/work/") => {
                 fake.reports += 1;
-                xml(format!(
-                    "<d:response><d:href>/home/work/e1.ics</d:href><d:propstat><d:prop><d:getetag>\"1\"</d:getetag>\
-                     <c:calendar-data>{EVENT}</c:calendar-data></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>"
-                ))
+                let written = fake.puts.iter().cloned().zip(fake.bodies.iter().cloned());
+                let resources: HashMap<String, String> =
+                    std::iter::once(("/home/work/e1.ics".to_owned(), EVENT.to_owned()))
+                        .chain(written)
+                        .collect();
+                xml(resources
+                    .iter()
+                    .map(|(href, ics)| format!(
+                        "<d:response><d:href>{href}</d:href><d:propstat><d:prop><d:getetag>\"1\"</d:getetag>\
+                         <c:calendar-data>{ics}</c:calendar-data></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>"
+                    ))
+                    .collect())
             }
+            ("PUT", _) if fake.refuse.is_some() => Response::builder()
+                .status(fake.refuse.unwrap())
+                .body(Body::empty())
+                .unwrap(),
             ("PUT", _) => {
                 fake.puts.push(path);
                 fake.bodies.push(String::from_utf8(body.to_vec()).unwrap());
                 Response::builder().status(StatusCode::CREATED).body(Body::empty()).unwrap()
             }
-            ("GET", "/home/work/e1.ics") => Response::builder().body(Body::from(EVENT)).unwrap(),
+            ("GET", _) => {
+                let written = fake.puts.iter().rposition(|put| *put == path);
+                let ics = written.map_or(EVENT.to_owned(), |at| fake.bodies[at].clone());
+                Response::builder().body(Body::from(ics)).unwrap()
+            }
             ("OPTIONS", _) if fake.schedules => Response::builder()
                 .header("DAV", "1, calendar-access, calendar-auto-schedule")
                 .body(Body::empty())
@@ -894,15 +1040,22 @@ ATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:me@x.com\r\nEND:VEVENT\r\nEND:VCALENDAR\r\
         }
     }
 
-    #[tokio::test]
-    async fn an_invitation_is_answered_in_the_calendar_only_when_the_server_tells_the_organizer() {
-        let state = Arc::new(Mutex::new(Fake {
+    struct Dav {
+        fake: Arc<Mutex<Fake>>,
+        store: Store,
+        secrets: MemorySecrets,
+        account: MailAccount,
+    }
+
+    /// The account me@x.com on a fake server holding `EVENT`, synced once.
+    async fn dav_setup() -> Dav {
+        let fake = Arc::new(Mutex::new(Fake {
             ctag: "c1".into(),
             ..Fake::default()
         }));
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let base = format!("http://127.0.0.1:{}", listener.local_addr().unwrap().port());
-        let app = Router::new().fallback(handle).with_state(state.clone());
+        let app = Router::new().fallback(handle).with_state(fake.clone());
         tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
         let store = Store::in_memory().await.unwrap();
         let secrets = MemorySecrets::default();
@@ -921,26 +1074,199 @@ ATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:me@x.com\r\nEND:VEVENT\r\nEND:VCALENDAR\r\
         sync_account(&store, &secrets, &account, from, to)
             .await
             .unwrap();
+        Dav {
+            fake,
+            store,
+            secrets,
+            account,
+        }
+    }
 
-        let answer = async |account: &MailAccount, uid: &str| {
-            answer_by_uid(&store, &secrets, account, uid, None, "accepted")
+    /// An invitation `days` from now: only events near today are stored.
+    fn new_event(days: i64) -> String {
+        let day = (OffsetDateTime::now_utc() + time::Duration::days(days)).date();
+        let day = day.to_string().replace('-', "");
+        format!(
+            "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\nUID:new\r\n\
+             DTSTART:{day}T090000Z\r\nDTEND:{day}T100000Z\r\nSUMMARY:Kickoff\r\n\
+             ORGANIZER:mailto:boss@x.com\r\nATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:me@x.com\r\n\
+             END:VEVENT\r\nEND:VCALENDAR\r\n"
+        )
+    }
+
+    fn invitation<'a>(uid: &'a str, ics: &'a str) -> Invitation<'a> {
+        Invitation {
+            uid,
+            occurrence: None,
+            ics,
+            me: "me@x.com",
+        }
+    }
+
+    impl Dav {
+        async fn answer(&self, uid: &str, response: &str) -> Result<ToldBy, CommandError> {
+            let ics = new_event(1);
+            let invitation = invitation(uid, &ics);
+            answer_by_uid(
+                &self.store,
+                &self.secrets,
+                &self.account,
+                &invitation,
+                response,
+            )
+            .await
+        }
+
+        async fn keep_copy(&self, ics: &str, response: &str) -> Result<(), CommandError> {
+            let invitation = invitation("new", ics);
+            keep_copy(
+                &self.store,
+                &self.secrets,
+                &self.account,
+                &invitation,
+                response,
+            )
+            .await
+        }
+
+        fn bodies(&self) -> Vec<String> {
+            self.fake.lock().unwrap().bodies.clone()
+        }
+
+        async fn stored(&self, uid: &str) -> Vec<StoredEvent> {
+            let calendar = self.store.calendar();
+            calendar
+                .events_by_uid(self.account.id, uid, false)
                 .await
                 .unwrap()
-        };
-        assert!(!answer(&account, "e1").await, "the server tells nobody");
-        state.lock().unwrap().schedules = true;
-        assert!(!answer(&account, "elsewhere").await, "not in the calendar");
-        assert!(state.lock().unwrap().bodies.is_empty(), "nothing written");
+        }
+    }
 
-        assert!(answer(&account, "e1").await);
-        let bodies = state.lock().unwrap().bodies.clone();
+    #[tokio::test]
+    async fn an_invitation_is_answered_in_the_calendar_only_when_the_server_tells_the_organizer() {
+        let mut dav = dav_setup().await;
+        assert_eq!(
+            dav.answer("e1", "accepted").await.unwrap(),
+            ToldBy::MailThenCopy,
+            "the server tells nobody"
+        );
+        assert!(dav.bodies().is_empty(), "nothing written");
+
+        dav.fake.lock().unwrap().schedules = true;
+        assert_eq!(
+            dav.answer("e1", "accepted").await.unwrap(),
+            ToldBy::Calendar
+        );
+        let bodies = dav.bodies();
         assert_eq!(bodies.len(), 1);
         assert!(bodies[0].contains("PARTSTAT=ACCEPTED:mailto:me@x.com"));
 
-        account.email = "someone@else.com".into();
-        account.caldav.as_mut().unwrap().username = "someone@else.com".into();
-        assert!(!answer(&account, "e1").await, "not a guest there");
-        assert_eq!(state.lock().unwrap().bodies.len(), 1);
+        dav.account.email = "someone@else.com".into();
+        dav.account.caldav.as_mut().unwrap().username = "someone@else.com".into();
+        assert_eq!(
+            dav.answer("e1", "accepted").await.unwrap(),
+            ToldBy::Mail,
+            "not a guest there"
+        );
+        assert_eq!(dav.bodies().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn a_server_that_answers_gets_the_event_with_the_answer_and_no_mail_goes() {
+        let dav = dav_setup().await;
+        dav.fake.lock().unwrap().schedules = true;
+        assert_eq!(dav.answer("new", "declined").await.unwrap(), ToldBy::Mail);
+        assert!(dav.bodies().is_empty(), "declining adds nothing");
+
+        assert_eq!(
+            dav.answer("new", "tentative").await.unwrap(),
+            ToldBy::Calendar
+        );
+        let bodies = dav.bodies();
+        assert_eq!(bodies.len(), 1, "one request: one answer");
+        assert!(bodies[0].contains("PARTSTAT=TENTATIVE:mailto:me@x.com"));
+        assert!(!bodies[0].contains("SCHEDULE-AGENT") && !bodies[0].contains("METHOD"));
+        let stored = dav.stored("new").await;
+        assert_eq!(stored[0].event.response.as_deref(), Some("tentative"));
+
+        // Changing one's mind goes through the same event.
+        assert_eq!(
+            dav.answer("new", "declined").await.unwrap(),
+            ToldBy::Calendar
+        );
+        let fake = dav.fake.lock().unwrap();
+        assert_eq!(fake.puts[0], fake.puts[1]);
+    }
+
+    #[tokio::test]
+    async fn a_mail_goes_after_a_refused_event_but_not_after_a_lost_one() {
+        let dav = dav_setup().await;
+        dav.fake.lock().unwrap().schedules = true;
+        dav.fake.lock().unwrap().refuse = Some(StatusCode::FORBIDDEN);
+        assert_eq!(
+            dav.answer("new", "accepted").await.unwrap(),
+            ToldBy::MailThenCopy
+        );
+        dav.fake.lock().unwrap().refuse = None;
+        assert!(
+            dav.keep_copy(&new_event(1), "accepted").await.is_err(),
+            "said, and never written: this server would answer again"
+        );
+        assert!(dav.bodies().is_empty());
+
+        dav.fake.lock().unwrap().refuse = Some(StatusCode::BAD_GATEWAY);
+        assert!(dav.answer("new", "accepted").await.is_err());
+    }
+
+    #[tokio::test]
+    async fn after_a_mail_the_event_is_added_once_and_follows_later_answers() {
+        let dav = dav_setup().await;
+        dav.keep_copy(&new_event(1), "declined").await.unwrap();
+        assert!(dav.bodies().is_empty(), "declining adds nothing");
+
+        dav.keep_copy(&new_event(1), "accepted").await.unwrap();
+        dav.keep_copy(&new_event(2), "declined").await.unwrap();
+        {
+            let dtstart = |ics: &str| ics.split("DTSTART:").nth(1).unwrap()[..8].to_owned();
+            let fake = dav.fake.lock().unwrap();
+            assert_eq!(fake.puts.len(), 2);
+            assert_eq!(fake.puts[0], fake.puts[1], "the same event");
+            assert!(fake.bodies[0].contains("ORGANIZER;SCHEDULE-AGENT=CLIENT:mailto:boss@x.com"));
+            assert_ne!(dtstart(&fake.bodies[0]), dtstart(&fake.bodies[1]));
+            assert!(fake.bodies[1].contains("PARTSTAT=DECLINED:mailto:me@x.com"));
+        }
+        let stored = dav.stored("new").await;
+        assert_eq!(stored.len(), 1);
+        assert_eq!(stored[0].event.response.as_deref(), Some("declined"));
+
+        // Still a mail when the server starts to send answers: not for this copy.
+        dav.fake.lock().unwrap().schedules = true;
+        assert_eq!(
+            dav.answer("new", "accepted").await.unwrap(),
+            ToldBy::MailThenCopy
+        );
+        // Nor from the Calendar module, where no mail would go.
+        let calendar = stored[0].calendar_id;
+        let copy = dav_calendar(&dav.store, &dav.secrets, calendar).await;
+        let copy = copy.unwrap().unwrap();
+        let target = copy.answer(
+            &dav.store,
+            &stored[0].event.remote_id,
+            Target::Whole,
+            "accepted",
+        );
+        assert!(target.await.is_err());
+        assert_eq!(dav.bodies().len(), 2);
+    }
+
+    #[tokio::test]
+    async fn an_event_already_in_the_calendar_is_neither_doubled_nor_changed() {
+        let dav = dav_setup().await;
+        let event = invitation("e1", EVENT);
+        keep_copy(&dav.store, &dav.secrets, &dav.account, &event, "accepted")
+            .await
+            .unwrap();
+        assert!(dav.bodies().is_empty());
     }
 
     #[tokio::test]

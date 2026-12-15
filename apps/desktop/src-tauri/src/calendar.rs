@@ -5,10 +5,12 @@
 use std::sync::LazyLock;
 use std::time::Duration;
 
-use orbit_calendar::{CalendarClient, CalendarError, Endpoints, Event, EventInput, When};
+use orbit_calendar::{itip, CalendarClient, CalendarError, Endpoints, Event, EventInput, When};
 use orbit_core::{OffsetDateTime, Uuid};
 use orbit_mail::Credential;
-use orbit_store::calendar::{CalendarInfo, EventExtras, EventRow, StoredAttendee, StoredEvent};
+use orbit_store::calendar::{
+    CalendarInfo, EventExtras, EventRow, StoredAttendee, StoredCalendar, StoredEvent,
+};
 use orbit_store::mail::MailAccount;
 use orbit_store::Store;
 use serde::{Deserialize, Serialize};
@@ -730,6 +732,9 @@ fn offline(error: CalendarError) -> CommandError {
             CommandError::invalid("This event no longer exists in Google Calendar.")
         }
         CalendarError::NotInvited => CommandError::invalid("You aren't invited to this event."),
+        CalendarError::PrivateCopy => CommandError::invalid(
+            "This calendar server can't send your answer: reply from the invitation email.",
+        ),
         CalendarError::Protocol(detail) if detail.starts_with("invalid guest") => {
             CommandError::invalid("A guest address is invalid.")
         }
@@ -744,7 +749,7 @@ async fn calendar_and_token(
     app: &AppHandle,
     store: &Store,
     calendar: Uuid,
-) -> Result<(orbit_store::calendar::StoredCalendar, String), CommandError> {
+) -> Result<(StoredCalendar, String), CommandError> {
     let found = store
         .calendar()
         .calendars(None)
@@ -987,25 +992,37 @@ pub async fn respond_event(
     keep(&store, found.id, answered).await
 }
 
-/// Answers an invitation received by mail in the account's own calendar, which tells the
-/// organizer. `false`, with nothing changed, when the answer has to go by mail: no calendar
-/// for this account, or the event is not in it.
-pub(crate) async fn answer_by_uid(
+/// The invitation a mail carries, as the calendars need it.
+pub(crate) struct Invitation<'a> {
+    pub uid: &'a str,
+    pub occurrence: Option<&'a str>,
+    pub ics: &'a str,
+    /// The address the user answers with.
+    pub me: &'a str,
+}
+
+/// Who tells the organizer about an answer, decided before anything is sent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ToldBy {
+    /// The calendar server: the answer is written there, no mail goes.
+    Calendar,
+    /// A mail, and no calendar is concerned.
+    Mail,
+    /// A mail, then `keep_copy`.
+    MailThenCopy,
+}
+
+/// The account's own Google calendar, and what it takes to write there. Not the ones shared with
+/// the account: the guest there is someone else.
+async fn own_google_calendar(
     store: &Store,
     secrets: &dyn Secrets,
     google: &GoogleState,
     account: &MailAccount,
-    uid: &str,
-    occurrence: Option<&str>,
-    response: &str,
-) -> Result<bool, CommandError> {
-    if account.caldav.is_some() {
-        return providers::answer_by_uid(store, secrets, account, uid, occurrence, response).await;
-    }
+) -> Result<Option<(CalendarClient, String, StoredCalendar)>, CommandError> {
     if !has_calendar(account) {
-        return Ok(false);
+        return Ok(None);
     }
-    // Only the account's own calendar: in one shared with it, the guest is someone else.
     let Some(primary) = store
         .calendar()
         .calendars(Some(account.id))
@@ -1013,20 +1030,45 @@ pub(crate) async fn answer_by_uid(
         .into_iter()
         .find(|calendar| calendar.is_primary && calendar.writable)
     else {
-        return Ok(false);
+        return Ok(None);
     };
     let token = token_for(store, secrets, google, account)
         .await
         .map_err(CommandError::invalid)?;
-    let client = client()?;
+    let client = CalendarClient::new(&google.calendar).map_err(CommandError::internal)?;
+    Ok(Some((client, token, primary)))
+}
+
+/// Answers an invitation received by mail in the account's own calendar, when its server tells
+/// the organizer. Otherwise nothing is changed and the answer has to go by mail.
+pub(crate) async fn answer_by_uid(
+    store: &Store,
+    secrets: &dyn Secrets,
+    google: &GoogleState,
+    account: &MailAccount,
+    invitation: &Invitation<'_>,
+    response: &str,
+) -> Result<ToldBy, CommandError> {
+    if account.caldav.is_some() {
+        return providers::answer_by_uid(store, secrets, account, invitation, response).await;
+    }
+    let Some((client, token, primary)) =
+        own_google_calendar(store, secrets, google, account).await?
+    else {
+        return Ok(ToldBy::Mail);
+    };
     let found = client
-        .find_by_uid(&token, &primary.remote_id, uid, occurrence)
+        .find_by_uid(
+            &token,
+            &primary.remote_id,
+            invitation.uid,
+            invitation.occurrence,
+        )
         .await;
     let id = match found {
-        Ok(Some(id)) => id,
-        Ok(None) | Err(CalendarError::MissingScope | CalendarError::ApiDisabled) => {
-            return Ok(false)
-        }
+        Ok(Some(found)) if !found.private_copy => found.id,
+        Ok(_) => return Ok(ToldBy::MailThenCopy),
+        Err(CalendarError::MissingScope | CalendarError::ApiDisabled) => return Ok(ToldBy::Mail),
         Err(error) => return Err(offline(error)),
     };
     let answered = match client
@@ -1034,22 +1076,79 @@ pub(crate) async fn answer_by_uid(
         .await
     {
         Ok(answered) => answered,
-        Err(CalendarError::NotInvited | CalendarError::NotFound) => return Ok(false),
+        Err(CalendarError::NotInvited | CalendarError::NotFound) => return Ok(ToldBy::Mail),
         Err(error) => return Err(offline(error)),
     };
-    // Told for real from here: a local failure must not make the user answer again.
-    if !answered.recurrence.is_empty() {
+    show_answer(store, account, &primary, answered, invitation.uid, response).await;
+    Ok(ToldBy::Calendar)
+}
+
+/// Stores an event just answered. The organizer is told by then: a local failure must not make
+/// the user answer again.
+async fn show_answer(
+    store: &Store,
+    account: &MailAccount,
+    calendar: &StoredCalendar,
+    event: Event,
+    uid: &str,
+    response: &str,
+) {
+    if !event.recurrence.is_empty() {
         if let Err(error) = answer_stored(store, account, uid, response).await {
             tracing::warn!(%error, "answer not shown in the calendar until the next sync");
         }
     }
-    if let Err(error) = keep(store, primary.id, answered).await {
+    if let Err(error) = keep(store, calendar.id, event).await {
         tracing::warn!(
             ?error,
             "answer not shown in the calendar until the next sync"
         );
     }
-    Ok(true)
+}
+
+/// After an answer by mail: the event goes in the account's calendar with that answer, or the
+/// copy already there follows. Nobody is told. Declining adds nothing.
+pub(crate) async fn keep_copy(
+    store: &Store,
+    secrets: &dyn Secrets,
+    google: &GoogleState,
+    account: &MailAccount,
+    invitation: &Invitation<'_>,
+    response: &str,
+) -> Result<(), CommandError> {
+    if account.caldav.is_some() {
+        return providers::keep_copy(store, secrets, account, invitation, response).await;
+    }
+    let Some((client, token, primary)) =
+        own_google_calendar(store, secrets, google, account).await?
+    else {
+        return Ok(());
+    };
+    // Looked up again: the event can have come in while the mail went.
+    let found = client
+        .find_by_uid(
+            &token,
+            &primary.remote_id,
+            invitation.uid,
+            invitation.occurrence,
+        )
+        .await
+        .map_err(offline)?;
+    let copy = itip::google_copy(invitation.ics, invitation.me, response)
+        .map_err(CommandError::internal)?;
+    let written = match found {
+        Some(found) if !found.private_copy => return Ok(()),
+        Some(found) => {
+            client
+                .update_copy(&token, &primary.remote_id, &found.id, copy)
+                .await
+        }
+        None if response == "declined" => return Ok(()),
+        None => client.import(&token, &primary.remote_id, &copy).await,
+    }
+    .map_err(offline)?;
+    show_answer(store, account, &primary, written, invitation.uid, response).await;
+    Ok(())
 }
 
 /// Shows an answer to a whole series on its stored occurrences without waiting for the sync.

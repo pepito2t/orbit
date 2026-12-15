@@ -859,13 +859,13 @@ fn master_index(tree: &Tree<'_>) -> Result<usize, CalendarError> {
         .ok_or_else(|| bad("no event in the resource"))
 }
 
-fn prop_when(property: &Prop<'_>) -> Option<When> {
+pub(crate) fn prop_when(property: &Prop<'_>) -> Option<When> {
     let property: icalendar::Property = property.clone().into();
     DatePerhapsTime::from_property(&property).and_then(|at| when(&at).ok())
 }
 
 /// The key a RECURRENCE-ID names.
-fn override_key(node: &Node<'_>) -> Option<String> {
+pub(crate) fn override_key(node: &Node<'_>) -> Option<String> {
     prop_when(node.find_prop("RECURRENCE-ID")?).map(key)
 }
 
@@ -1171,7 +1171,12 @@ pub fn set_response(
 }
 
 /// Sets the user's PARTSTAT in one VEVENT; `false` when the user is not a guest there.
-fn answer_in(node: &mut Node<'static>, me: &[String], status: &str, now: OffsetDateTime) -> bool {
+pub(crate) fn answer_in(
+    node: &mut Node<'static>,
+    me: &[String],
+    status: &str,
+    now: OffsetDateTime,
+) -> bool {
     let Some(guest) = node.properties.iter_mut().find(|p| {
         p.name.as_str().eq_ignore_ascii_case("ATTENDEE") && me.contains(&address(p.val.as_str()))
     }) else {
@@ -1187,6 +1192,17 @@ fn answer_in(node: &mut Node<'static>, me: &[String], status: &str, now: OffsetD
     });
     set(node, prop("DTSTAMP", stamp(now), &[]));
     true
+}
+
+/// Whether the server leaves this invitation alone (RFC 6638 SCHEDULE-AGENT): an answer written
+/// in it reaches nobody. So are the copies Orbit adds after answering by mail.
+pub fn is_silent(ics: &str) -> bool {
+    owned(ics).is_ok_and(|tree| {
+        tree.components
+            .iter()
+            .filter_map(|node| param(node.find_prop("ORGANIZER")?, "SCHEDULE-AGENT"))
+            .any(|agent| !agent.eq_ignore_ascii_case("SERVER"))
+    })
 }
 
 /// Whether the resource holds the event with this UID.

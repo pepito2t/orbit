@@ -59,7 +59,7 @@ const invite: InviteView = {
   unknown_zone: null,
 };
 
-function show(change: Partial<InviteView>, answer: () => unknown = () => null) {
+function show(change: Partial<InviteView>, answer: () => unknown = () => true) {
   const answered: unknown[] = [];
   let current = { ...invite, ...change };
   mockIPC((command, args) => {
@@ -93,6 +93,18 @@ describe("MailInvite", () => {
     await waitFor(async () =>
       expect((await button("Accept")).getAttribute("aria-pressed")).toBe("true"),
     );
+  });
+
+  it("says when the answer went but the event could not be added", async () => {
+    show({}, () => false);
+    fireEvent.click(await button("Maybe"));
+    await waitFor(() =>
+      expect(toast()).toMatchObject({
+        tone: "info",
+        message: "Reply sent: Maybe. The event couldn't be added to your calendar.",
+      }),
+    );
+    expect((await button("Maybe")).getAttribute("aria-pressed")).toBe("true");
   });
 
   it("says when the answer could not be sent", async () => {

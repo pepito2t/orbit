@@ -85,8 +85,14 @@ export function MailInvite(props: { message: MailView }): JSX.Element {
   const answer = async (response: string, done: string) => {
     setSending(true);
     try {
-      await commands.answerMailInvite(props.message.id, response);
-      showToast(t("Reply sent: {answer}", { answer: t(done) }), "success");
+      const inCalendar = await commands.answerMailInvite(props.message.id, response);
+      if (inCalendar) showToast(t("Reply sent: {answer}", { answer: t(done) }), "success");
+      else
+        showToast(
+          t("Reply sent: {answer}. The event couldn't be added to your calendar.", {
+            answer: t(done),
+          }),
+        );
       notifyDataChanged();
     } catch (failure) {
       showError(failure, t("Couldn't send the reply."));
