@@ -33,4 +33,5 @@ export const FR_SHEETS: Readonly<Record<string, string>> = {
   "Couldn't create the sheet.": "Impossible de créer le tableur.",
   "Choose a notes folder in Settings › Data first.":
     "Choisis d'abord un dossier de notes dans Réglages › Données.",
+  "Open the link": "Ouvrir le lien",
 };

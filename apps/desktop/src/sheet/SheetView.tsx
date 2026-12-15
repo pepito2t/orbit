@@ -17,6 +17,7 @@ import {
 import { t } from "../i18n";
 import { copyText } from "../ui/clipboard";
 import { field, iconButton, NO_TEXT_ASSIST } from "../ui/inputs";
+import { OpenUrlButton } from "../ui/OpenUrlButton";
 import { RowMenu, type RowMenuItem } from "../ui/RowMenu";
 import { type CsvFile, parseCsv, parseTsv, toCsv, toTsv } from "./csv";
 import {
@@ -725,7 +726,7 @@ export function SheetView(props: {
                             data-cell={`${row()}:${col()}`}
                             data-row-key={`cell:${row()}:${col()}`}
                             role="gridcell"
-                            class={`flex shrink-0 items-center overflow-hidden border-r border-b border-border px-1.5 text-row whitespace-nowrap ${alignment(value())}`}
+                            class={`group flex shrink-0 items-center overflow-hidden border-r border-b border-border px-1.5 text-row whitespace-nowrap ${alignment(value())}`}
                             classList={{
                               "bg-selected": inRange(row(), col()),
                               "text-danger": value() instanceof FormulaError,
@@ -733,6 +734,7 @@ export function SheetView(props: {
                             style={{ width: `${widthOf(col())}px` }}
                           >
                             <span class="truncate">{formatValue(value())}</span>
+                            <OpenUrlButton value={value()} />
                           </div>
                         );
                       }}

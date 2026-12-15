@@ -7,6 +7,7 @@ import { commands } from "../bindings";
 import { t } from "../i18n";
 import { Chip } from "../ui/Chip";
 import { checkbox, menuContent, menuItem, NO_TEXT_ASSIST } from "../ui/inputs";
+import { OpenUrlButton } from "../ui/OpenUrlButton";
 import { ResizeHandle } from "../ui/ResizeHandle";
 import { RowMenu } from "../ui/RowMenu";
 import {
@@ -481,7 +482,7 @@ export function BaseTable(props: {
                                 if (column === "file.name") openNote(record.id);
                                 else startEditing(cell);
                               }}
-                              class="relative h-8 overflow-hidden border-r border-border px-2"
+                              class="group relative h-8 overflow-hidden border-r border-border px-2"
                               classList={{
                                 "outline outline-[1.5px] -outline-offset-[1.5px] outline-accent bg-selected":
                                   isActive(),
@@ -651,9 +652,12 @@ function CellValue(props: {
     );
   }
   return (
-    <span class="truncate" classList={{ "ml-auto tabular-nums": props.type === "number" }}>
-      {shownText(props.value, props.type)}
-    </span>
+    <>
+      <span class="truncate" classList={{ "ml-auto tabular-nums": props.type === "number" }}>
+        {shownText(props.value, props.type)}
+      </span>
+      <OpenUrlButton value={props.value} />
+    </>
   );
 }
 
