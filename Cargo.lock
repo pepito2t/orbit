@@ -4701,6 +4701,7 @@ dependencies = [
  "futures",
  "lettre",
  "mail-parser",
+ "orbit-core",
  "quick-xml",
  "rustls-platform-verifier",
  "thiserror 2.0.21",

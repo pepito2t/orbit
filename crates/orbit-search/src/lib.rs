@@ -18,7 +18,7 @@ use tantivy::snippet::SnippetGenerator;
 use tantivy::tokenizer::{
     AsciiFoldingFilter, LowerCaser, RemoveLongFilter, SimpleTokenizer, TextAnalyzer,
 };
-use tantivy::{doc, Index, IndexReader, IndexWriter, ReloadPolicy, TantivyDocument, Term};
+use tantivy::{doc, Index, IndexReader, IndexWriter, Order, ReloadPolicy, TantivyDocument, Term};
 use thiserror::Error;
 
 const TOKENIZER: &str = "orbit";
@@ -246,6 +246,36 @@ impl SearchIndex {
         // At equal relevance, the most recently changed first: the newest of similar mails.
         scored.sort_by(|a, b| b.0.total_cmp(&a.0).then(b.1.cmp(&a.1)));
         Ok(scored.into_iter().map(|(_, _, hit)| hit).collect())
+    }
+
+    /// Every block of `kind` matching `text` (same rules as [`Self::search`]), the most recently
+    /// changed first, up to `limit`: ids only, for a caller that filters them further.
+    pub fn matching_ids(
+        &self,
+        text: &str,
+        kind: BlockKind,
+        limit: usize,
+    ) -> Result<Vec<Uuid>, SearchError> {
+        let Some(text_query) = self.text_query(text) else {
+            return Ok(Vec::new());
+        };
+        let query = BooleanQuery::new(vec![
+            (Occur::Must, text_query),
+            (Occur::Must, self.term(self.fields.kind, kind.as_str())),
+        ]);
+        let searcher = self.reader.searcher();
+        let newest =
+            TopDocs::with_limit(limit.max(1)).order_by_fast_field::<i64>("updated", Order::Desc);
+        let mut ids = Vec::new();
+        for (_, address) in searcher.search(&query, &newest)? {
+            let document: TantivyDocument = searcher.doc(address)?;
+            let id = document
+                .get_first(self.fields.id)
+                .and_then(|value| value.as_str())
+                .and_then(|id| Uuid::parse_str(id).ok());
+            ids.extend(id);
+        }
+        Ok(ids)
     }
 
     /// Every word must match (the title weighs 3× the body). The last word also matches as a
@@ -623,6 +653,30 @@ mod tests {
             .map(|hit| hit.id)
             .collect();
         assert_eq!(ids, vec![newer.id, older.id]);
+    }
+
+    #[test]
+    fn matching_ids_are_of_one_kind_and_newest_first() {
+        let index = SearchIndex::in_memory().unwrap();
+        let mut older = block(BlockKind::MailThread, "Réunion", "", &[]);
+        older.updated_ms = 1_000;
+        let mut newer = block(BlockKind::MailThread, "Other", "La réunion de lundi", &[]);
+        newer.updated_ms = 2_000;
+        let doc = block(BlockKind::Doc, "Réunion", "", &[]);
+        index
+            .apply(&[older.clone(), newer.clone(), doc], &[])
+            .unwrap();
+        let ids = |limit| {
+            index
+                .matching_ids("reunion", BlockKind::MailThread, limit)
+                .unwrap()
+        };
+        assert_eq!(ids(10), [newer.id, older.id]);
+        assert_eq!(ids(1), [newer.id]);
+        assert!(index
+            .matching_ids(" ?! ", BlockKind::MailThread, 10)
+            .unwrap()
+            .is_empty());
     }
 
     #[test]

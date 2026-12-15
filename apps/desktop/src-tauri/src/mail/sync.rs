@@ -3,13 +3,13 @@
 
 use std::collections::HashSet;
 
-use orbit_core::{OffsetDateTime, Uuid};
+use orbit_core::{MailQuery, OffsetDateTime, Uuid};
 use orbit_mail::{
     append_message, batches, classify, connect, features, fetch_batch, find_by_message_id,
-    find_folders, gmail_copies, gmail_noise, list_changes, list_older, message_ids,
-    normalize_subject, parse_message, refetch, set_flag, thread_key, transfer, uid_validity,
-    Category, Credential, Features, FetchedMessage, FolderRole, FolderState, ImapSession,
-    MailError, MailFlag, RemoteMessage, Removed, Security, ServerConfig,
+    find_folders, gmail_copies, gmail_noise, list_changes, list_older, list_uids, message_ids,
+    normalize_subject, parse_message, refetch, search_folder, set_flag, thread_key, transfer,
+    uid_validity, Category, Credential, Features, FetchedMessage, FolderRole, FolderState,
+    ImapSession, MailError, MailFlag, RemoteMessage, Removed, SearchIn, Security, ServerConfig,
 };
 use orbit_store::mail::{
     Attached, Endpoint, FolderCursor, Gone, IncomingMail, MailAccount, MailAddress, MailFolder,
@@ -409,6 +409,9 @@ async fn sync_folder(
     else {
         return Ok(Vec::new());
     };
+    // Mail a search brought in lies below the listed range: it is asked about by UID.
+    let found_apart = store.mail().uids_below(account.id, name, from).await?;
+    let apart = list_uids(session, &found_apart, features.gmail).await?;
     let validity = listing.state.uid_validity;
     let renumbered = cursor.uid_validity != 0 && cursor.uid_validity != validity;
     if renumbered {
@@ -482,16 +485,7 @@ async fn sync_folder(
         store.mail().save_cursor(account.id, name, &saved).await?;
     }
 
-    let states: Vec<ServerState> = listing
-        .messages
-        .iter()
-        .map(|message| ServerState {
-            uid: message.uid,
-            seen: message.seen,
-            flagged: message.flagged,
-            labels: message.labels.clone(),
-        })
-        .collect();
+    let states = server_states(&listing.messages);
     let gone = match &listing.removed {
         Removed::Unlisted { from_uid } => Gone::Unlisted {
             from_uid: *from_uid,
@@ -502,6 +496,23 @@ async fn sync_folder(
         .mail()
         .reconcile(account.id, name, &states, gone)
         .await?;
+    // After a renumbering these UIDs mean nothing, and the whole folder was listed anyway.
+    if !found_apart.is_empty() && !renumbered {
+        let listed: HashSet<u32> = apart.iter().map(|message| message.uid).collect();
+        let lost: Vec<u32> = found_apart
+            .into_iter()
+            .filter(|uid| !listed.contains(uid))
+            .collect();
+        store
+            .mail()
+            .reconcile(
+                account.id,
+                name,
+                &server_states(&apart),
+                Gone::Vanished(&lost),
+            )
+            .await?;
+    }
     let newest = listing
         .messages
         .iter()
@@ -525,6 +536,18 @@ async fn sync_folder(
     };
     store.mail().save_cursor(account.id, name, &saved).await?;
     Ok(fresh)
+}
+
+fn server_states(messages: &[RemoteMessage]) -> Vec<ServerState> {
+    messages
+        .iter()
+        .map(|message| ServerState {
+            uid: message.uid,
+            seen: message.seen,
+            flagged: message.flagged,
+            labels: message.labels.clone(),
+        })
+        .collect()
 }
 
 /// Downloads one batch of `folder` and stores it. Returns the new unread incoming mail, and the
@@ -595,6 +618,11 @@ pub async fn fetch_older(
     folder: &MailFolder,
     count: usize,
 ) -> Result<usize, SyncError> {
+    // Lowered only once the whole page is in: a page cut short is asked for again.
+    store
+        .mail()
+        .pin_oldest_uid(account.id, &folder.name)
+        .await?;
     let Some(oldest) = store.mail().oldest_uid(account.id, &folder.name).await? else {
         return Ok(0);
     };
@@ -615,21 +643,181 @@ async fn older_into(
     count: usize,
 ) -> Result<usize, SyncError> {
     let features = features(session).await?;
-    let (validity, mut older) =
+    let (validity, older) =
         list_older(session, &folder.name, oldest, count, features.gmail).await?;
-    if validity != folder.cursor.uid_validity || older.is_empty() {
+    let Some(lowest) = older.first().map(|message| message.uid) else {
+        return Ok(0);
+    };
+    if validity != folder.cursor.uid_validity {
         return Ok(0);
     }
-    let attached = attach_known(store, session, account, folder, &older).await?;
+    let added = store_listed(store, session, account, folder, &features, older).await?;
+    store
+        .mail()
+        .lower_oldest_uid(account.id, &folder.name, lowest)
+        .await?;
+    Ok(added)
+}
+
+/// Stores these messages of `folder`, downloading those Orbit does not have from another folder.
+/// Returns how many are in.
+async fn store_listed(
+    store: &Store,
+    session: &mut ImapSession,
+    account: &MailAccount,
+    folder: &MailFolder,
+    features: &Features,
+    mut listed: Vec<RemoteMessage>,
+) -> Result<usize, SyncError> {
+    let attached = attach_known(store, session, account, folder, &listed).await?;
     let known: HashSet<u32> = attached.iter().map(|found| found.uid).collect();
-    older.retain(|message| !known.contains(&message.uid));
+    listed.retain(|message| !known.contains(&message.uid));
     let mut added = known.len();
-    for batch in batches(&older) {
+    for batch in batches(&listed) {
         let (_, returned) =
-            download_batch(store, session, account, folder, &features, &batch).await?;
+            download_batch(store, session, account, folder, features, &batch).await?;
         added += returned.len();
     }
     Ok(added)
+}
+
+/// What a search on the server matched.
+#[derive(Debug, Default)]
+pub struct ServerMatches {
+    pub threads: HashSet<Uuid>,
+    /// Some matches were left for another call.
+    pub more: bool,
+}
+
+/// Searches `folders` on the server (`None`: everywhere but trash, spam and drafts) and stores up
+/// to `count` of the matches Orbit does not have, the newest of each folder first. Asking again
+/// brings the next ones.
+pub async fn search_server(
+    store: &Store,
+    account: &MailAccount,
+    credential: &Credential,
+    query: &MailQuery,
+    folders: Option<&[MailFolder]>,
+    count: usize,
+) -> Result<ServerMatches, SyncError> {
+    let mut session = connect(&server_config(&account.imap, &account.username, credential)).await?;
+    let found = search_into(store, &mut session, account, query, folders, count).await;
+    if let Err(error) = session.logout().await {
+        tracing::debug!(%error, "IMAP logout failed");
+    }
+    found
+}
+
+async fn search_into(
+    store: &Store,
+    session: &mut ImapSession,
+    account: &MailAccount,
+    query: &MailQuery,
+    folders: Option<&[MailFolder]>,
+    count: usize,
+) -> Result<ServerMatches, SyncError> {
+    let features = features(session).await?;
+    let all = store.mail().folders(account.id).await?;
+    let mut matches = ServerMatches::default();
+    let mut left = count;
+    for (folder, place) in search_targets(&all, folders, features.gmail) {
+        match search_one(
+            store, session, account, query, folder, place, &features, left,
+        )
+        .await
+        {
+            Ok((stored, found)) => {
+                left = left.saturating_sub(stored);
+                matches.threads.extend(found.threads);
+                matches.more |= found.more;
+            }
+            Err(SyncError::Mail(error)) if error.is_refused() && folders.is_none() => {
+                tracing::warn!(%error, "mail folder not searched");
+            }
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(matches)
+}
+
+/// The folders to select and what to look for in each. On Gmail everything but spam and trash is
+/// in All Mail, where a folder is a condition of the search.
+fn search_targets<'a>(
+    all: &'a [MailFolder],
+    wanted: Option<&'a [MailFolder]>,
+    gmail: bool,
+) -> Vec<(&'a MailFolder, SearchIn<'a>)> {
+    let role = |folder: &'a MailFolder| folder.role.as_deref();
+    let all_mail = all
+        .iter()
+        .find(|folder| gmail && role(folder) == Some(ROLE_ARCHIVE));
+    let own_search = if gmail {
+        SearchIn::Gmail
+    } else {
+        SearchIn::Folder
+    };
+    let mut targets: Vec<(&MailFolder, SearchIn<'_>)> = match (wanted, all_mail) {
+        (None, Some(all_mail)) => vec![(all_mail, own_search)],
+        (None, None) => all
+            .iter()
+            .filter(|folder| !matches!(role(folder), Some(ROLE_TRASH | ROLE_JUNK | ROLE_DRAFTS)))
+            .map(|folder| (folder, own_search))
+            .collect(),
+        (Some(wanted), None) => wanted.iter().map(|folder| (folder, own_search)).collect(),
+        (Some(wanted), Some(all_mail)) => wanted
+            .iter()
+            .map(|folder| match role(folder) {
+                Some(ROLE_TRASH | ROLE_JUNK) => (folder, own_search),
+                Some(ROLE_INBOX) => (all_mail, SearchIn::GmailPlace("in:inbox")),
+                Some(ROLE_SENT) => (all_mail, SearchIn::GmailPlace("in:sent")),
+                Some(ROLE_DRAFTS) => (all_mail, SearchIn::GmailPlace("in:drafts")),
+                Some(ROLE_ARCHIVE) => (all_mail, SearchIn::GmailPlace("-in:inbox")),
+                _ => (all_mail, SearchIn::GmailLabel(&folder.name)),
+            })
+            .collect(),
+    };
+    // A folder never synced has no cursor to keep in step: its first sync comes first.
+    targets.retain(|(folder, _)| folder.selectable && folder.cursor.uid_validity != 0);
+    targets
+}
+
+/// Searches one folder; also returns how many messages it stored, at most `count`.
+#[allow(clippy::too_many_arguments)]
+async fn search_one(
+    store: &Store,
+    session: &mut ImapSession,
+    account: &MailAccount,
+    query: &MailQuery,
+    folder: &MailFolder,
+    place: SearchIn<'_>,
+    features: &Features,
+    count: usize,
+) -> Result<(usize, ServerMatches), SyncError> {
+    let name = folder.name.as_str();
+    let (validity, uids) = search_folder(session, name, query, place).await?;
+    if validity != folder.cursor.uid_validity {
+        return Ok((0, ServerMatches::default()));
+    }
+    let stored = store.mail().threads_at(account.id, name, &uids).await?;
+    let missing: Vec<u32> = uids
+        .into_iter()
+        .filter(|uid| !stored.contains_key(uid))
+        .collect();
+    let batch = &missing[missing.len().saturating_sub(count)..];
+    let mut matches = ServerMatches {
+        more: batch.len() < missing.len(),
+        threads: stored.into_values().collect(),
+    };
+    if batch.is_empty() {
+        return Ok((0, matches));
+    }
+    // Before anything is stored: cut short at any point, paging still starts above the hole.
+    store.mail().pin_oldest_uid(account.id, name).await?;
+    let listed = list_uids(session, batch, features.gmail).await?;
+    store_listed(store, session, account, folder, features, listed).await?;
+    let found = store.mail().threads_at(account.id, name, batch).await?;
+    matches.threads.extend(found.into_values());
+    Ok((batch.len(), matches))
 }
 
 fn is_gmail_draft(message: &RemoteMessage) -> bool {
@@ -1416,6 +1604,235 @@ mod fake_server_tests {
         // The next pass reconciles from the new oldest UID: nothing loaded is dropped.
         sync_account(&store, &account, &secret()).await.unwrap();
         assert_eq!(count(&store).await, total);
+    }
+
+    /// A synced inbox of `FIRST_SYNC_INBOX` recent messages above 10 older ones, on the server
+    /// only: UIDs 1 to 10, of which 3 says "needle".
+    async fn inbox_with_history(capabilities: &[&str]) -> (FakeServer, Store, MailAccount) {
+        let server = FakeServer::start(capabilities).await;
+        server.add_folder("Archive", &["\\Archive"]);
+        for n in 1..=FIRST_SYNC_INBOX + 10 {
+            let subject = if n == 3 {
+                "needle 3".to_owned()
+            } else {
+                format!("Mail {n}")
+            };
+            let raw = mail(&format!("{n}@x"), "ana@x.ch", &subject);
+            server.deliver("INBOX", &raw, &["\\Seen"], &[]);
+        }
+        let (store, account) = account_on(&server).await;
+        sync_account(&store, &account, &secret()).await.unwrap();
+        (server, store, account)
+    }
+
+    async fn inbox_of(store: &Store, account: &MailAccount) -> MailFolder {
+        store
+            .mail()
+            .folder(account.id, ROLE_INBOX)
+            .await
+            .unwrap()
+            .unwrap()
+    }
+
+    async fn find(
+        store: &Store,
+        account: &MailAccount,
+        query: &str,
+        count: usize,
+    ) -> ServerMatches {
+        let query = MailQuery::parse(query);
+        search_server(store, account, &secret(), &query, None, count)
+            .await
+            .unwrap()
+    }
+
+    async fn stored_uids(store: &Store, account: &MailAccount) -> Vec<u32> {
+        store
+            .mail()
+            .uids_below(account.id, "INBOX", u32::MAX)
+            .await
+            .unwrap()
+    }
+
+    #[tokio::test]
+    async fn mail_found_on_the_server_leaves_no_hole_in_older_mail() {
+        let (_server, store, account) = inbox_with_history(&["CONDSTORE"]).await;
+        let found = find(&store, &account, "needle", 50).await;
+        assert_eq!(found.threads.len(), 1);
+        assert!(!found.more);
+        assert_eq!(stored_uids(&store, &account).await[..2], [3, 11]);
+
+        // Paging goes on from 11, not from 3: 4 to 10 are not skipped.
+        let inbox = inbox_of(&store, &account).await;
+        let older = async |count| {
+            fetch_older(&store, &account, &secret(), &inbox, count)
+                .await
+                .unwrap()
+        };
+        assert_eq!(older(4).await, 4);
+        assert_eq!(stored_uids(&store, &account).await[..5], [3, 7, 8, 9, 10]);
+        // A pass in between keeps both the found message and where paging stands.
+        sync_account(&store, &account, &secret()).await.unwrap();
+        // This page holds the found message itself: paging goes past it.
+        assert_eq!(older(4).await, 4);
+        assert_eq!(older(4).await, 2);
+        assert_eq!(older(4).await, 0);
+        let every: Vec<u32> = (1..=210).collect();
+        assert_eq!(stored_uids(&store, &account).await, every);
+    }
+
+    #[tokio::test]
+    async fn a_page_cut_short_is_asked_for_again() {
+        let (_server, store, account) = inbox_with_history(&[]).await;
+        let inbox = inbox_of(&store, &account).await;
+        // As if the connection broke after the page's first batch, which holds its oldest mail.
+        store
+            .mail()
+            .pin_oldest_uid(account.id, "INBOX")
+            .await
+            .unwrap();
+        let config = server_config(&account.imap, &account.username, &secret());
+        let mut session = connect(&config).await.unwrap();
+        session.select("INBOX").await.unwrap();
+        let first = list_uids(&mut session, &[1, 2], false).await.unwrap();
+        store_listed(
+            &store,
+            &mut session,
+            &account,
+            &inbox,
+            &Features::default(),
+            first,
+        )
+        .await
+        .unwrap();
+        fetch_older(&store, &account, &secret(), &inbox, 10)
+            .await
+            .unwrap();
+        assert_eq!(stored_uids(&store, &account).await.len(), 210);
+    }
+
+    #[tokio::test]
+    async fn found_mail_follows_flags_and_deletions_of_the_server() {
+        for capabilities in [&["CONDSTORE"][..], &["CONDSTORE", "QRESYNC"], &[]] {
+            let (server, store, account) = inbox_with_history(capabilities).await;
+            let found = find(&store, &account, "needle", 50).await;
+            let thread = *found.threads.iter().next().unwrap();
+            server.set_flags("INBOX", 3, &["\\Seen", "\\Flagged"]);
+            sync_account(&store, &account, &secret()).await.unwrap();
+            let message = &store.mail().thread_messages(thread).await.unwrap()[0];
+            assert!(message.flagged, "{capabilities:?}");
+
+            server.expunge("INBOX", 3);
+            sync_account(&store, &account, &secret()).await.unwrap();
+            assert_eq!(
+                stored_uids(&store, &account).await[0],
+                11,
+                "{capabilities:?}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn a_renumbered_folder_keeps_paging_above_the_hole() {
+        let (server, store, account) = inbox_with_history(&[]).await;
+        find(&store, &account, "needle", 50).await;
+        // Renumbered in reverse order: the found message goes from 3 to 208.
+        server.renumber("INBOX");
+        sync_account(&store, &account, &secret()).await.unwrap();
+        for _ in 0..4 {
+            let inbox = inbox_of(&store, &account).await;
+            fetch_older(&store, &account, &secret(), &inbox, 100)
+                .await
+                .unwrap();
+        }
+        assert_eq!(stored_uids(&store, &account).await.len(), 210);
+    }
+
+    #[tokio::test]
+    async fn a_server_search_comes_in_batches_the_newest_first() {
+        let (_server, store, account) = inbox_with_history(&[]).await;
+        // Mail 1, 2, 4 to 10 are on the server only.
+        let first = find(&store, &account, "subject:mail from:ana", 5).await;
+        assert!(first.more);
+        assert_eq!(
+            stored_uids(&store, &account).await[..6],
+            [6, 7, 8, 9, 10, 11]
+        );
+        let second = find(&store, &account, "subject:mail from:ana", 5).await;
+        assert!(!second.more);
+        assert_eq!(second.threads.len(), 209, "those stored before count too");
+        assert_eq!(stored_uids(&store, &account).await[..4], [1, 2, 4, 5]);
+    }
+
+    #[tokio::test]
+    async fn found_mail_keeps_its_invitation_and_unsubscribe_link() {
+        let server = FakeServer::start(&[]).await;
+        let old = "Message-ID: <old@x>\r\nFrom: ana@x.ch\r\nTo: me@orbit.test\r\n\
+            Subject: needle\r\nDate: Mon, 7 Dec 2026 10:00:00 +0000\r\n\
+            List-Unsubscribe: <https://x.ch/leave>\r\n\
+            Content-Type: text/calendar; method=REQUEST; charset=utf-8\r\n\r\n\
+            BEGIN:VCALENDAR\r\nVERSION:2.0\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\nUID:e1@x\r\n\
+            DTSTAMP:20261207T100000Z\r\nDTSTART:20261210T100000Z\r\nDTEND:20261210T110000Z\r\n\
+            ORGANIZER:mailto:ana@x.ch\r\nATTENDEE:mailto:me@orbit.test\r\nSUMMARY:Review\r\n\
+            END:VEVENT\r\nEND:VCALENDAR\r\n";
+        server.deliver("INBOX", old.as_bytes(), &["\\Seen"], &[]);
+        for n in 1..=FIRST_SYNC_INBOX {
+            let raw = mail(&format!("{n}@x"), "ana@x.ch", &format!("Mail {n}"));
+            server.deliver("INBOX", &raw, &["\\Seen"], &[]);
+        }
+        let (store, account) = account_on(&server).await;
+        sync_account(&store, &account, &secret()).await.unwrap();
+        let found = find(&store, &account, "needle", 50).await;
+        let thread = *found.threads.iter().next().unwrap();
+        let message = &store.mail().thread_messages(thread).await.unwrap()[0];
+        assert!(message.unsubscribe.is_some());
+        assert!(store.mail().invite(message.id).await.unwrap().is_some());
+    }
+
+    #[tokio::test]
+    async fn gmail_is_searched_in_all_mail_with_its_own_syntax() {
+        let server = FakeServer::start(&["X-GM-EXT-1", "MOVE", "UIDPLUS"]).await;
+        server.add_folder("[Gmail]/All Mail", &["\\All"]);
+        server.add_folder("[Gmail]/Trash", &["\\Trash"]);
+        server.add_folder("Clients", &[]);
+        let wanted = mail("old@x", "ana@x.ch", "needle");
+        server.deliver("[Gmail]/All Mail", &wanted, &["\\Seen"], &["Clients"]);
+        for n in 1..=FIRST_SYNC_ALL_MAIL {
+            let raw = mail(&format!("{n}@x"), "ana@x.ch", &format!("Mail {n}"));
+            server.deliver("[Gmail]/All Mail", &raw, &["\\Seen"], &[]);
+        }
+        let (store, account) = account_on(&server).await;
+        sync_account(&store, &account, &secret()).await.unwrap();
+
+        server.clear_commands();
+        let folders = store.mail().folders(account.id).await.unwrap();
+        let clients: Vec<MailFolder> = folders
+            .into_iter()
+            .filter(|folder| folder.name == "Clients")
+            .collect();
+        let query = MailQuery::parse("needle");
+        let found = search_server(&store, &account, &secret(), &query, Some(&clients), 50)
+            .await
+            .unwrap();
+        assert_eq!(found.threads.len(), 1);
+        assert!(server
+            .commands()
+            .iter()
+            .any(|c| c == "UID SEARCH X-GM-LABELS \"Clients\" X-GM-RAW \"needle\""));
+        assert_eq!(
+            titles(&store, Mailbox::Folder, Some("Clients")).await,
+            ["needle"]
+        );
+    }
+
+    #[tokio::test]
+    async fn a_refused_search_of_a_named_folder_is_an_error() {
+        let (server, store, account) = inbox_with_history(&[]).await;
+        server.state.lock().unwrap().refuse_search = true;
+        let inbox = [inbox_of(&store, &account).await];
+        let query = MailQuery::parse("needle");
+        let refused = search_server(&store, &account, &secret(), &query, Some(&inbox), 50).await;
+        assert!(refused.is_err());
     }
 
     #[tokio::test]

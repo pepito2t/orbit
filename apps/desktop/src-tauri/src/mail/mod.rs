@@ -7,6 +7,7 @@ pub mod idle;
 pub mod invites;
 pub mod older;
 pub mod outbox;
+pub mod search;
 pub mod secrets;
 pub(crate) mod sync;
 pub mod unsubscribe;
@@ -24,7 +25,8 @@ use orbit_mail::{
 };
 use orbit_store::mail::{
     Endpoint, IncomingMail, MailAccount, MailAddress, MailAttachment, MailFolder, Place,
-    StoredMail, ROLE_ARCHIVE, ROLE_DRAFTS, ROLE_INBOX, ROLE_JUNK, ROLE_SENT, ROLE_TRASH,
+    StoredMail, ThreadSummary, ROLE_ARCHIVE, ROLE_DRAFTS, ROLE_INBOX, ROLE_JUNK, ROLE_SENT,
+    ROLE_TRASH,
 };
 use orbit_store::Store;
 use serde::{Deserialize, Serialize};
@@ -568,6 +570,31 @@ pub struct ThreadView {
     pub labels: Vec<String>,
     /// When a snoozed conversation comes back.
     pub snoozed_until: Option<String>,
+    /// The server name of one folder it is in: the inbox first, then the archive.
+    pub folder: Option<String>,
+}
+
+impl From<ThreadSummary> for ThreadView {
+    fn from(thread: ThreadSummary) -> Self {
+        ThreadView {
+            id: thread.id,
+            account_id: thread.account_id,
+            subject: thread.subject,
+            category: MailCategory::parse(&thread.category),
+            last_at: rfc3339(thread.last_at),
+            account_email: thread.account_email,
+            people: thread.people,
+            sender: thread.sender,
+            snippet: thread.snippet,
+            messages: thread.messages,
+            unread: thread.unread,
+            starred: thread.starred,
+            has_attachments: thread.has_attachments,
+            labels: thread.labels,
+            snoozed_until: thread.snoozed_until.map(rfc3339),
+            folder: thread.folder,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
@@ -863,26 +890,8 @@ pub async fn mail_threads(
         .mailbox_threads(mailbox.into(), account, folder.as_deref(), limit)
         .await?
         .into_iter()
-        .map(|thread| {
-            Ok(ThreadView {
-                id: thread.id,
-                account_id: thread.account_id,
-                subject: thread.subject,
-                category: MailCategory::parse(&thread.category),
-                last_at: rfc3339(thread.last_at),
-                account_email: thread.account_email,
-                people: thread.people,
-                sender: thread.sender,
-                snippet: thread.snippet,
-                messages: thread.messages,
-                unread: thread.unread,
-                starred: thread.starred,
-                has_attachments: thread.has_attachments,
-                labels: thread.labels,
-                snoozed_until: thread.snoozed_until.map(rfc3339),
-            })
-        })
-        .collect::<Result<Vec<_>, CommandError>>()?;
+        .map(ThreadView::from)
+        .collect::<Vec<_>>();
     if mailbox == Mailbox::Drafts {
         return drafts::with_local_drafts(&store, account, threads).await;
     }

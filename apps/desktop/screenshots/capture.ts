@@ -370,9 +370,12 @@ const SHOTS: Shot[] = [
     onDemand: true,
     prepare: async (page) => {
       // The list is virtualized: search brings the digest into view.
-      await page.getByRole("button", { name: "Search this list" }).click();
-      await page.getByRole("searchbox", { name: "Search this list" }).fill("analytics");
-      await page.getByRole("listbox", { name: "Inbox" }).getByText("Analytics Weekly").click();
+      await page.getByRole("button", { name: "Search mail" }).click();
+      await page.getByRole("searchbox", { name: "Search mail" }).fill("analytics");
+      await page
+        .getByRole("listbox", { name: "Search results" })
+        .getByText("Analytics Weekly")
+        .click();
       await visible(page.getByText("Load images"));
       await visible(
         page.frameLocator("iframe").getByText("Active workspaces grew for the fourth week"),
@@ -384,9 +387,12 @@ const SHOTS: Shot[] = [
     route: { type: "module", module: "mail" },
     onDemand: true,
     prepare: async (page) => {
-      await page.getByRole("button", { name: "Search this list" }).click();
-      await page.getByRole("searchbox", { name: "Search this list" }).fill("analytics");
-      await page.getByRole("listbox", { name: "Inbox" }).getByText("Analytics Weekly").click();
+      await page.getByRole("button", { name: "Search mail" }).click();
+      await page.getByRole("searchbox", { name: "Search mail" }).fill("analytics");
+      await page
+        .getByRole("listbox", { name: "Search results" })
+        .getByText("Analytics Weekly")
+        .click();
       await visible(page.getByText("Load images"));
       await page.getByRole("button", { name: "Reply", exact: true }).first().click();
       const message = page.getByRole("textbox", { name: "Message" });
@@ -424,6 +430,23 @@ const SHOTS: Shot[] = [
         .getByText("Design review: onboarding flow")
         .click();
       await visible(page.getByRole("button", { name: "Decline" }));
+    },
+  },
+  {
+    name: "mail-search",
+    route: { type: "module", module: "mail" },
+    onDemand: true,
+    storage: { "orbit.mail.place": JSON.stringify({ account: null, mailbox: "inbox" }) },
+    prepare: async (page) => {
+      await page.getByRole("button", { name: "Search mail" }).click();
+      await page.getByRole("searchbox", { name: "Search mail" }).fill("launch ");
+      const results = page.getByRole("listbox", { name: "Search results" });
+      await visible(results.getByText("Re: Launch date for Lumen 2.0"));
+      await page.getByRole("button", { name: "Search the server" }).click();
+      await visible(page.getByText("Nothing more on the server."));
+      await page.getByRole("button", { name: "Search filters" }).click();
+      await page.getByRole("menuitem", { name: "In folder" }).click();
+      await visible(page.getByRole("menuitem", { name: "Trash" }));
     },
   },
   {

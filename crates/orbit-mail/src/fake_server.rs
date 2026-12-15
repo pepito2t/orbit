@@ -40,6 +40,8 @@ pub struct Mailboxes {
     pub log: Vec<String>,
     /// UIDs whose content a body fetch leaves out, as a flaky server can.
     pub withheld: Vec<u32>,
+    /// Every content search is answered NO.
+    pub refuse_search: bool,
 }
 
 impl Mailboxes {
@@ -450,7 +452,24 @@ async fn serve(
             }
             continue;
         }
-        let reply = answer(&state, &mut session, tag, command);
+        let mut command = command.to_owned();
+        while let Some(size) = search_literal(&command) {
+            if writer.write_all(b"+ Ready\r\n").await.is_err() {
+                return;
+            }
+            let mut raw = vec![0; size];
+            if lines.get_mut().read_exact(&mut raw).await.is_err() {
+                return;
+            }
+            let Ok(Some(after)) = lines.next_line().await else {
+                return;
+            };
+            let open = command.rfind('{').unwrap_or_default();
+            command.truncate(open);
+            command.push_str(&quote(&String::from_utf8_lossy(&raw)));
+            command.push_str(&after);
+        }
+        let reply = answer(&state, &mut session, tag, &command);
         if writer.write_all(&reply).await.is_err() {
             return;
         }
@@ -458,6 +477,70 @@ async fn serve(
             return;
         }
     }
+}
+
+/// The literal's size when a `UID SEARCH` command stops at one: `… FROM {4}`.
+fn search_literal(command: &str) -> Option<usize> {
+    if !command.to_ascii_uppercase().starts_with("UID SEARCH ") {
+        return None;
+    }
+    let open = command.rfind('{')?;
+    command[open + 1..].strip_suffix('}')?.parse().ok()
+}
+
+/// Reads one search key and says whether the message has it.
+fn has_key(message: &FakeMessage, words: &mut std::slice::Iter<'_, String>, key: &str) -> bool {
+    let raw = &message.raw;
+    let line_has = |name: &str, value: &str| {
+        String::from_utf8_lossy(&header_of(raw))
+            .lines()
+            .any(|line| {
+                line.to_lowercase()
+                    .starts_with(&format!("{}:", name.to_lowercase()))
+                    && contains(line.as_bytes(), value)
+            })
+    };
+    let has_flag = |wanted: &str| message.flags.iter().any(|flag| flag == wanted);
+    let mut next = || words.next().cloned().unwrap_or_default();
+    match key {
+        "ALL" => true,
+        "UNSEEN" => !has_flag("\\Seen"),
+        "FLAGGED" => has_flag("\\Flagged"),
+        "TEXT" => contains(raw, &next()),
+        "FROM" | "TO" | "CC" | "SUBJECT" => line_has(key, &next()),
+        "HEADER" => {
+            let name = next();
+            line_has(&name, &next())
+        }
+        "X-GM-LABELS" => {
+            let label = next();
+            message.labels.contains(&label)
+        }
+        "X-GM-RAW" => next()
+            .split_whitespace()
+            .filter(|word| !word.contains(':'))
+            .all(|word| contains(raw, word.trim_matches('"'))),
+        "OR" => {
+            let first = next();
+            let left = has_key(message, words, &first);
+            let second = words.next().cloned().unwrap_or_default();
+            has_key(message, words, &second) | left
+        }
+        other => panic!("search key not handled: {other}"),
+    }
+}
+
+fn matches_search(message: &FakeMessage, keys: &[String]) -> bool {
+    let keys = match keys.first().map(String::as_str) {
+        Some("CHARSET") => &keys[2..],
+        _ => keys,
+    };
+    let mut words = keys.iter();
+    let mut all = true;
+    while let Some(key) = words.next() {
+        all &= has_key(message, &mut words, key);
+    }
+    all
 }
 
 /// The literal's size of an `APPEND folder (flags) {size}` command.
@@ -712,6 +795,9 @@ fn uid_command(
             }
             done(out);
         }
+        "SEARCH" if state.refuse_search => {
+            out.extend_from_slice(format!("{tag} NO search refused\r\n").as_bytes());
+        }
         "SEARCH" => {
             let query = words[1..].join(" ");
             let folder = state.folder(&selected).unwrap();
@@ -731,7 +817,12 @@ fn uid_command(
                     .map(|m| m.uid.to_string())
                     .collect()
             } else {
-                Vec::new()
+                folder
+                    .messages
+                    .iter()
+                    .filter(|m| matches_search(m, &words[1..]))
+                    .map(|m| m.uid.to_string())
+                    .collect()
             };
             out.extend_from_slice(format!("* SEARCH {}\r\n", found.join(" ")).as_bytes());
             done(out);

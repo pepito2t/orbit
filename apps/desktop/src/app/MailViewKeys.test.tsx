@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { MailAccountView, MailView as Message, ThreadView } from "../bindings";
 import { createKeymap } from "../keymap/keymap";
 import { writeSetting } from "../settings/settings-file";
+import { notifyDataChanged } from "./blocks";
 import { initialLayout } from "./layout";
 import { MailSidebar } from "./MailSidebar";
 import { MailView } from "./MailView";
@@ -66,6 +67,15 @@ const thread = (id: string, subject: string): ThreadView => ({
   labels: [],
 });
 
+const bills = {
+  account_id: account.id,
+  name: "Bills",
+  display: "Bills",
+  role: null,
+  selectable: true,
+  delimiter: "/",
+};
+
 const message = (threadId: string): Message => ({
   id: `${threadId}-m1`,
   account_id: account.id,
@@ -99,8 +109,15 @@ async function setup(options: { sidebar?: boolean } = {}) {
   mockIPC((command, args) => {
     calls.push({ command, args: args as Record<string, unknown> });
     if (command === "mail_accounts") return [account];
-    if (command === "mail_folders") return [];
+    if (command === "mail_folders") return [bills];
     if (command === "mail_threads") return [thread("t1", "Budget Q1"), thread("t2", "Promo")];
+    if (command === "search_mail") return [{ ...thread("t9", "Old invoice"), folder: "Bills" }];
+    if (command === "search_mail_server")
+      return {
+        threads: ["t8"],
+        more: false,
+        failures: [{ account: "other@orbit.test", message: "Timed out" }],
+      };
     if (command === "mail_thread") return [message((args as { id: string }).id)];
     if (command === "get_block") return { id: (args as { id: string }).id, title: "Budget Q1" };
     if (command === "trello_board") return { columns: [{ id: "l1", name: "Inbox" }], cards: [] };
@@ -492,18 +509,110 @@ describe("Mail selection", () => {
   });
 });
 
+/** Opens the search box, types `text` and waits for its results. */
+async function search(user: ReturnType<typeof userEvent.setup>, text: string) {
+  await user.keyboard("/");
+  const box = await screen.findByRole("searchbox", { name: "Search mail" });
+  await waitFor(() => expect(document.activeElement).toBe(box));
+  await user.type(box, text);
+  const results = await screen.findByRole("listbox", { name: "Search results" });
+  await waitFor(() => expect(results.textContent).toContain("Old invoice"));
+  return screen.getByRole("listbox", { name: "Search results" });
+}
+
 describe("Mail list search and boxes", () => {
-  it("/ opens the search, which ignores accents and case", async () => {
-    const { user, list } = await setup();
+  it("/ opens the search: results replace the list, Esc brings it back", async () => {
+    const { calls, user } = await setup();
+    const results = await search(user, "from:ana budget");
+    expect(results.textContent).toContain("Old invoice");
+    expect(results.textContent).not.toContain("Promo");
+    expect(called(calls, "search_mail").at(-1)?.args).toEqual({
+      query: "from:ana budget",
+      also: [],
+      limit: 500,
+    });
+    await user.keyboard("{Escape}");
+    const list = await screen.findByRole("listbox", { name: "Important" });
+    await waitFor(() => expect(list.textContent).toContain("Promo"));
+    expect(screen.queryByRole("searchbox")).toBeNull();
+  });
+
+  it("picking a mailbox leaves the search, even the one it started from", async () => {
+    const { user } = await setup({ sidebar: true });
+    const boxes = await screen.findByRole("listbox", { name: "Mailboxes" });
+    await user.click(within(boxes).getByText("Trash"));
+    await screen.findByRole("listbox", { name: "Trash" });
+    await search(user, "budget");
+    await user.click(within(boxes).getByText("Trash"));
+    await screen.findByRole("listbox", { name: "Trash" });
+    expect(screen.queryByRole("searchbox")).toBeNull();
+  });
+
+  it("the filter menu writes the operators", async () => {
+    const { calls, user } = await setup();
     await user.keyboard("/");
-    const search = await screen.findByRole("searchbox", { name: "Search this list" });
-    await waitFor(() => expect(document.activeElement).toBe(search));
-    await user.type(search, "PRÔMO");
-    await waitFor(() => expect(list.textContent).not.toContain("Budget Q1"));
-    expect(list.textContent).toContain("Promo");
-    await user.clear(search);
-    await user.type(search, "chiffres sont prets");
-    await waitFor(() => expect(list.textContent).toContain("Budget Q1"));
+    const box = await screen.findByRole<HTMLInputElement>("searchbox", { name: "Search mail" });
+    await user.type(box, "budget");
+    await user.click(screen.getByRole("button", { name: "Search filters" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Has attachments" }));
+    await waitFor(() => expect(document.activeElement).toBe(box));
+    expect(box.value).toBe("budget has:attachment ");
+    await user.click(screen.getByRole("button", { name: "Search filters" }));
+    await user.click(await screen.findByRole("menuitem", { name: "From…" }));
+    await waitFor(() => expect(document.activeElement).toBe(box));
+    await user.keyboard("ana");
+    expect(box.value).toBe("budget has:attachment from:ana");
+    await waitFor(() =>
+      expect(called(calls, "search_mail").at(-1)?.args.query).toBe(
+        "budget has:attachment from:ana",
+      ),
+    );
+  });
+
+  it("actions on a result start from the folder it is in, and undo puts it back there", async () => {
+    const { calls, user } = await setup();
+    const results = await search(user, "invoice");
+    await user.click(within(results).getByText("Old invoice"));
+    const reader = await screen.findByRole("article", { name: "Old invoice" });
+    expect(within(reader).getByText("Bills")).toBeTruthy();
+    results.focus();
+    await user.keyboard("e");
+    await waitFor(() =>
+      expect(called(calls, "move_mail_thread")[0]?.args).toEqual({
+        id: "t9",
+        from: { folder: "Bills" },
+        to: { role: "archive" },
+      }),
+    );
+    await waitFor(() => expect(toast()?.message).toBe("Thread archived"));
+    await undoLast();
+    expect(called(calls, "move_mail_thread").at(-1)?.args).toEqual({
+      id: "t9",
+      from: { role: "archive" },
+      to: { folder: "Bills" },
+    });
+  });
+
+  it("searches the server on request, lists what it matched and says which account failed", async () => {
+    const { calls, user } = await setup();
+    const results = await search(user, "invoice");
+    await user.click(within(results).getByRole("button", { name: "Search the server" }));
+    await waitFor(() => expect(called(calls, "search_mail").at(-1)?.args.also).toEqual(["t8"]));
+    expect(called(calls, "search_mail_server")[0]?.args).toEqual({ query: "invoice" });
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("other@orbit.test : Timed out");
+    // It can be asked again, for that account.
+    expect(await screen.findByRole("button", { name: "Search the server" })).toBeTruthy();
+  });
+
+  it("fresh data keeps the ticked threads", async () => {
+    const { user } = await setup();
+    await user.keyboard("x");
+    const bar = await screen.findByRole("toolbar", { name: "Selected threads" });
+    notifyDataChanged();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(bar.isConnected).toBe(true);
+    expect(bar.textContent).toContain("1 selected");
   });
 
   it("3 opens Starred, a list of every account's starred threads", async () => {

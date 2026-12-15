@@ -1,12 +1,12 @@
 #![allow(clippy::unwrap_used)] // Test helpers are not `#[test]` fns, so clippy.toml does not exempt them.
 
 use orbit_core::ports::BlockRepository;
-use orbit_core::{BlockKind, OffsetDateTime, Uuid};
+use orbit_core::{BlockKind, MailQuery, OffsetDateTime, Uuid};
 use orbit_store::mail::{
     Endpoint, FolderCursor, Gone, HeldCounts, IncomingMail, MailAccount, MailAddress, MailFolder,
-    MailInvite, Mailbox, MissingBody, Outcome, Place, ServerState, UnreadCount, ACTION_ANSWERED,
-    ACTION_MOVE, ACTION_SEEN, ACTION_STAR, ACTION_UNSTAR, ROLE_ARCHIVE, ROLE_INBOX, ROLE_JUNK,
-    ROLE_TRASH,
+    MailInvite, Mailbox, MissingBody, Outcome, Place, ServerState, ThreadSearch, UnreadCount,
+    ACTION_ANSWERED, ACTION_MOVE, ACTION_SEEN, ACTION_STAR, ACTION_UNSTAR, ROLE_ARCHIVE,
+    ROLE_INBOX, ROLE_JUNK, ROLE_TRASH,
 };
 use orbit_store::workspace::{home_feed, take_index_batch, ReadFilter};
 use orbit_store::Store;
@@ -2104,4 +2104,103 @@ async fn the_answer_to_an_invitation_is_kept() {
     let plain = mail(2, "p@x", "p@x", "camille@x.com", 0);
     let plain = store.mail().ingest(account, &plain).await.unwrap().unwrap();
     assert_eq!(store.mail().invite(plain.message_id).await.unwrap(), None);
+}
+
+async fn searched(store: &Store, input: &str, text_matches: Option<&[Uuid]>) -> Vec<String> {
+    let query = MailQuery::parse(input);
+    let midnight = |date: Option<time::Date>| date.map(|date| date.midnight().assume_utc());
+    let mut found: Vec<String> = store
+        .mail()
+        .search_threads(ThreadSearch {
+            query: &query,
+            text_matches,
+            since: midnight(query.after),
+            until: midnight(query.before),
+            also: &[],
+            limit: 50,
+        })
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|thread| thread.snippet.replace("message ", ""))
+        .collect();
+    found.sort();
+    found
+}
+
+#[tokio::test]
+async fn search_filters_combine_on_one_message() {
+    let (store, account) = setup().await;
+    with_folders(&store, account, &["Projects/Été"]).await;
+    let named = |name: &str, address: &str| MailAddress {
+        name: Some(name.into()),
+        address: address.into(),
+    };
+    // 2026-12-07, then a day later each.
+    let mut a = mail(1, "a@x", "a@x", "zoe@x.com", 0);
+    a.from = named("Zoé Martin", "zoe@x.com");
+    a.subject = "Réunion d'équipe".into();
+    a.attachments = vec![orbit_store::mail::MailAttachment {
+        name: "plan.pdf".into(),
+        size: None,
+    }];
+    let mut b = in_folder("Projects/Été", 2, "b@x", "b@x", 24 * 60);
+    b.cc = vec![named("Léo", "leo@x.com")];
+    b.seen = true;
+    b.flagged = true;
+    let c = in_folder("Trash", 3, "c@x", "c@x", 48 * 60);
+    let d = in_folder("Archive", 4, "d@x", "d@x", 72 * 60);
+    let mut ids = Vec::new();
+    for incoming in [a, b, c, d] {
+        let stored = store.mail().ingest(account, &incoming).await.unwrap();
+        ids.push(stored.unwrap().thread_id);
+    }
+
+    for (input, expected) in [
+        ("from:zoe", &["a@x"][..]),
+        ("from:\"zoé martin\" subject:REUNION", &["a@x"]),
+        ("from:zoe subject:budget", &[]),
+        ("to:leo", &["b@x"]),
+        ("to:me@orbit.test is:unread", &["a@x", "d@x"]),
+        ("has:attachment", &["a@x"]),
+        ("is:starred", &["b@x"]),
+        ("in:ete", &["b@x"]),
+        ("in:\"projects/été\"", &["b@x"]),
+        ("in:trash", &["c@x"]),
+        ("in:inbox in:archive", &["a@x", "d@x"]),
+        ("in:nowhere", &[]),
+        ("account:thomas", &["a@x", "b@x", "d@x"]),
+        ("account:other", &[]),
+        ("after:2026-12-08", &["b@x", "d@x"]),
+        ("after:2026-12-08 before:2026-12-09", &["b@x"]),
+        ("before:2026-12-08", &["a@x"]),
+        ("from:", &[]),
+    ] {
+        assert_eq!(searched(&store, input, None).await, expected, "{input}");
+    }
+    let text = [ids[0], ids[2]];
+    assert_eq!(
+        searched(&store, "words", Some(&text)).await,
+        ["a@x"],
+        "the trashed one is left out"
+    );
+    assert!(searched(&store, "words is:starred", Some(&text))
+        .await
+        .is_empty());
+
+    let query = MailQuery::parse("in:nowhere");
+    let also = store
+        .mail()
+        .search_threads(ThreadSearch {
+            query: &query,
+            text_matches: None,
+            since: None,
+            until: None,
+            also: &ids[3..],
+            limit: 50,
+        })
+        .await
+        .unwrap();
+    assert_eq!(also.len(), 1, "what the server matched is always listed");
+    assert_eq!(also[0].folder.as_deref(), Some("Archive"));
 }

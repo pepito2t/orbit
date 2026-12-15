@@ -14,6 +14,7 @@ import { FR_HOME } from "./fr-home";
 import { FR_MAIL } from "./fr-mail";
 import { FR_MAIL_FOLDERS } from "./fr-mail-folders";
 import { FR_MAIL_INVITE } from "./fr-mail-invite";
+import { FR_MAIL_SEARCH } from "./fr-mail-search";
 import { FR_MAIL_SELECT } from "./fr-mail-select";
 import { FR_MAIL_SEND } from "./fr-mail-send";
 import { FR_MEETING_NOTES } from "./fr-meeting-notes";
@@ -64,6 +65,7 @@ export const FR: Readonly<Record<string, string>> = {
   ...FR_WHATSAPP,
   ...FR_MAIL,
   ...FR_MAIL_INVITE,
+  ...FR_MAIL_SEARCH,
   ...FR_MAIL_SELECT,
   ...FR_MAIL_FOLDERS,
   ...FR_MAIL_SEND,

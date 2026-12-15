@@ -5,6 +5,7 @@ mod doc;
 mod error;
 mod kanban;
 mod link;
+mod mail_query;
 pub mod ports;
 mod property;
 mod summary;
@@ -20,6 +21,7 @@ pub use kanban::{
     KanbanMember,
 };
 pub use link::Link;
+pub use mail_query::{MailQuery, QueryText};
 pub use property::{Property, PropertyValue};
 pub use summary::BlockSummary;
 pub use tag::Tag;

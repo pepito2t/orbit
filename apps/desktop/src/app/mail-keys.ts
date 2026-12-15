@@ -21,7 +21,7 @@ const MAIL_KEYS = [
   ["card", "Create Trello card", ["t"]],
   ["select", "Select / unselect the thread", ["x"]],
   ["selectAll", "Select all threads", []],
-  ["search", "Search this list", ["/"]],
+  ["search", "Search mail", ["/"]],
   ["newMail", "New mail", ["c"]],
   ["next", "Next thread", ["j"]],
   ["previous", "Previous thread", ["k"]],

@@ -255,6 +255,16 @@ export const commands = {
 	 *  account. Returns how many messages were added; 0 means the server has nothing older.
 	 */
 	loadOlderMail: (mailbox: Mailbox, account: string | null, folder: string | null, options?: InvokeOptions) => __TAURI_INVOKE<number>("load_older_mail", { mailbox, account, folder }, options),
+	/**
+	 *  Conversations stored on this device that match `query`, newest first, plus `also`: those the
+	 *  mail server matched.
+	 */
+	searchMail: (query: string, also: string[], limit: number | null, options?: InvokeOptions) => __TAURI_INVOKE<ThreadView_Serialize[]>("search_mail", { query, also, limit }, options),
+	/**
+	 *  Searches the mail servers of the accounts `query` concerns, all at once, and downloads a batch
+	 *  of the matches this device does not have. An account that fails is reported, the others count.
+	 */
+	searchMailServer: (query: string, options?: InvokeOptions) => __TAURI_INVOKE<MailServerSearch>("search_mail_server", { query }, options),
 	/**  Unsubscribes from the list that sent this message, with the one-click POST it offers. */
 	unsubscribeMail: (message: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("unsubscribe_mail", { message }, options),
 	/**
@@ -2308,7 +2318,20 @@ export type MailHeldCounts = {
 	drafts: number,
 };
 
+export type MailSearchFailure = {
+	account: string,
+	message: string,
+};
+
 export type MailSecurity = "tls" | "starttls" | "plain";
+
+export type MailServerSearch = {
+	/**  The conversations the servers matched, now stored. */
+	threads: string[],
+	/**  Matches are left to download: the same search brings the next ones. */
+	more: boolean,
+	failures: MailSearchFailure[],
+};
 
 /**  Incoming and outgoing servers found for an address. */
 export type MailServersView = MailServersView_Serialize | MailServersView_Deserialize;
@@ -3475,6 +3498,8 @@ export type ThreadView_Deserialize = {
 	labels: string[],
 	/**  When a snoozed conversation comes back. */
 	snoozed_until?: string | null,
+	/**  The server name of one folder it is in: the inbox first, then the archive. */
+	folder?: string | null,
 };
 
 export type ThreadView_Serialize = {
@@ -3495,6 +3520,8 @@ export type ThreadView_Serialize = {
 	labels: string[],
 	/**  When a snoozed conversation comes back. */
 	snoozed_until: string | null,
+	/**  The server name of one folder it is in: the inbox first, then the archive. */
+	folder: string | null,
 };
 
 /**
