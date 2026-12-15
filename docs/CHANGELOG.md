@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Fix: opening a merge in the Git history shows the files and changes it brought in, instead of an empty panel. The history follows the mockup: round blue branch badges, a "merge" badge, aligned columns, and beside an open commit only the graph, subject, author picture and date. The graph's main line no longer breaks where another branch merged it.
+- Fix: "Summarize my unread mail" works. The agent can now look for the unread mail of the inbox. When the assistant isn't allowed to read mail (or the calendar, for "Plan my day"), the suggestion says so with an Allow button, and the agent says where to allow it instead of asking you to paste your mail.
 - **Double-click a repository to open it.** In the Git sidebar, a double click (or Enter) on a local repository opens its history; one click shows its changes. On a GitHub or GitLab repository it opens the folder on this computer, or the web page when there is none. The actions stay on right-click and `a`.
 - Fix: in the Notes sidebar, a long list of Trello boards no longer draws over the folders below it; the sidebar scrolls.
 - **Mentions only, for WhatsApp and Telegram.** Settings › Notifications now offers All, Mentions or Off for both. Mentions keeps private messages and, in groups, what names you (or everyone) and the replies to your messages. "Fine-tune" has the two kinds apart. An app you had turned off stays off.

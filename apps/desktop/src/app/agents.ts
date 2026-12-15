@@ -27,6 +27,19 @@ const PROVIDER_KEY = "orbit.agent.provider";
 export const lastProvider = (): string | null => localStorage.getItem(PROVIDER_KEY);
 export const rememberProvider = (id: string): void => localStorage.setItem(PROVIDER_KEY, id);
 
+export interface Suggestion {
+  text: string;
+  /** What the provider has to be allowed to read to answer it. */
+  needs?: "reads_mail" | "reads_calendar";
+}
+
+/** What a new conversation suggests to ask. */
+export const starters = (): Suggestion[] => [
+  { text: t("Summarize my unread mail"), needs: "reads_mail" },
+  { text: t("Plan my day"), needs: "reads_calendar" },
+  { text: t("What's due this week?") },
+];
+
 /** The user's day and time zone: "this week" means theirs. */
 export function clock(now = new Date()): ClientClock {
   const pad = (value: number) => String(value).padStart(2, "0");

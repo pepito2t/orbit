@@ -2265,6 +2265,7 @@ impl SqliteMail {
         since: Option<OffsetDateTime>,
         until: Option<OffsetDateTime>,
         text: Option<&str>,
+        unread: bool,
         limit: u32,
     ) -> Result<Vec<StoredMail>, StoreError> {
         // SQLite's lower() is ASCII-only: text is matched here, folded, page by page.
@@ -2286,6 +2287,11 @@ impl SqliteMail {
                    AND (?1 IS NULL OR m.sent_at >= ?1)
                    AND (?2 IS NULL OR m.sent_at < ?2)
                    AND (?3 IS NULL OR m.sent_at < ?3 OR (m.sent_at = ?3 AND m.id > ?4))
+                   AND (?6 = 0 OR (m.seen = 0 AND m.outgoing = 0 AND t.snoozed_until IS NULL
+                         AND EXISTS (SELECT 1 FROM mail_places p
+                                     JOIN mail_folders f ON f.account_id = p.account_id
+                                                        AND f.name = p.folder
+                                     WHERE p.message_id = m.id AND f.role = 'inbox')))
                  ORDER BY m.sent_at DESC, m.id LIMIT ?5",
             )
             .bind(since.map(to_millis))
@@ -2293,6 +2299,7 @@ impl SqliteMail {
             .bind(after.as_ref().map(|(sent_at, _)| *sent_at))
             .bind(after.as_ref().map(|(_, id)| id.clone()))
             .bind(SEARCH_PAGE)
+            .bind(unread)
             .fetch_all(&self.pool)
             .await?;
             let Some(last) = rows.last() else { break };
