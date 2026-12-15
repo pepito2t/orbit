@@ -2,6 +2,7 @@
 
 pub mod attachments;
 pub mod credentials;
+pub mod drafts;
 pub mod idle;
 pub mod older;
 pub mod outbox;
@@ -848,7 +849,7 @@ pub async fn mail_threads(
     limit: Option<u32>,
 ) -> Result<Vec<ThreadView>, CommandError> {
     let limit = limit.unwrap_or(THREAD_LIMIT).clamp(1, MAX_THREAD_LIMIT);
-    store
+    let threads = store
         .mail()
         .mailbox_threads(mailbox.into(), account, folder.as_deref(), limit)
         .await?
@@ -872,7 +873,11 @@ pub async fn mail_threads(
                 snoozed_until: thread.snoozed_until.map(rfc3339),
             })
         })
-        .collect()
+        .collect::<Result<Vec<_>, CommandError>>()?;
+    if mailbox == Mailbox::Drafts {
+        return drafts::with_local_drafts(&store, account, threads).await;
+    }
+    Ok(threads)
 }
 
 #[tauri::command]

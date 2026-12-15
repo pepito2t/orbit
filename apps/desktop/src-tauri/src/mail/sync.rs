@@ -117,6 +117,7 @@ pub async fn sync_inbox(
     let warning = file_sent_copies(store, &mut session, account.id)
         .await?
         .or(warning);
+    super::drafts::push_drafts(store, &mut session, account, &folders).await?;
     let mut fresh = Vec::new();
     if let Some(inbox) = folders
         .iter()

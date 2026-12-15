@@ -12,6 +12,9 @@ use crate::blocks::fold;
 use crate::codec::{from_millis, parse_uuid, to_millis};
 use crate::StoreError;
 
+mod compose;
+pub use compose::{DraftSave, LocalDraft, MailContact};
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Endpoint {
     pub host: String,

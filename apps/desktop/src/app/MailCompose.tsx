@@ -15,7 +15,7 @@ import {
   onMount,
   Show,
 } from "solid-js";
-import { commands, type HandedFile } from "../bindings";
+import { commands, type Draft_Deserialize, type HandedFile } from "../bindings";
 import { t } from "../i18n";
 import { Dialog } from "../ui/Dialog";
 import { createDialogSize, DialogResizeHandles } from "../ui/dialog-size";
@@ -30,11 +30,13 @@ import {
 import { notifyDataChanged, ready } from "./blocks";
 import { dropHover, dropZone, fileSize } from "./drop";
 import { errorMessage } from "./errors";
+import { RecipientInput } from "./MailRecipients";
 import { SendLater } from "./MailSendLater";
 import {
   type ComposeInit,
   composeFromMailto,
   composing,
+  createAutosave,
   MAILTO_EVENT,
   OUTBOX_EVENT,
   openingText,
@@ -79,23 +81,59 @@ export interface HeldMail {
  * Shared by the composer and the reading pane's inline reply. `onHeld` shows the undo itself;
  * without it, a toast does.
  */
-export async function deliverMail(
-  mail: Held,
-  at?: Date,
-  onHeld?: (held: HeldMail) => void,
-): Promise<"done" | "too-late"> {
-  const { init } = mail;
-  const draft = {
+/** The message as the backend sends it, or saves it as a draft. */
+export function draftOf(mail: Held): Draft_Deserialize {
+  return {
     account_id: mail.accountId,
     to: mail.to,
     cc: mail.cc,
     bcc: mail.bcc,
     subject: mail.subject,
     text: mail.text,
-    reply_to: init.replyTo,
+    reply_to: mail.init.replyTo,
     attachments: mail.attachments.map((file) => file.path),
-    from_draft: init.fromDraft ?? null,
+    from_draft: mail.init.fromDraft ?? null,
   };
+}
+
+/** What the composer reopens with: the text already holds the signature, quote and files. */
+function reopened(kept: Held, draftId?: string): ComposeInit {
+  return {
+    ...kept.init,
+    accountId: kept.accountId,
+    to: kept.to,
+    cc: kept.cc,
+    bcc: kept.bcc,
+    subject: kept.subject,
+    text: kept.text,
+    attachments: kept.attachments,
+    restored: true,
+    signed: false,
+    quote: undefined,
+    forwarding: undefined,
+    filesFrom: undefined,
+    draftId,
+  };
+}
+
+/** A local draft as saved by the composer; `null` when unreadable. */
+export function reopenDraft(state: string, draftId: string): ComposeInit | null {
+  try {
+    const kept = JSON.parse(state) as Held;
+    return kept && typeof kept.init === "object" ? reopened(kept, draftId) : null;
+  } catch (failure) {
+    console.error("unreadable local draft", failure);
+    return null;
+  }
+}
+
+export async function deliverMail(
+  mail: Held,
+  at?: Date,
+  onHeld?: (held: HeldMail) => void,
+): Promise<"done" | "too-late"> {
+  const { init } = mail;
+  const draft = draftOf(mail);
   const delay = undoSendSeconds();
   if (init.replacing && !replaced.has(init.replacing)) {
     if (!(await commands.unsendMail(init.replacing))) return "too-late";
@@ -143,21 +181,7 @@ async function takeBackHeld(id: string): Promise<void> {
       return;
     }
     held.delete(id);
-    setComposing({
-      ...kept.init,
-      accountId: kept.accountId,
-      to: kept.to,
-      cc: kept.cc,
-      bcc: kept.bcc,
-      subject: kept.subject,
-      text: kept.text,
-      attachments: kept.attachments,
-      restored: true,
-      // The text already holds the signature, the quote and the forwarded files.
-      signed: false,
-      quote: undefined,
-      forwarding: undefined,
-    });
+    setComposing(reopened(kept));
   } catch (failure) {
     showError(failure, t("Couldn't undo."));
   }
@@ -166,6 +190,8 @@ async function takeBackHeld(id: string): Promise<void> {
 const headerRow = "flex h-9 items-center gap-3 border-b border-border focus-within:border-accent";
 const headerLabel = "w-10 shrink-0 text-meta text-muted";
 const headerInput = "h-full min-w-0 flex-1 bg-transparent text-text outline-none";
+const recipientRow =
+  "flex min-h-9 items-center gap-3 border-b border-border focus-within:border-accent";
 
 /** New mail or reply. `⌘↵` sends; the conversation opens once it is sent. */
 export function MailCompose(): JSX.Element {
@@ -185,6 +211,11 @@ export function MailCompose(): JSX.Element {
   const [attachments, setAttachments] = createSignal<HandedFile[]>([]);
   const [askingDiscard, setAskingDiscard] = createSignal(false);
   const [fetching, setFetching] = createSignal(false);
+  const [saved, setSaved] = createSignal(false);
+  const [contacts] = createResource(
+    () => composing() !== null,
+    async (open) => (open ? commands.mailContacts() : []),
+  );
   /** What the composer filled in itself, to tell the user's edits from it. */
   let opening = "";
   let openingFiles = "";
@@ -231,7 +262,12 @@ export function MailCompose(): JSX.Element {
     setAttachments(init.attachments ?? []);
     openingFiles = paths(init.attachments ?? []);
     setAccountId(init.accountId ?? "");
-    if (init.forwarding) void fetchForwarded(init, init.forwarding);
+    draftId = init.draftId ?? crypto.randomUUID();
+    stored = init.draftId !== undefined;
+    lastSaved = stored ? JSON.stringify(snapshot()) : "";
+    setSaved(stored);
+    const filesFrom = init.filesFrom ?? init.forwarding;
+    if (filesFrom) void fetchForwarded(init, filesFrom);
   });
   // Another From account brings its own signature, unless the user already wrote.
   createEffect(
@@ -246,6 +282,7 @@ export function MailCompose(): JSX.Element {
   });
 
   const close = () => {
+    autosave.cancel();
     setAskingDiscard(false);
     setComposing(null);
   };
@@ -292,9 +329,93 @@ export function MailCompose(): JSX.Element {
     });
   });
 
-  const requestClose = () => {
-    if (edited()) setAskingDiscard(true);
-    else close();
+  const snapshot = (): Held | null => {
+    const init = composing();
+    return init
+      ? {
+          init,
+          accountId: accountId(),
+          to: to(),
+          cc: cc(),
+          bcc: bcc(),
+          subject: subject(),
+          text: text(),
+          attachments: attachments(),
+        }
+      : null;
+  };
+
+  /** The local draft this composer saves to, whether one is stored yet, and what it holds. */
+  let draftId = "";
+  let stored = false;
+  let lastSaved = "";
+  /** Draft writes, one after the other: a discard never races a save still on its way. */
+  let drafts: Promise<void> = Promise.resolve();
+  const queueDraft = (write: () => Promise<void>) => {
+    drafts = drafts.catch(() => undefined).then(write);
+    return drafts;
+  };
+
+  const saveDraft = (mail: Held, id: string, push: boolean) =>
+    queueDraft(async () => {
+      if (!mail.accountId) return;
+      const state = JSON.stringify(mail);
+      await commands.saveMailDraft(id, draftOf(mail), state, false, push);
+      if (id === draftId) {
+        stored = true;
+        lastSaved = state;
+        setSaved(true);
+      }
+    });
+
+  const discardDraft = (id: string, wasStored: boolean) =>
+    queueDraft(async () => {
+      if (wasStored) await commands.discardMailDraft(id);
+    }).catch((failure) => console.error("discard_mail_draft failed", failure));
+
+  const autosave = createAutosave((push) => {
+    const mail = snapshot();
+    if (!mail || !edited()) return Promise.resolve();
+    return saveDraft(mail, draftId, push).catch((failure) => {
+      console.error("save_mail_draft failed", failure);
+      setSaved(false);
+    });
+  });
+  createEffect(
+    on(
+      [accountId, to, cc, bcc, subject, text, attachments],
+      () => {
+        if (!composing() || !edited() || JSON.stringify(snapshot()) === lastSaved) return;
+        setSaved(false);
+        autosave.touch();
+      },
+      { defer: true },
+    ),
+  );
+
+  /** Closing keeps what was written as a draft; only "Discard draft" throws it away. */
+  const requestClose = async () => {
+    const mail = snapshot();
+    if (!mail) return;
+    if (!edited()) {
+      void discardDraft(draftId, stored);
+      close();
+      return;
+    }
+    autosave.cancel();
+    try {
+      await saveDraft(mail, draftId, true);
+      close();
+      notifyDataChanged();
+    } catch (failure) {
+      console.error("save_mail_draft failed", failure);
+      setError(errorMessage(failure, t("Couldn't save the draft.")));
+    }
+  };
+
+  const discard = () => {
+    void discardDraft(draftId, stored).then(notifyDataChanged);
+    close();
   };
 
   /** Sends, or with `at` schedules the message for then. */
@@ -321,7 +442,10 @@ export function MailCompose(): JSX.Element {
         at,
       );
       if (outcome === "too-late") setError(t("Too late: the message is already sent."));
-      else close();
+      else {
+        void discardDraft(draftId, stored).then(notifyDataChanged);
+        close();
+      }
     } catch (failure) {
       console.error("send_mail failed", failure);
       setError(errorMessage(failure, t("Couldn't send.")));
@@ -338,7 +462,7 @@ export function MailCompose(): JSX.Element {
   return (
     <Dialog
       open={composing() !== null}
-      onOpenChange={(open) => !open && requestClose()}
+      onOpenChange={(open) => !open && void requestClose()}
       title={
         composing()?.replyTo
           ? t("Reply")
@@ -384,6 +508,11 @@ export function MailCompose(): JSX.Element {
         }}
         class="flex min-h-0 flex-1 flex-col gap-2"
       >
+        <Show when={composing()?.formattingDropped}>
+          <p role="note" class="rounded-tile bg-accent-soft px-2.5 py-1.5 text-meta">
+            {t("This draft had formatting: it is sent as plain text, as shown below.")}
+          </p>
+        </Show>
         <Show when={composing()?.byAgent}>
           <p role="note" class="rounded-tile bg-accent-soft px-2.5 py-1.5 text-meta">
             {t("Drafted by an agent: check the recipients and text before sending.")}
@@ -403,27 +532,25 @@ export function MailCompose(): JSX.Element {
             </select>
           </label>
         </Show>
-        <label class={headerRow}>
+        <div class={recipientRow}>
           <span class={headerLabel}>{t("To")}</span>
-          <input
-            {...NO_TEXT_ASSIST}
+          <RecipientInput
+            label={t("To")}
             autofocus={!composing()?.to}
             placeholder={t("name@example.com, …")}
             value={to()}
-            onInput={(event) => setTo(event.currentTarget.value)}
-            class={`${headerInput} placeholder:text-muted`}
+            onChange={setTo}
+            contacts={ready(contacts) ?? []}
           />
-        </label>
-        <div class={headerRow}>
-          <label class="flex h-full min-w-0 flex-1 items-center gap-3">
-            <span class={headerLabel}>Cc</span>
-            <input
-              {...NO_TEXT_ASSIST}
-              value={cc()}
-              onInput={(event) => setCc(event.currentTarget.value)}
-              class={headerInput}
-            />
-          </label>
+        </div>
+        <div class={recipientRow}>
+          <span class={headerLabel}>Cc</span>
+          <RecipientInput
+            label="Cc"
+            value={cc()}
+            onChange={setCc}
+            contacts={ready(contacts) ?? []}
+          />
           <Show when={!showBcc()}>
             <button
               type="button"
@@ -435,18 +562,18 @@ export function MailCompose(): JSX.Element {
           </Show>
         </div>
         <Show when={showBcc()}>
-          <label class={headerRow}>
+          <div class={recipientRow}>
             <span class={headerLabel} title={t("Hidden from the other recipients")}>
               Bcc
             </span>
-            <input
-              {...NO_TEXT_ASSIST}
+            <RecipientInput
+              label="Bcc"
               autofocus={!bcc()}
               value={bcc()}
-              onInput={(event) => setBcc(event.currentTarget.value)}
-              class={headerInput}
+              onChange={setBcc}
+              contacts={ready(contacts) ?? []}
             />
-          </label>
+          </div>
         </Show>
         <label class={headerRow}>
           <span class={headerLabel}>{t("Subject")}</span>
@@ -509,9 +636,15 @@ export function MailCompose(): JSX.Element {
             type="button"
             title={t("Or drop files on this window")}
             onClick={() => void attach(commands.pickFiles())}
-            class={`${ghostButton} mr-auto`}
+            class={ghostButton}
           >
             <Paperclip size={13} /> {t("Attach")}
+          </button>
+          <span role="status" class="mr-auto">
+            <Show when={saved()}>{t("Saved")}</Show>
+          </span>
+          <button type="button" onClick={() => setAskingDiscard(true)} class={ghostButton}>
+            {t("Discard draft")}
           </button>
           <SendLater
             disabled={sending() || fetching()}
@@ -548,8 +681,8 @@ export function MailCompose(): JSX.Element {
             >
               {t("Keep editing")}
             </button>
-            <button type="button" onClick={close} class={dangerFillButton}>
-              {t("Discard message")}
+            <button type="button" onClick={discard} class={dangerFillButton}>
+              {t("Discard draft")}
             </button>
           </div>
         </div>

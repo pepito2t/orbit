@@ -572,7 +572,8 @@ describe("MailView", () => {
             cc: [],
             sent_at: new Date().toISOString(),
             body: "Half written",
-            attachments: [],
+            html: "<p>Half <b>written</b></p>",
+            attachments: [{ name: "plan.pdf", size: 3 }],
             truncated: false,
             outgoing: true,
             draft: true,
@@ -588,6 +589,7 @@ describe("MailView", () => {
     const list = await screen.findByRole("listbox", { name: "Drafts" });
     await waitFor(() => expect(list.textContent).toContain("Plan"));
     press(list, { key: "Enter" });
+    // Its files come along and its formatting is announced: sending trashes the original.
     await waitFor(() =>
       expect(composing()).toMatchObject({
         accountId: "a1",
@@ -595,6 +597,45 @@ describe("MailView", () => {
         subject: "Plan",
         text: "Half written",
         fromDraft: "d1",
+        filesFrom: "d1",
+        formattingDropped: true,
+      }),
+    );
+  });
+
+  it("reopens a draft saved on this device as it was left", async () => {
+    const saved = {
+      init: { accountId: "a1", to: "", cc: "", subject: "", replyTo: null, signed: true },
+      accountId: "a1",
+      to: "ana@y.com",
+      cc: "",
+      bcc: "boss@y.com",
+      subject: "Plan",
+      text: "Half written",
+      attachments: [{ path: "/tmp/a.pdf", name: "a.pdf", size: 3 }],
+    };
+    mockIPC((command, args) => {
+      if (command === "mail_accounts") return [account];
+      if (command === "mail_threads") return [thread("local1", "Plan", "signal")];
+      if (command === "mail_draft") {
+        return (args as { id: string }).id === "local1" ? JSON.stringify(saved) : null;
+      }
+      return null;
+    });
+    setMailPlace({ account: null, mailbox: "drafts" });
+    render(() => <MailView paneIndex={0} focused={false} />);
+    const list = await screen.findByRole("listbox", { name: "Drafts" });
+    await waitFor(() => expect(list.textContent).toContain("Plan"));
+    press(list, { key: "Enter" });
+    await waitFor(() =>
+      expect(composing()).toMatchObject({
+        draftId: "local1",
+        to: "ana@y.com",
+        bcc: "boss@y.com",
+        text: "Half written",
+        attachments: saved.attachments,
+        signed: false,
+        restored: true,
       }),
     );
   });
