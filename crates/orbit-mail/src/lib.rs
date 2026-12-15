@@ -5,17 +5,19 @@ pub mod autoconfig;
 mod classify;
 #[cfg(any(test, feature = "fake-server"))]
 pub mod fake_server;
+mod idle;
 pub mod imap;
 mod parse;
 mod smtp;
 mod thread;
 
 pub use classify::{classify, Category};
+pub use idle::{backoff, watch_inbox, InboxEvent, IDLE_RENEW};
 pub use imap::{
     append_message, batches, connect, features, fetch_attachment, fetch_batch, find_by_message_id,
-    find_folders, gmail_copies, gmail_noise, list_changes, message_ids, move_message, refetch,
-    set_flag, transfer, uid_validity, xoauth2_payload, Features, FetchedMessage, FolderRole,
-    FolderState, ImapSession, Listing, MailFlag, RemoteFolder, RemoteMessage, Removed,
+    find_folders, gmail_copies, gmail_noise, list_changes, list_older, message_ids, move_message,
+    refetch, set_flag, transfer, uid_validity, xoauth2_payload, Features, FetchedMessage,
+    FolderRole, FolderState, ImapSession, Listing, MailFlag, RemoteFolder, RemoteMessage, Removed,
     MAX_MESSAGE_BYTES,
 };
 pub use parse::{attachment_data, parse_message, Address, Attachment, ParsedMessage};

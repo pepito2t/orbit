@@ -110,6 +110,8 @@ fn mail(uid: u32, id: &str, key: &str, from: &str, minutes: i64) -> IncomingMail
         draft: false,
         flagged: false,
         labels: Vec::new(),
+        unsubscribe: None,
+        unsubscribe_one_click: false,
     }
 }
 

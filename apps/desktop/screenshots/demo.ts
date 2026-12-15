@@ -527,6 +527,10 @@ function thread(
       draft: false,
       starred: options.starred ?? false,
       labels: options.labels ?? [],
+      unsubscribe:
+        category === "noise" && message.from !== "me"
+          ? { link: `https://${from.address.split("@")[1]}/unsubscribe`, one_click: true }
+          : null,
     }),
   );
   return {
@@ -2419,6 +2423,8 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
     )
       .sort((a, b) => b.view.last_at.localeCompare(a.view.last_at))
       .map((entry) => entry.view),
+  load_older_mail: () => 0,
+  unsubscribe_mail: () => null,
   mail_unread_counts: unreadCounts,
   mail_sender_photos: (args) => (args.emails as string[]).map(() => null),
   mail_folders: () => MAIL_FOLDERS,

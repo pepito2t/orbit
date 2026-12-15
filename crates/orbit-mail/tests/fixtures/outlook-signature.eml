@@ -1,0 +1,45 @@
+From: Camille <camille@example.com>
+To: thomas@orbit.test
+Subject: Quarterly report
+Date: Mon, 07 Dec 2026 10:00:00 +0100
+Message-ID: <outlook@example.com>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="mixed"
+
+--mixed
+Content-Type: multipart/related; boundary="related"
+
+--related
+Content-Type: multipart/alternative; boundary="alt"
+
+--alt
+Content-Type: text/plain; charset=utf-8
+
+Report attached.
+
+--alt
+Content-Type: text/html; charset=utf-8
+
+<html><body><p>Report attached.</p><p><img src="cid:image001.png@01DB1234.5678ABCD" alt="Logo"></p></body></html>
+
+--alt--
+
+--related
+Content-Type: image/png; name="image001.png"
+Content-Description: image001.png
+Content-Disposition: inline; filename="image001.png"
+Content-ID: <image001.png@01DB1234.5678ABCD>
+Content-Transfer-Encoding: base64
+
+iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==
+
+--related--
+
+--mixed
+Content-Type: application/pdf; name="report.pdf"
+Content-Disposition: attachment; filename="report.pdf"
+Content-Transfer-Encoding: base64
+
+JVBERi0xLjQK
+
+--mixed--

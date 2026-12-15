@@ -3,7 +3,8 @@
 use std::path::{Path, PathBuf};
 
 use orbit_core::Uuid;
-use orbit_mail::{connect, fetch_attachment, Credential};
+use orbit_mail::{attachment_data, connect, fetch_attachment, parse_message, Credential};
+use orbit_store::mail::StoredMail;
 use orbit_store::Store;
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_opener::OpenerExt;
@@ -100,6 +101,35 @@ fn mark_from_internet(_path: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
+/// Attachment `index` of a message just sent, from the copy kept until the server files it in
+/// Sent (servers other than Gmail).
+async fn from_unfiled_copy(
+    store: &Store,
+    stored: &StoredMail,
+    index: usize,
+    name: &str,
+) -> Result<Option<(String, Vec<u8>)>, CommandError> {
+    let Some(message_id) = stored.message_id.as_deref() else {
+        return Ok(None);
+    };
+    let mut after = 0;
+    // One copy at a time: they can be large.
+    while let Some(copy) = store
+        .mail()
+        .next_sent_copy(stored.account_id, after)
+        .await?
+    {
+        after = copy.id;
+        let same = parse_message(&copy.raw)
+            .and_then(|parsed| parsed.message_id)
+            .is_some_and(|id| id == message_id);
+        if same {
+            return Ok(attachment_data(&copy.raw, index, name));
+        }
+    }
+    Ok(None)
+}
+
 /// Downloads attachment `index` of `message` and writes it in `dir`; returns where.
 pub(crate) async fn save_attachment(
     store: &Store,
@@ -109,22 +139,43 @@ pub(crate) async fn save_attachment(
     dir: &Path,
 ) -> Result<PathBuf, CommandError> {
     let stored = store.mail().message(message).await?;
-    let account = store.mail().account(stored.account_id).await?;
-    let (folder, uid) = store
-        .mail()
-        .message_location(message)
-        .await?
-        .ok_or_else(|| CommandError::invalid("This message is no longer on the server."))?;
-    let mut session = connect(&server_config(&account.imap, &account.username, credential))
-        .await
-        .map_err(|error| CommandError::invalid(describe(&error)))?;
-    let fetched = fetch_attachment(&mut session, &folder, uid, index).await;
-    if let Err(error) = session.logout().await {
-        tracing::warn!(%error, "imap logout after an attachment download failed");
-    }
-    let (name, data) = fetched
-        .map_err(|error| CommandError::invalid(describe(&error)))?
+    let name = stored
+        .attachments
+        .get(index)
+        .map(|attachment| attachment.name.clone())
         .ok_or_else(|| CommandError::invalid("This attachment is no longer on the server."))?;
+    let account = store.mail().account(stored.account_id).await?;
+    let (name, data) = match store.mail().message_location(message).await? {
+        Some((folder, uid)) => {
+            let mut session = connect(&server_config(&account.imap, &account.username, credential))
+                .await
+                .map_err(|error| CommandError::invalid(describe(&error)))?;
+            let fetched = fetch_attachment(&mut session, &folder, uid, index, &name).await;
+            if let Err(error) = session.logout().await {
+                tracing::warn!(%error, "imap logout after an attachment download failed");
+            }
+            fetched
+                .map_err(|error| CommandError::invalid(describe(&error)))?
+                .ok_or_else(|| {
+                    CommandError::invalid("This attachment is no longer on the server.")
+                })?
+        }
+        None if stored.outgoing => match from_unfiled_copy(store, &stored, index, &name).await? {
+            Some(found) => found,
+            None => {
+                // Sent, but its copy in Sent is not synced yet: the next pass finds it.
+                super::kick();
+                return Err(CommandError::invalid(
+                    "This message is still being filed in Sent. Try again in a moment.",
+                ));
+            }
+        },
+        None => {
+            return Err(CommandError::invalid(
+                "This message is no longer on the server.",
+            ))
+        }
+    };
     let dir = dir.to_owned();
     tokio::task::spawn_blocking(move || {
         write_new(&dir, &name, &data).inspect(|path| mark_downloaded(path))

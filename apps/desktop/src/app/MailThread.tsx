@@ -32,6 +32,7 @@ import { back } from "./layout";
 import { linkify } from "./linkify";
 import { MailHtml } from "./MailHtml";
 import { MailInlineReply } from "./MailInlineReply";
+import { MailUnsubscribe } from "./MailUnsubscribe";
 import {
   forwardOf,
   forwardTarget,
@@ -485,6 +486,7 @@ function MailMessage(props: { message: MailView }): JSX.Element {
         >
           {chatTime(new Date(props.message.sent_at))}
         </time>
+        <MailUnsubscribe message={props.message} />
       </header>
       <div
         class={`flex flex-col gap-3 p-4 ${

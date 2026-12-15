@@ -223,7 +223,7 @@ export const commands = {
 	addMailAccount: (input: NewMailAccount, options?: InvokeOptions) => __TAURI_INVOKE<MailAccountView_Serialize>("add_mail_account", { input }, options),
 	removeMailAccount: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_mail_account", { id }, options),
 	syncMailNow: (options?: InvokeOptions) => __TAURI_INVOKE<null>("sync_mail_now", undefined, options),
-	mailThreads: (mailbox: Mailbox, account: string | null, folder: string | null, options?: InvokeOptions) => __TAURI_INVOKE<ThreadView_Serialize[]>("mail_threads", { mailbox, account, folder }, options),
+	mailThreads: (mailbox: Mailbox, account: string | null, folder: string | null, limit: number | null, options?: InvokeOptions) => __TAURI_INVOKE<ThreadView_Serialize[]>("mail_threads", { mailbox, account, folder, limit }, options),
 	/**  The photos of `emails`, in the same order; `null` where there is none (initials then). */
 	mailSenderPhotos: (emails: string[], options?: InvokeOptions) => __TAURI_INVOKE<(string | null)[]>("mail_sender_photos", { emails }, options),
 	mailUnreadCounts: (options?: InvokeOptions) => __TAURI_INVOKE<MailUnread_Serialize[]>("mail_unread_counts", undefined, options),
@@ -242,6 +242,13 @@ export const commands = {
 	 *  composer shows them.
 	 */
 	forwardMailFiles: (message: string, options?: InvokeOptions) => __TAURI_INVOKE<HandedFile[]>("forward_mail_files", { message }, options),
+	/**
+	 *  Downloads the next page of older mail of the folder `mailbox` lists, for `account` or every
+	 *  account. Returns how many messages were added; 0 means the server has nothing older.
+	 */
+	loadOlderMail: (mailbox: Mailbox, account: string | null, folder: string | null, options?: InvokeOptions) => __TAURI_INVOKE<number>("load_older_mail", { mailbox, account, folder }, options),
+	/**  Unsubscribes from the list that sent this message, with the one-click POST it offers. */
+	unsubscribeMail: (message: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("unsubscribe_mail", { message }, options),
 	archiveMailThread: (id: string, archived: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("archive_mail_thread", { id, archived }, options),
 	/**
 	 *  "Always Signal / always Noise" for this sender, existing threads included. Returns the
@@ -2258,6 +2265,8 @@ export type MailView_Deserialize = {
 	starred: boolean,
 	/**  Gmail labels, system ones (`\\Inbox`…) left out. */
 	labels: string[],
+	/**  How to leave the mailing list that sent it, when it says. */
+	unsubscribe?: UnsubscribeView | null,
 };
 
 export type MailView_Serialize = {
@@ -2284,6 +2293,8 @@ export type MailView_Serialize = {
 	starred: boolean,
 	/**  Gmail labels, system ones (`\\Inbox`…) left out. */
 	labels: string[],
+	/**  How to leave the mailing list that sent it, when it says. */
+	unsubscribe: UnsubscribeView | null,
 };
 
 /**
@@ -3442,6 +3453,13 @@ export type TrelloStatus_Serialize = {
 	available: boolean,
 	/**  The connected accounts, in the order they were added. */
 	accounts: TrelloAccount_Serialize[],
+};
+
+export type UnsubscribeView = {
+	/**  `https:` (opened in the browser) or `mailto:` (composed). */
+	link: string,
+	/**  The `https:` link takes a one-click POST (`unsubscribe_mail`) instead of being opened. */
+	one_click: boolean,
 };
 
 export type UploadSource = "files" | "folder";

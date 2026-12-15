@@ -2,14 +2,18 @@
 
 pub mod attachments;
 pub mod credentials;
+pub mod idle;
+pub mod older;
 pub mod outbox;
 pub mod secrets;
 pub(crate) mod sync;
+pub mod unsubscribe;
 
+use std::collections::HashSet;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::{Arc, LazyLock};
-use std::time::Duration;
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::{Arc, LazyLock, Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 use orbit_core::{OffsetDateTime, Uuid};
 use orbit_mail::{
@@ -42,30 +46,70 @@ const FOLDERS_BUDGET: Duration = Duration::from_secs(90);
 const FULL_REFRESH_EVERY: u32 = 15;
 
 static PASSES: AtomicU32 = AtomicU32::new(0);
+/// Conversations listed when the window asks for no count (the list's first page).
 const THREAD_LIMIT: u32 = 500;
+/// Pages of the list add up; this bounds what one call reads.
+const MAX_THREAD_LIMIT: u32 = 20_000;
 
 static WAKE: LazyLock<Notify> = LazyLock::new(Notify::new);
+/// A whole pass was asked for, ahead of the timer.
+static PASS_WANTED: AtomicBool = AtomicBool::new(false);
+/// Accounts whose inbox IDLE saw change: only their inbox is synced, ahead of the timer.
+static INBOXES_WANTED: LazyLock<Mutex<HashSet<Uuid>>> = LazyLock::new(Mutex::default);
 
 /// Managed state: where mail passwords are kept.
 pub struct MailSecrets(pub Arc<dyn Secrets>);
 
 /// Asks the worker for a pass now (after a change made in Orbit, or "sync now").
 pub fn kick() {
+    PASS_WANTED.store(true, Ordering::SeqCst);
+    WAKE.notify_one();
+}
+
+/// Asks the worker to sync this account's inbox now.
+pub(crate) fn kick_inbox(account: Uuid) {
+    INBOXES_WANTED
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .insert(account);
     WAKE.notify_one();
 }
 
 pub fn start(app: &AppHandle) {
     outbox::start(app);
+    idle::start_sleep_detector();
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         let store = app.state::<Store>().inner().clone();
         let secrets = app.state::<MailSecrets>().0.clone();
+        let mut last_pass: Option<Instant> = None;
         loop {
             wake_snoozed(&app, &store).await;
             let google_state = app.state::<GoogleState>();
-            sync_all(&app, &store, secrets.as_ref(), &google_state).await;
-            // Either a kick or the timer: both lead to the next pass.
-            let wait = until_next_snooze(&store).await.min(SYNC_EVERY);
+            // Read first: a pass due by the timer also answers a kick made meanwhile.
+            let wanted = PASS_WANTED.swap(false, Ordering::SeqCst);
+            let inboxes = std::mem::take(
+                &mut *INBOXES_WANTED
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner),
+            );
+            if wanted || last_pass.is_none_or(|at| at.elapsed() >= SYNC_EVERY) {
+                last_pass = Some(Instant::now());
+                sync_all(&app, &store, secrets.as_ref(), &google_state, None).await;
+            } else if !inboxes.is_empty() {
+                sync_all(
+                    &app,
+                    &store,
+                    secrets.as_ref(),
+                    &google_state,
+                    Some(&inboxes),
+                )
+                .await;
+            }
+            let until_pass =
+                SYNC_EVERY.saturating_sub(last_pass.map_or(SYNC_EVERY, |at| at.elapsed()));
+            // A kick, an inbox change, a snooze ending or the timer: each leads to the next turn.
+            let wait = until_next_snooze(&store).await.min(until_pass);
             let _ = tokio::time::timeout(wait, WAKE.notified()).await;
         }
     });
@@ -136,11 +180,14 @@ pub(crate) fn describe(error: &MailError) -> String {
     }
 }
 
+/// A pass: every account's inbox, then their other folders. `inboxes_only` limits it to the
+/// inbox of these accounts (an IDLE change).
 async fn sync_all(
     app: &AppHandle,
     store: &Store,
     secrets: &dyn Secrets,
     google_state: &GoogleState,
+    inboxes_only: Option<&HashSet<Uuid>>,
 ) {
     let accounts = match store.mail().accounts().await {
         Ok(accounts) => accounts,
@@ -149,12 +196,19 @@ async fn sync_all(
             return;
         }
     };
-    let full_refresh = PASSES
-        .fetch_add(1, Ordering::Relaxed)
-        .is_multiple_of(FULL_REFRESH_EVERY);
+    let full_refresh = inboxes_only.is_none()
+        && PASSES
+            .fetch_add(1, Ordering::Relaxed)
+            .is_multiple_of(FULL_REFRESH_EVERY);
+    if inboxes_only.is_none() {
+        idle::reconcile(app, &accounts);
+    }
     // Every account's inbox first; then the other folders, within a time budget.
     let mut open = Vec::new();
-    for account in accounts.into_iter().filter(|account| account.has_mail) {
+    let wanted = |account: &MailAccount| {
+        account.has_mail && inboxes_only.is_none_or(|only| only.contains(&account.id))
+    };
+    for account in accounts.into_iter().filter(wanted) {
         let mut failed = true;
         let status = match credential_for(store, secrets, google_state, &account).await {
             Ok(credential) => {
@@ -202,6 +256,12 @@ async fn sync_all(
         }
     }
     crate::indexer::kick();
+    if inboxes_only.is_some() {
+        for (_, connection) in open {
+            connection.close().await;
+        }
+        return;
+    }
     for (account, connection) in open {
         let folders = sync_folders(store, &account, connection, full_refresh);
         match tokio::time::timeout(FOLDERS_BUDGET, folders).await {
@@ -555,6 +615,16 @@ pub struct MailView {
     pub starred: bool,
     /// Gmail labels, system ones (`\\Inbox`…) left out.
     pub labels: Vec<String>,
+    /// How to leave the mailing list that sent it, when it says.
+    pub unsubscribe: Option<UnsubscribeView>,
+}
+
+#[derive(Debug, Serialize, specta::Type)]
+pub struct UnsubscribeView {
+    /// `https:` (opened in the browser) or `mailto:` (composed).
+    pub link: String,
+    /// The `https:` link takes a one-click POST (`unsubscribe_mail`) instead of being opened.
+    pub one_click: bool,
 }
 
 impl From<StoredMail> for MailView {
@@ -587,6 +657,10 @@ impl From<StoredMail> for MailView {
                 .into_iter()
                 .filter(|label| !label.starts_with('\\'))
                 .collect(),
+            unsubscribe: mail.unsubscribe.map(|link| UnsubscribeView {
+                link,
+                one_click: mail.unsubscribe_one_click,
+            }),
         }
     }
 }
@@ -739,6 +813,7 @@ pub async fn remove_mail_account(
     id: Uuid,
 ) -> Result<(), CommandError> {
     store.mail().remove_account(id).await?;
+    idle::stop(id);
     for key in [id.to_string(), crate::providers::caldav_key(id)] {
         secrets.0.delete(&key).map_err(CommandError::internal)?;
     }
@@ -761,10 +836,12 @@ pub async fn mail_threads(
     mailbox: Mailbox,
     account: Option<Uuid>,
     folder: Option<String>,
+    limit: Option<u32>,
 ) -> Result<Vec<ThreadView>, CommandError> {
+    let limit = limit.unwrap_or(THREAD_LIMIT).clamp(1, MAX_THREAD_LIMIT);
     store
         .mail()
-        .mailbox_threads(mailbox.into(), account, folder.as_deref(), THREAD_LIMIT)
+        .mailbox_threads(mailbox.into(), account, folder.as_deref(), limit)
         .await?
         .into_iter()
         .map(|thread| {
@@ -1277,6 +1354,8 @@ async fn file_sent_mail(
                 category: "signal".into(),
                 flagged: false,
                 labels: Vec::new(),
+                unsubscribe: None,
+                unsubscribe_one_click: false,
             },
         )
         .await?;
@@ -1397,6 +1476,8 @@ mod tests {
             category: "signal".into(),
             flagged: false,
             labels: Vec::new(),
+            unsubscribe: None,
+            unsubscribe_one_click: false,
         };
         let stored = store
             .mail()

@@ -181,4 +181,11 @@ export const FR_RUST: Readonly<Record<string, string>> = {
   "This chat can't be opened.": "Cette discussion ne peut pas être ouverte.",
   "Couldn't open the app. Is it installed?": "Impossible d'ouvrir l'app. Est-elle installée ?",
   "This provider has no fast model.": "Ce fournisseur n'a pas de modèle rapide.",
+  "This message is still being filed in Sent. Try again in a moment.":
+    "Ce message est en cours de classement dans Envoyés. Réessayez dans un instant.",
+  "This message has no one-click unsubscribe.":
+    "Ce message ne propose pas de désabonnement en un clic.",
+  "The sender's server could not be reached.": "Le serveur de l'expéditeur est injoignable.",
+  "The sender's server refused to unsubscribe you.":
+    "Le serveur de l'expéditeur a refusé le désabonnement.",
 };
