@@ -614,6 +614,16 @@ const SHOTS: Shot[] = [
     ],
   },
   {
+    name: "agent-allow-mail",
+    route: { type: "module", module: "agent" },
+    storage: { "orbit.agent.provider": "ollama" },
+    onDemand: true,
+    prepare: async (page) => {
+      await page.getByRole("button", { name: "Summarize my unread mail" }).first().click();
+      await visible(page.getByRole("button", { name: "Allow" }).first());
+    },
+  },
+  {
     name: "agent-history",
     route: { type: "block", id: PLAN },
     storage: { "orbit.agent.panel": "open", "orbit.agent.panelChat": LAUNCH_CHAT },

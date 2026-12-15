@@ -891,13 +891,13 @@ async fn messages_are_found_by_sender_period_and_words() {
 
     let by_name = store
         .mail()
-        .search_messages(Some("camille"), None, None, None, 10)
+        .search_messages(Some("camille"), None, None, None, false, 10)
         .await
         .unwrap();
     assert_eq!(by_name.len(), 2, "name or address, any case");
     let week = store
         .mail()
-        .search_messages(Some("CAMILLE"), at(-1), at(60 * 24 * 7), None, 10)
+        .search_messages(Some("CAMILLE"), at(-1), at(60 * 24 * 7), None, false, 10)
         .await
         .unwrap();
     assert_eq!(
@@ -906,16 +906,37 @@ async fn messages_are_found_by_sender_period_and_words() {
             .collect::<Vec<_>>(),
         ["c1@x"]
     );
+    let unread = || async {
+        let found = store
+            .mail()
+            .search_messages(None, None, None, None, true, 10)
+            .await
+            .unwrap();
+        found
+            .into_iter()
+            .filter_map(|mail| mail.message_id)
+            .collect::<Vec<_>>()
+    };
+    let before = unread().await;
+    assert!(before.contains(&"c1@x".to_owned()));
+    store
+        .mail()
+        .mark_thread_seen(week[0].thread_id)
+        .await
+        .unwrap();
+    let after = unread().await;
+    assert_eq!(after.len(), before.len() - 1);
+    assert!(!after.contains(&"c1@x".to_owned()), "read mail is left out");
     let words = store
         .mail()
-        .search_messages(None, None, None, Some("BUDGET est"), 10)
+        .search_messages(None, None, None, Some("BUDGET est"), false, 10)
         .await
         .unwrap();
     assert_eq!(words.len(), 1);
     store.mail().trash_thread(week[0].thread_id).await.unwrap();
     assert!(store
         .mail()
-        .search_messages(None, None, None, Some("budget est"), 10)
+        .search_messages(None, None, None, Some("budget est"), false, 10)
         .await
         .unwrap()
         .is_empty());
@@ -936,7 +957,7 @@ async fn searching_mail_pages_through_ties_without_duplicates_or_misses() {
 
     let all = store
         .mail()
-        .search_messages(None, None, None, None, 5000)
+        .search_messages(None, None, None, None, false, 5000)
         .await
         .unwrap();
     let ids: std::collections::HashSet<_> = all.iter().map(|m| m.id).collect();
@@ -948,7 +969,7 @@ async fn searching_mail_pages_through_ties_without_duplicates_or_misses() {
 
     let needle = store
         .mail()
-        .search_messages(None, None, None, Some("needle"), 10)
+        .search_messages(None, None, None, Some("needle"), false, 10)
         .await
         .unwrap();
     assert_eq!(needle.len(), 1, "a match past the first pages is found");
@@ -1949,7 +1970,7 @@ async fn searching_mail_ignores_case_and_accents_beyond_ascii() {
         async move {
             store
                 .mail()
-                .search_messages(from, None, None, text, 10)
+                .search_messages(from, None, None, text, false, 10)
                 .await
                 .unwrap()
                 .len()

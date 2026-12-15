@@ -16,6 +16,48 @@ describe("AgentComposer", () => {
     expect(document.activeElement).not.toBe(field);
   });
 
+  it("offers to allow what a suggestion needs, and only then", async () => {
+    const config = {
+      id: "p1",
+      label: "Claude Code",
+      kind: "claude_code",
+      base_url: "",
+      model: "",
+      reads_mail: false,
+      reads_calendar: false,
+      reads_messages: false,
+    };
+    const saved: unknown[] = [];
+    mockIPC((command, args) => {
+      if (command === "ai_providers") {
+        return [{ config: { ...config, reads_mail: saved.length > 0 }, has_key: false }];
+      }
+      if (command === "save_ai_provider") {
+        saved.push((args as { config: unknown }).config);
+        return config;
+      }
+      return [];
+    });
+    render(() => (
+      <AgentComposer
+        placeholder="…"
+        chooseProvider
+        suggestions={[
+          { text: "Summarize my unread mail", needs: "reads_mail" },
+          { text: "What's due this week?" },
+        ]}
+        onSend={async () => true}
+      />
+    ));
+    await screen.findByRole("button", { name: "Claude Code" });
+    expect(screen.queryByRole("button", { name: "Allow" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Summarize my unread mail" }));
+    expect(screen.getByText(/Claude Code can't read your mail yet/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Allow" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Allow" })).toBeNull());
+    expect(saved).toEqual([{ ...config, reads_mail: true }]);
+  });
+
   it("references a block with @, attaches a skill with / and sends both", async () => {
     mockIPC((command) => {
       if (command === "agent_skills") return [{ name: "hebdo", instructions: "Format court." }];

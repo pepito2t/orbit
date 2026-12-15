@@ -13,7 +13,15 @@ import { OrbitRing } from "../ui/OrbitRing";
 import { AgentChat } from "./AgentChat";
 import { AgentComposer, type AgentMessage } from "./AgentComposer";
 import { AgentHistory } from "./AgentHistory";
-import { addAgentFiles, agentVersion, clock, onScreen, panelChat, setPanelChat } from "./agents";
+import {
+  addAgentFiles,
+  agentVersion,
+  clock,
+  onScreen,
+  panelChat,
+  setPanelChat,
+  starters,
+} from "./agents";
 import { dataVersion, ready } from "./blocks";
 import { CodeComposer } from "./CodeComposer";
 import { CodeSession, DangerNote } from "./CodeSession";
@@ -330,15 +338,7 @@ export function AgentPanel(props: {
                       chooseProvider
                       autofocus
                       acceptFiles
-                      suggestions={
-                        from === true
-                          ? [
-                              t("Summarize my unread mail"),
-                              t("Plan my day"),
-                              t("What's due this week?"),
-                            ]
-                          : undefined
-                      }
+                      suggestions={from === true ? starters() : undefined}
                       initialContext={from === true ? [] : [from]}
                       onSend={async (message) => {
                         const id = await startChat({

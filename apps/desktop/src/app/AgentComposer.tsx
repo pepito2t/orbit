@@ -16,10 +16,17 @@ import {
 } from "../bindings";
 import { t } from "../i18n";
 import { BrandIcon } from "../ui/BrandIcon";
-import { NO_TEXT_ASSIST } from "../ui/inputs";
+import { NO_TEXT_ASSIST, smallButton } from "../ui/inputs";
 import { Shortcut } from "../ui/Shortcut";
 import { openApps } from "./AppsSettings";
-import { addAgentFiles, agentFiles, lastProvider, rememberProvider, setAgentFiles } from "./agents";
+import {
+  addAgentFiles,
+  agentFiles,
+  lastProvider,
+  rememberProvider,
+  type Suggestion,
+  setAgentFiles,
+} from "./agents";
 import { lookOf } from "./ai-presets";
 import { displayTitle, ready } from "./blocks";
 import { DriveIcon } from "./DriveView";
@@ -65,7 +72,7 @@ export function AgentComposer(props: {
   /** Also makes the field the pane's focus target. */
   autofocus?: boolean;
   /** Prompts shown under an empty composer; a click puts one in the field. */
-  suggestions?: string[];
+  suggestions?: Suggestion[];
   /** Shows and sends the files dropped on the agent panel (Chat mode). */
   acceptFiles?: boolean;
   /** Blocks already referenced when the composer opens. */
@@ -108,6 +115,21 @@ export function AgentComposer(props: {
     try {
       await commands.saveAiProvider({ ...config, model }, null);
       await refetch();
+    } catch (failure) {
+      showToast(errorMessage(failure, t("Couldn't save.")), "error");
+    }
+  };
+  /** The right the suggestion in the field needs and the chosen provider lacks. */
+  const missingRight = () => {
+    const needs = props.suggestions?.find((entry) => entry.text === text().trim())?.needs;
+    const config = provider()?.config;
+    return needs && config && !config[needs] ? { needs, config } : undefined;
+  };
+  const allow = async ({ needs, config }: NonNullable<ReturnType<typeof missingRight>>) => {
+    try {
+      await commands.saveAiProvider({ ...config, [needs]: true }, null);
+      await refetch();
+      field?.focus();
     } catch (failure) {
       showToast(errorMessage(failure, t("Couldn't save.")), "error");
     }
@@ -542,6 +564,32 @@ export function AgentComposer(props: {
           </For>
         </div>
       </Show>
+      <Show when={missingRight()}>
+        {(missing) => (
+          <div role="status" class="flex items-center gap-3 px-1 text-meta text-muted">
+            <p class="flex-1">
+              {missing().needs === "reads_mail"
+                ? t(
+                    "{name} can't read your mail yet. Once allowed, the mail it reads is sent to it.",
+                    {
+                      name: missing().config.label,
+                    },
+                  )
+                : t(
+                    "{name} can't read your calendar yet. Once allowed, the events it reads are sent to it.",
+                    { name: missing().config.label },
+                  )}
+            </p>
+            <button
+              type="button"
+              class={`${smallButton} shrink-0`}
+              onClick={() => void allow(missing())}
+            >
+              {t("Allow")}
+            </button>
+          </div>
+        )}
+      </Show>
       <Show when={props.suggestions && !text()}>
         <div class="flex flex-wrap justify-center gap-2 pt-2">
           <For each={props.suggestions}>
@@ -549,12 +597,12 @@ export function AgentComposer(props: {
               <button
                 type="button"
                 onClick={() => {
-                  write(suggestion);
+                  write(suggestion.text);
                   field?.focus();
                 }}
                 class="rounded-full border border-border px-3 py-1.5 text-meta text-muted hover:bg-hover hover:text-text"
               >
-                {suggestion}
+                {suggestion.text}
               </button>
             )}
           </For>
