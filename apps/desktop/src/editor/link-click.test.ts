@@ -22,9 +22,17 @@ function makeEditor(markdown: string) {
   return editor;
 }
 
-/** Clicks at `pos`, after putting the cursor at `cursor` first. */
-function click(editor: Editor, pos: number, cursor: number | [number, number]) {
-  const [from, to] = Array.isArray(cursor) ? cursor : [cursor, cursor];
+/** The real order: mousedown (cursor still at `before`), the browser moves the cursor to `after`, then the click. */
+function click(
+  editor: Editor,
+  pos: number,
+  before: number,
+  after: number | [number, number] = pos,
+) {
+  editor.commands.setTextSelection(before);
+  const down = new MouseEvent("mousedown", { button: 0 });
+  editor.view.someProp("handleDOMEvents", (handlers) => handlers.mousedown?.(editor.view, down));
+  const [from, to] = Array.isArray(after) ? after : [after, after];
   editor.commands.setTextSelection({ from, to });
   const event = new MouseEvent("click", { button: 0, cancelable: true });
   editor.view.someProp("handleClick", (handler) => handler(editor.view, pos, event));
@@ -50,15 +58,17 @@ describe("clicking a link", () => {
     expect(event.defaultPrevented).toBe(true);
   });
 
-  it("does not open it while the cursor is inside the link", () => {
+  it("does not open it on a second click, with the cursor already inside the link", () => {
     const editor = makeEditor("Go [there](https://example.com/a) now");
-    click(editor, 6, 5);
+    click(editor, 6, 1);
+    openExternal.mockClear();
+    click(editor, 7, 6);
     expect(openExternal).not.toHaveBeenCalled();
   });
 
   it("does not open it after a drag selection", () => {
     const editor = makeEditor("Go [there](https://example.com/a) now");
-    click(editor, 6, [1, 9]);
+    click(editor, 6, 1, [1, 9]);
     expect(openExternal).not.toHaveBeenCalled();
   });
 

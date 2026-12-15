@@ -17,11 +17,24 @@ function protocolOf(href: string): string | null {
 export const LinkClick = Extension.create({
   name: "linkClick",
   addProseMirrorPlugins() {
+    // Where the link under the cursor started when the mouse went down; null outside any link.
+    let linkEditedAtMouseDown: number | null = null;
     return [
       new Plugin({
         key: new PluginKey("linkClick"),
         props: {
-          // Runs before the click moves the cursor, so `selection` is where it was.
+          handleDOMEvents: {
+            // The browser moves the cursor on mousedown, before ProseMirror sees the click.
+            mousedown(view) {
+              const linkType = view.state.schema.marks.link;
+              const range =
+                linkType && view.state.selection.empty
+                  ? getMarkRange(view.state.selection.$from, linkType)
+                  : null;
+              linkEditedAtMouseDown = range?.from ?? null;
+              return false;
+            },
+          },
           handleClick(view, pos, event) {
             const { state } = view;
             const linkType = state.schema.marks.link;
@@ -32,8 +45,7 @@ export const LinkClick = Extension.create({
             const protocol = protocolOf(href);
             if (!protocol) return false;
             const clickedRange = getMarkRange(clicked, linkType);
-            const cursorRange = getMarkRange(state.selection.$from, linkType);
-            if (clickedRange && cursorRange && clickedRange.from === cursorRange.from) return false;
+            if (clickedRange && clickedRange.from === linkEditedAtMouseDown) return false;
             if (WEB_PROTOCOLS.has(protocol)) openExternal(href);
             else if (protocol === "mailto:") openMailLink(href);
             else return false;
