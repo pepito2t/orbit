@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex};
 
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::TcpListener;
+use tokio::sync::broadcast;
 
 use crate::{Credential, Security, ServerConfig};
 
@@ -79,11 +80,21 @@ impl Mailboxes {
     }
 }
 
+/// What a connection in IDLE is told about.
+#[derive(Debug, Clone)]
+enum Event {
+    /// This folder changed: idling sessions on it get its message count.
+    Changed(String),
+    /// Every open connection is dropped, as a server restart or a network cut would.
+    Hangup,
+}
+
 /// A running fake server on 127.0.0.1; every connection shares the same mailboxes.
 #[derive(Clone)]
 pub struct FakeServer {
     pub port: u16,
     pub state: Arc<Mutex<Mailboxes>>,
+    events: broadcast::Sender<Event>,
 }
 
 impl FakeServer {
@@ -95,12 +106,18 @@ impl FakeServer {
             capabilities: capabilities.iter().map(|c| (*c).to_owned()).collect(),
             ..Mailboxes::default()
         }));
-        let server = FakeServer { port, state };
+        let (events, _) = broadcast::channel(64);
+        let server = FakeServer {
+            port,
+            state,
+            events,
+        };
         server.add_folder("INBOX", &[]);
         let shared = server.state.clone();
+        let events = server.events.clone();
         tokio::spawn(async move {
             while let Ok((stream, _)) = listener.accept().await {
-                tokio::spawn(serve(stream, shared.clone()));
+                tokio::spawn(serve(stream, shared.clone(), events.clone()));
             }
         });
         server
@@ -129,13 +146,22 @@ impl FakeServer {
         });
     }
 
-    /// Delivers a message; returns its UID.
+    /// Delivers a message; returns its UID. Connections idling on `folder` are told.
     pub fn deliver(&self, folder: &str, raw: &[u8], flags: &[&str], labels: &[&str]) -> u32 {
         let own = |items: &[&str]| items.iter().map(|item| (*item).to_owned()).collect();
-        self.state
+        let uid = self
+            .state
             .lock()
             .unwrap()
-            .add(folder, raw.to_vec(), own(flags), own(labels))
+            .add(folder, raw.to_vec(), own(flags), own(labels));
+        // No receiver (nobody idling) is fine.
+        let _ = self.events.send(Event::Changed(folder.to_owned()));
+        uid
+    }
+
+    /// Closes every open connection; new ones are still accepted.
+    pub fn hang_up(&self) {
+        let _ = self.events.send(Event::Hangup);
     }
 
     /// Moves a message as another device would; returns its new UID.
@@ -349,15 +375,63 @@ struct Session {
     selected: Option<String>,
 }
 
-async fn serve(stream: tokio::net::TcpStream, state: Arc<Mutex<Mailboxes>>) {
+async fn serve(
+    stream: tokio::net::TcpStream,
+    state: Arc<Mutex<Mailboxes>>,
+    events: broadcast::Sender<Event>,
+) {
     let (reader, mut writer) = stream.into_split();
     let mut lines = BufReader::new(reader).lines();
     if writer.write_all(b"* OK fake IMAP ready\r\n").await.is_err() {
         return;
     }
     let mut session = Session { selected: None };
-    while let Ok(Some(line)) = lines.next_line().await {
+    let mut hangups = events.subscribe();
+    loop {
+        let line = tokio::select! {
+            line = lines.next_line() => line,
+            event = hangups.recv() => match event {
+                Ok(Event::Hangup) => return,
+                _ => continue,
+            },
+        };
+        let Ok(Some(line)) = line else {
+            return;
+        };
         let (tag, command) = line.split_once(' ').unwrap_or((&line, ""));
+        if command.eq_ignore_ascii_case("IDLE") && state.lock().unwrap().has("IDLE") {
+            state.lock().unwrap().log.push(command.to_owned());
+            let mut changes = events.subscribe();
+            if writer.write_all(b"+ idling\r\n").await.is_err() {
+                return;
+            }
+            loop {
+                tokio::select! {
+                    line = lines.next_line() => match line {
+                        Ok(Some(done)) if done.eq_ignore_ascii_case("DONE") => break,
+                        _ => return,
+                    },
+                    event = changes.recv() => match event {
+                        Ok(Event::Changed(folder)) if session.selected.as_ref() == Some(&folder) => {
+                            let count = state.lock().unwrap().folder(&folder).map_or(0, |f| f.messages.len());
+                            if writer.write_all(format!("* {count} EXISTS\r\n").as_bytes()).await.is_err() {
+                                return;
+                            }
+                        }
+                        Ok(Event::Hangup) => return,
+                        _ => {}
+                    },
+                }
+            }
+            if writer
+                .write_all(format!("{tag} OK IDLE terminated\r\n").as_bytes())
+                .await
+                .is_err()
+            {
+                return;
+            }
+            continue;
+        }
         if let Some(size) = append_literal(command) {
             if writer.write_all(b"+ Ready\r\n").await.is_err() {
                 return;
@@ -641,8 +715,14 @@ fn uid_command(
         "SEARCH" => {
             let query = words[1..].join(" ");
             let folder = state.folder(&selected).unwrap();
-            let found: Vec<String> = if let Some(at) = query.to_ascii_uppercase().find("MESSAGE-ID")
-            {
+            let found: Vec<String> = if let Some(range) = query.strip_prefix("UID ") {
+                folder
+                    .messages
+                    .iter()
+                    .filter(|m| in_set(range, m.uid, max))
+                    .map(|m| m.uid.to_string())
+                    .collect()
+            } else if let Some(at) = query.to_ascii_uppercase().find("MESSAGE-ID") {
                 let wanted = query[at + "MESSAGE-ID".len()..].trim().to_owned();
                 folder
                     .messages
@@ -735,9 +815,38 @@ fn uid_command(
 mod tests {
     use super::*;
     use crate::imap::{
-        connect, features, find_folders, list_changes, move_message, set_flag, FolderRole,
-        FolderState, MailFlag, Removed,
+        connect, features, find_folders, list_changes, list_older, move_message, set_flag,
+        FolderRole, FolderState, MailFlag, Removed,
     };
+
+    #[tokio::test]
+    async fn lists_the_page_of_history_below_a_uid() {
+        let server = FakeServer::start(&[]).await;
+        for n in 1..=6 {
+            server.deliver(
+                "INBOX",
+                &message(&format!("{n}@x"), "a@x", "me@x", "Old"),
+                &[],
+                &[],
+            );
+        }
+        server.expunge("INBOX", 2);
+        let mut session = connect(&server.config("me")).await.unwrap();
+        let (validity, older) = list_older(&mut session, "INBOX", 5, 2, false)
+            .await
+            .unwrap();
+        assert_eq!(validity, 100);
+        let uids: Vec<u32> = older.iter().map(|m| m.uid).collect();
+        assert_eq!(uids, [3, 4]);
+        let (_, older) = list_older(&mut session, "INBOX", 3, 10, false)
+            .await
+            .unwrap();
+        assert_eq!(older.iter().map(|m| m.uid).collect::<Vec<_>>(), [1]);
+        let (_, none) = list_older(&mut session, "INBOX", 1, 10, false)
+            .await
+            .unwrap();
+        assert!(none.is_empty());
+    }
 
     async fn dovecot(capabilities: &[&str]) -> FakeServer {
         let server = FakeServer::start(capabilities).await;

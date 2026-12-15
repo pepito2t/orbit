@@ -173,7 +173,7 @@ describe("MailView", () => {
     const list = await screen.findByRole("listbox", { name: "Inbox" });
     fireEvent.keyDown(list, { key: "]" });
     await screen.findByRole("listbox", { name: "Snoozed" });
-    expect(asked).toContainEqual({ mailbox: "snoozed", account: null, folder: null });
+    expect(asked).toContainEqual({ mailbox: "snoozed", account: null, folder: null, limit: 500 });
 
     setMailPlace({ account: null, mailbox: "trash" });
     const trash = await screen.findByRole("listbox", { name: "Trash" });

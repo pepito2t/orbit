@@ -1,5 +1,5 @@
 use base64::Engine;
-use mail_parser::{html_to_text, Message, MessageParser};
+use mail_parser::{html_to_text, Message, MessageParser, MessagePart};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Address {
@@ -35,6 +35,10 @@ pub struct ParsedMessage {
     pub html: Option<String>,
     pub attachments: Vec<Attachment>,
     pub list_unsubscribe: bool,
+    /// The List-Unsubscribe link to act on (RFC 2369): `https:` first, else `mailto:`.
+    pub unsubscribe: Option<String>,
+    /// The `https:` link takes a one-click POST (RFC 8058 List-Unsubscribe-Post).
+    pub unsubscribe_one_click: bool,
     pub list_id: bool,
     pub precedence: Option<String>,
     pub auto_submitted: Option<String>,
@@ -92,6 +96,56 @@ fn inline_images(message: &Message<'_>, html: &str) -> String {
     html
 }
 
+fn has_scheme(link: &str, scheme: &str) -> bool {
+    link.get(..scheme.len())
+        .is_some_and(|start| start.eq_ignore_ascii_case(scheme))
+}
+
+/// The List-Unsubscribe link Orbit can act on, and whether it takes a one-click POST. Plain
+/// `http:` links are left out.
+fn unsubscribe(message: &Message<'_>) -> (Option<String>, bool) {
+    let Some(value) = raw_header(message, "List-Unsubscribe") else {
+        return (None, false);
+    };
+    let links: Vec<String> = value
+        .split(',')
+        .filter_map(|part| part.trim().strip_prefix('<')?.split_once('>'))
+        .map(|(link, _)| link.split_whitespace().collect())
+        .collect();
+    let https = links.iter().find(|link| has_scheme(link, "https://"));
+    let link = https.or_else(|| links.iter().find(|link| has_scheme(link, "mailto:")));
+    let one_click = https.is_some()
+        && raw_header(message, "List-Unsubscribe-Post")
+            .is_some_and(|post| post.eq_ignore_ascii_case("List-Unsubscribe=One-Click"));
+    (link.cloned(), one_click)
+}
+
+/// The HTML of every HTML body part, `cid:` references still in.
+fn raw_html(message: &Message<'_>) -> String {
+    message
+        .html_body()
+        .filter_map(|part| part.html_utf8())
+        .collect()
+}
+
+/// Files sent along, by name. An image the HTML shows inline (an Outlook signature logo) is
+/// part of the text, not a file, unless the sender marked it as an attachment.
+fn listed_attachments<'a>(
+    message: &'a Message<'a>,
+    html: &'a str,
+) -> impl Iterator<Item = (String, MessagePart<'a>)> {
+    message.attachments().filter_map(move |part| {
+        let shown = part
+            .content_id()
+            .is_some_and(|id| html.contains(&format!("cid:{}", id.trim_matches(['<', '>']))));
+        let attached = part
+            .content_disposition()
+            .is_some_and(|disposition| disposition.ctype().eq_ignore_ascii_case("attachment"));
+        let name = part.attachment_name()?.to_owned();
+        (!shown || attached).then_some((name, part))
+    })
+}
+
 /// `None` when the bytes are not a mail message at all.
 pub fn parse_message(raw: &[u8]) -> Option<ParsedMessage> {
     let message = MessageParser::default().parse(raw)?;
@@ -107,6 +161,8 @@ pub fn parse_message(raw: &[u8]) -> Option<ParsedMessage> {
         .html_body()
         .find_map(|part| part.html_utf8())
         .map(|html| html.into_owned());
+    let all_html = raw_html(&message);
+    let (unsubscribe, unsubscribe_one_click) = unsubscribe(&message);
     Some(ParsedMessage {
         message_id: message.message_id().map(str::to_owned),
         in_reply_to: text_list(message.in_reply_to()).into_iter().next(),
@@ -128,30 +184,38 @@ pub fn parse_message(raw: &[u8]) -> Option<ParsedMessage> {
             })
             .unwrap_or_default(),
         html: html.map(|html| inline_images(&message, &html)),
-        attachments: message
-            .attachments()
-            .filter_map(|part| {
-                Some(Attachment {
-                    name: part.attachment_name()?.to_owned(),
-                    size: part.decoded().len() as u64,
-                })
+        attachments: listed_attachments(&message, &all_html)
+            .map(|(name, part)| Attachment {
+                name,
+                size: part.decoded().len() as u64,
             })
             .collect(),
         list_unsubscribe: message.list_unsubscribe().is_some(),
+        unsubscribe,
+        unsubscribe_one_click,
         list_id: message.list_id().is_some(),
         precedence: raw_header(&message, "Precedence"),
         auto_submitted: raw_header(&message, "Auto-Submitted"),
     })
 }
 
-/// The name and decoded bytes of the `index`-th named attachment, counted like `attachments`.
-pub fn attachment_data(raw: &[u8], index: usize) -> Option<(String, Vec<u8>)> {
+/// The decoded bytes of the `index`-th attachment, counted like `attachments`, when it is
+/// named `name`. Mail stored before inline images were left out counted them: such an index
+/// can point further, so the first attachment of that name is taken instead.
+pub fn attachment_data(raw: &[u8], index: usize, name: &str) -> Option<(String, Vec<u8>)> {
     let message = MessageParser::default().parse(raw)?;
-    // Bound to a local so the iterator borrowing `message` is dropped before it.
-    let found = message
-        .attachments()
-        .filter_map(|part| Some((part.attachment_name()?.to_owned(), part.decoded().to_vec())))
-        .nth(index);
+    let html = raw_html(&message);
+    // Bound to a local so the iterators borrowing `message` are dropped before it.
+    let found = listed_attachments(&message, &html)
+        .nth(index)
+        .filter(|(found, _)| *found == name)
+        .or_else(|| {
+            message.attachments().find_map(|part| {
+                let found = part.attachment_name()?.to_owned();
+                (found == name).then_some((found, part))
+            })
+        })
+        .map(|(found, part)| (found, part.decoded().to_vec()));
     found
 }
 
@@ -287,9 +351,66 @@ Content-Type: text/html; charset=utf-8\r\n\
         };
         let (_, raw) = crate::build_message(&outgoing).unwrap();
         assert_eq!(
-            attachment_data(&raw, 1),
+            attachment_data(&raw, 1, "pricing.xlsx"),
             Some(("pricing.xlsx".into(), vec![0, 159, 146, 150]))
         );
-        assert_eq!(attachment_data(&raw, 2), None);
+        assert_eq!(
+            attachment_data(&raw, 0, "pricing.xlsx").unwrap().0,
+            "pricing.xlsx"
+        );
+        assert_eq!(attachment_data(&raw, 2, "gone.txt"), None);
+    }
+
+    #[test]
+    fn an_inline_signature_logo_is_not_an_attachment() {
+        let path = format!(
+            "{}/tests/fixtures/outlook-signature.eml",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        let raw = std::fs::read(path).unwrap();
+        let message = parse_message(&raw).unwrap();
+        let names: Vec<&str> = message
+            .attachments
+            .iter()
+            .map(|a| a.name.as_str())
+            .collect();
+        assert_eq!(names, vec!["report.pdf"]);
+        // Still shown in the body.
+        assert!(message.html.unwrap().contains("data:image/png;base64,"));
+        assert_eq!(
+            attachment_data(&raw, 0, "report.pdf").unwrap().1,
+            b"%PDF-1.4\n"
+        );
+        // An index stored when the logo still counted (report.pdf was second) still works.
+        assert_eq!(
+            attachment_data(&raw, 1, "report.pdf").unwrap().1,
+            b"%PDF-1.4\n"
+        );
+    }
+
+    #[test]
+    fn keeps_the_unsubscribe_link_to_act_on() {
+        let with = |headers: &str| {
+            let raw = format!("From: a@shop.example\r\n{headers}Subject: x\r\n\r\nHi\r\n");
+            let message = parse_message(raw.as_bytes()).unwrap();
+            (message.unsubscribe, message.unsubscribe_one_click)
+        };
+        assert_eq!(
+            with("List-Unsubscribe: <mailto:u@shop.example?subject=stop>,\r\n <https://shop.example/u?id=1>\r\nList-Unsubscribe-Post: List-Unsubscribe=One-Click\r\n"),
+            (Some("https://shop.example/u?id=1".into()), true)
+        );
+        assert_eq!(
+            with("List-Unsubscribe: <https://shop.example/u>, <mailto:u@shop.example>\r\n"),
+            (Some("https://shop.example/u".into()), false)
+        );
+        assert_eq!(
+            with("List-Unsubscribe: <http://shop.example/u>, <mailto:u@shop.example>\r\nList-Unsubscribe-Post: List-Unsubscribe=One-Click\r\n"),
+            (Some("mailto:u@shop.example".into()), false)
+        );
+        assert_eq!(
+            with("List-Unsubscribe: <http://shop.example/u>\r\n"),
+            (None, false)
+        );
+        assert_eq!(with(""), (None, false));
     }
 }

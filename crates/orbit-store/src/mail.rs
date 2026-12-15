@@ -127,6 +127,10 @@ pub struct IncomingMail {
     pub flagged: bool,
     /// Gmail labels; empty elsewhere.
     pub labels: Vec<String>,
+    /// The List-Unsubscribe link to act on: `https:` first, else `mailto:`.
+    pub unsubscribe: Option<String>,
+    /// The `https:` link takes a one-click POST (RFC 8058).
+    pub unsubscribe_one_click: bool,
 }
 
 /// What the server says about one stored message, for reconciliation.
@@ -232,6 +236,8 @@ pub struct StoredMail {
     pub draft: bool,
     pub flagged: bool,
     pub labels: Vec<String>,
+    pub unsubscribe: Option<String>,
+    pub unsubscribe_one_click: bool,
 }
 
 /// A message stored before Orbit kept HTML bodies (ADR 0059), and where the server has it.
@@ -350,6 +356,11 @@ pub struct UnreadCount {
 
 impl Mailbox {
     /// The category and folder role a listing keeps.
+    /// The role of the folder this mailbox lists; `None` for a named folder and Snoozed.
+    pub fn role(self) -> Option<&'static str> {
+        self.criteria().1
+    }
+
     fn criteria(self) -> (Option<&'static str>, Option<&'static str>) {
         match self {
             Mailbox::Inbox => (None, Some(ROLE_INBOX)),
@@ -520,6 +531,8 @@ struct MessageRow {
     draft: i64,
     flagged: i64,
     labels_json: String,
+    unsubscribe: Option<String>,
+    unsubscribe_one_click: i64,
 }
 
 impl MessageRow {
@@ -548,6 +561,8 @@ impl MessageRow {
             draft: self.draft != 0,
             flagged: self.flagged != 0,
             labels: serde_json::from_str(&self.labels_json)?,
+            unsubscribe: self.unsubscribe,
+            unsubscribe_one_click: self.unsubscribe_one_click != 0,
         })
     }
 }
@@ -1455,10 +1470,12 @@ impl SqliteMail {
         Ok(known)
     }
 
-    /// A folder and UID where the server holds this message, to download it again.
+    /// A folder and UID where the server holds this message, to download it again. A folder
+    /// whose UID is not known yet (mail just sent or moved) does not count.
     pub async fn message_location(&self, id: Uuid) -> Result<Option<(String, u32)>, StoreError> {
         let row: Option<(String, i64)> = sqlx::query_as(
-            "SELECT folder, uid FROM mail_memberships WHERE message_id = ? ORDER BY folder LIMIT 1",
+            "SELECT folder, uid FROM mail_memberships WHERE message_id = ? AND uid IS NOT NULL
+             ORDER BY folder LIMIT 1",
         )
         .bind(id.to_string())
         .fetch_optional(&self.pool)
@@ -1640,8 +1657,8 @@ impl SqliteMail {
             "INSERT INTO mail_messages (id, thread_id, account_id, message_id,
                  subject, from_name, from_address, to_json, cc_json, references_json, sent_at,
                  body, html, attachments_json, truncated, seen, outgoing, draft, flagged,
-                 labels_json, reply_to_json)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                 labels_json, reply_to_json, unsubscribe, unsubscribe_one_click)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(&message_text)
         .bind(&thread_text)
@@ -1664,6 +1681,8 @@ impl SqliteMail {
         .bind(mail.flagged)
         .bind(serde_json::to_string(&mail.labels)?)
         .bind(serde_json::to_string(&mail.reply_to)?)
+        .bind(&mail.unsubscribe)
+        .bind(mail.unsubscribe_one_click)
         .execute(&mut *transaction)
         .await?;
         if let Some(folder) = &mail.folder {
@@ -2001,7 +2020,8 @@ impl SqliteMail {
         let rows: Vec<MessageRow> = sqlx::query_as(
             "SELECT id, thread_id, account_id, message_id, subject, from_name, from_address,
                     to_json, cc_json, references_json, sent_at, body, html, attachments_json,
-                    truncated, seen, outgoing, draft, flagged, labels_json, reply_to_json
+                    truncated, seen, outgoing, draft, flagged, labels_json, reply_to_json,
+                    unsubscribe, unsubscribe_one_click
              FROM mail_messages WHERE thread_id = ? ORDER BY sent_at, id",
         )
         .bind(thread.to_string())
@@ -2067,7 +2087,8 @@ impl SqliteMail {
         let row: Option<MessageRow> = sqlx::query_as(
             "SELECT id, thread_id, account_id, message_id, subject, from_name, from_address,
                     to_json, cc_json, references_json, sent_at, body, html, attachments_json,
-                    truncated, seen, outgoing, draft, flagged, labels_json, reply_to_json
+                    truncated, seen, outgoing, draft, flagged, labels_json, reply_to_json,
+                    unsubscribe, unsubscribe_one_click
              FROM mail_messages WHERE id = ?",
         )
         .bind(id.to_string())
@@ -2099,7 +2120,8 @@ impl SqliteMail {
                 "SELECT m.id, m.thread_id, m.account_id, m.message_id, m.subject, m.from_name,
                         m.from_address, m.to_json, m.cc_json, m.references_json, m.sent_at, m.body,
                         NULL AS html, m.attachments_json, m.truncated, m.seen, m.outgoing, m.draft,
-                        m.flagged, m.labels_json, m.reply_to_json
+                        m.flagged, m.labels_json, m.reply_to_json, m.unsubscribe,
+                        m.unsubscribe_one_click
                  FROM mail_messages m JOIN mail_threads t ON t.block_id = m.thread_id
                  WHERE t.trashed = 0
                    AND (?1 IS NULL OR m.sent_at >= ?1)

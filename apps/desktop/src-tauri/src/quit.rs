@@ -23,6 +23,7 @@ pub fn on_exit_requested(app: &AppHandle, code: Option<i32>, api: &tauri::ExitRe
         return;
     }
     api.prevent_exit();
+    crate::mail::idle::stop_all();
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         tokio::join!(

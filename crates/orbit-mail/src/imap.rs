@@ -668,13 +668,15 @@ pub async fn fetch_batch(
     Ok(fetched)
 }
 
-/// The name and bytes of the `index`-th attachment of message `uid` in `folder`, downloaded in
-/// full (nothing marked read); `None` when the message or the attachment is gone.
+/// The name and bytes of the `index`-th attachment of message `uid` in `folder`, named `name`
+/// (see [`crate::attachment_data`]), downloaded in full (nothing marked read); `None` when the
+/// message or the attachment is gone.
 pub async fn fetch_attachment(
     session: &mut ImapSession,
     folder: &str,
     uid: u32,
     index: usize,
+    name: &str,
 ) -> Result<Option<(String, Vec<u8>)>, MailError> {
     session.select(folder).await?;
     let bodies: Vec<Vec<u8>> = session
@@ -689,7 +691,40 @@ pub async fn fetch_attachment(
         .await?;
     Ok(bodies
         .first()
-        .and_then(|raw| crate::parse::attachment_data(raw, index)))
+        .and_then(|raw| crate::parse::attachment_data(raw, index, name)))
+}
+
+/// Up to `count` of the newest messages of `folder` below UID `below`: the next page of history
+/// under what Orbit keeps. Also returns the folder's UIDVALIDITY, which the caller must check.
+pub async fn list_older(
+    session: &mut ImapSession,
+    folder: &str,
+    below: u32,
+    count: usize,
+    gmail: bool,
+) -> Result<(u32, Vec<RemoteMessage>), MailError> {
+    let validity = session.select(folder).await?.uid_validity.unwrap_or(0);
+    if below <= 1 || count == 0 {
+        return Ok((validity, Vec::new()));
+    }
+    let mut uids: Vec<u32> = session
+        .uid_search(format!("UID 1:{}", below - 1))
+        .await?
+        .into_iter()
+        .filter(|uid| *uid < below)
+        .collect();
+    uids.sort_unstable();
+    let newest = &uids[uids.len().saturating_sub(count)..];
+    if newest.is_empty() {
+        return Ok((validity, Vec::new()));
+    }
+    let set = newest
+        .iter()
+        .map(u32::to_string)
+        .collect::<Vec<_>>()
+        .join(",");
+    let listed = fetch_listing(session, set, listing_items(gmail), true).await?;
+    Ok((validity, listed))
 }
 
 /// Downloads these messages of `folder` again (oversized ones as headers only, as in a sync),

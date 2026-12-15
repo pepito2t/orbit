@@ -14,6 +14,7 @@ import {
   createSignal,
   For,
   type JSX,
+  on,
   Show,
 } from "solid-js";
 import {
@@ -37,6 +38,7 @@ import { reportSelection } from "./agents";
 import { dataVersion, loadState, notifyDataChanged, ready } from "./blocks";
 import { errorMessage } from "./errors";
 import { closeFocused, focusPane } from "./layout";
+import { MailLoadOlder, THREAD_PAGE } from "./MailLoadOlder";
 import { MailMoveDialog } from "./MailMoveDialog";
 import { MailScheduled } from "./MailScheduled";
 import { forwardThread, MailThread, replyToThread, threadToCard } from "./MailThread";
@@ -152,14 +154,22 @@ export function MailView(props: MailViewProps): JSX.Element {
       );
     if (gone) setMailPlace({ account: null, mailbox: "inbox" });
   });
+  const [limit, setLimit] = createSignal(THREAD_PAGE);
+  createEffect(
+    on(
+      () => placeKey(place()),
+      () => setLimit(THREAD_PAGE),
+      { defer: true },
+    ),
+  );
   const [threads, { refetch: refetchThreads }] = createResource(
     () => {
       const current = place();
       // A folder belongs to one account: wait until the accounts say which.
       if (current.mailbox === "folder" && !current.account) return false;
-      return { ...current, version: dataVersion() };
+      return { ...current, version: dataVersion(), limit: limit() };
     },
-    ({ mailbox, account, folder }) => loadThreads(mailbox, account, folder ?? null),
+    ({ mailbox, account, folder, limit }) => loadThreads(mailbox, account, folder ?? null, limit),
   );
   // Fresh data says where each conversation is now: rows hidden ahead of it come back if they stayed.
   createEffect(() => {
@@ -760,6 +770,14 @@ export function MailView(props: MailViewProps): JSX.Element {
                     </div>
                   </Show>
                 </Show>
+              }
+              footer={
+                <MailLoadOlder
+                  place={place()}
+                  shown={ready(threads)?.length ?? 0}
+                  limit={limit()}
+                  onShowMore={() => setLimit(limit() + THREAD_PAGE)}
+                />
               }
               renderRow={(thread) => (
                 // biome-ignore lint/a11y: the listbox owns keys; a click reads like Enter does

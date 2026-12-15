@@ -553,13 +553,14 @@ export async function threadMessages(id: string): Promise<MailView[]> {
   }
 }
 
-/** The conversations of a mailbox, a missing subject shown as such. */
+/** The newest `limit` conversations of a mailbox, a missing subject shown as such. */
 export async function loadThreads(
   mailbox: Mailbox,
   account: string | null,
   folder: string | null,
+  limit: number | null = null,
 ): Promise<ThreadView_Serialize[]> {
-  const threads = await commands.mailThreads(mailbox, account, folder);
+  const threads = await commands.mailThreads(mailbox, account, folder, limit);
   return threads.map((thread) =>
     thread.subject ? thread : { ...thread, subject: t("(no subject)") },
   );

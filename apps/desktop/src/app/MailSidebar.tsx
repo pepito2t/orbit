@@ -76,8 +76,12 @@ export function MailSidebar(): JSX.Element {
   const [accounts] = createResource(dataVersion, () => commands.mailAccounts());
   const [counts] = createResource(dataVersion, () => commands.mailUnreadCounts());
   const [folders] = createResource(dataVersion, () => commands.mailFolders());
-  const [snoozed] = createResource(dataVersion, () => commands.mailThreads("snoozed", null, null));
-  const [drafts] = createResource(dataVersion, () => commands.mailThreads("drafts", null, null));
+  const [snoozed] = createResource(dataVersion, () =>
+    commands.mailThreads("snoozed", null, null, null),
+  );
+  const [drafts] = createResource(dataVersion, () =>
+    commands.mailThreads("drafts", null, null, null),
+  );
   const place = () => placeOfPane(layout.focused);
   const setPlace = (next: MailPlace) => setPlaceOfPane(layout.focused, next);
   const entries = createMemo(() =>

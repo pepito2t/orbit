@@ -49,4 +49,17 @@ export const FR_MAIL: Readonly<Record<string, string>> = {
   "Images from the web are hidden to protect your privacy.":
     "Les images venant du web sont masquées pour protéger votre vie privée.",
   "Load images": "Charger les images",
+  Unsubscribe: "Se désabonner",
+  "Unsubscribe from {sender}?": "Se désabonner de {sender} ?",
+  "Orbit asks the sender to take you off this list.":
+    "Orbit demande à l'expéditeur de vous retirer de cette liste.",
+  "The sender's unsubscribe page opens in your browser.":
+    "La page de désabonnement de l'expéditeur s'ouvre dans votre navigateur.",
+  "A message to the sender's list is prepared for you to send.":
+    "Un message à la liste de l'expéditeur est préparé, il ne reste qu'à l'envoyer.",
+  Unsubscribed: "Désabonné",
+  "Couldn't unsubscribe.": "Désabonnement impossible.",
+  "Load older mail": "Charger les mails plus anciens",
+  "Loading older mail…": "Chargement des mails plus anciens…",
+  "Couldn't load older mail.": "Impossible de charger les mails plus anciens.",
 };
