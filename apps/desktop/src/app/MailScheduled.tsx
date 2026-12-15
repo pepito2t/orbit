@@ -43,6 +43,7 @@ export function MailScheduled(props: {
         accountId: mail.draft.account_id,
         to: mail.draft.to,
         cc: mail.draft.cc,
+        bcc: mail.draft.bcc,
         subject: mail.draft.subject,
         text: mail.draft.text,
         replyTo: mail.draft.reply_to ?? null,

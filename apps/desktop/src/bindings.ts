@@ -237,6 +237,11 @@ export const commands = {
 	openMailThread: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_mail_thread", { id }, options),
 	/**  Saves an attachment to Downloads and shows it in the file manager. */
 	downloadMailAttachment: (message: string, index: number, options?: InvokeOptions) => __TAURI_INVOKE<string>("download_mail_attachment", { message, index }, options),
+	/**
+	 *  The attachments of `message`, downloaded again to be forwarded: allowed for sending, as the
+	 *  composer shows them.
+	 */
+	forwardMailFiles: (message: string, options?: InvokeOptions) => __TAURI_INVOKE<HandedFile[]>("forward_mail_files", { message }, options),
 	archiveMailThread: (id: string, archived: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("archive_mail_thread", { id, archived }, options),
 	/**
 	 *  "Always Signal / always Noise" for this sender, existing threads included. Returns the
@@ -1245,6 +1250,8 @@ export type Draft_Deserialize = {
 	/**  Addresses separated by commas or semicolons. */
 	to: string,
 	cc: string,
+	/**  Sent to, never shown to the others. Missing in messages queued before Bcc existed. */
+	bcc?: string,
 	subject: string,
 	text: string,
 	/**  The message this answers, to keep the reply in its conversation. */
@@ -1260,6 +1267,8 @@ export type Draft_Serialize = {
 	/**  Addresses separated by commas or semicolons. */
 	to: string,
 	cc: string,
+	/**  Sent to, never shown to the others. Missing in messages queued before Bcc existed. */
+	bcc: string,
 	subject: string,
 	text: string,
 	/**  The message this answers, to keep the reply in its conversation. */

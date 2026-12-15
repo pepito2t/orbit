@@ -30,7 +30,7 @@ afterEach(() => {
   clearMocks();
 });
 
-function setup() {
+function setup(messages: MailView[] = [received]) {
   const queued: unknown[] = [];
   mockIPC((command, args) => {
     if (command === "mail_accounts") return [{ id: "acc", email: "me@orbit.test" }];
@@ -41,7 +41,7 @@ function setup() {
     }
     return null;
   });
-  render(() => <MailInlineReply threadId="t1" messages={[received]} />);
+  render(() => <MailInlineReply threadId="t1" messages={messages} />);
   return queued;
 }
 
@@ -59,14 +59,17 @@ describe("MailInlineReply", () => {
       account_id: "acc",
       to: "Maya <maya@x.ch>",
       subject: "Re: Pricing",
-      text: "See you at 11:00",
       reply_to: "m1",
     });
+    expect((queued[0] as { text: string }).text).toMatch(
+      /^See you at 11:00\n\nOn .+, Maya wrote:\n> Numbers look right\.$/,
+    );
     await waitFor(() => expect((box as HTMLTextAreaElement).value).toBe(""));
 
     expect((await screen.findByRole("status")).textContent).toContain("Sending in 5 s");
     fireEvent.click(screen.getByRole("button", { name: "Undo" }));
-    await waitFor(() => expect(composing()).toMatchObject({ text: "See you at 11:00" }));
+    await waitFor(() => expect(composing()?.text).toMatch(/^See you at 11:00\n\nOn .+ wrote:/));
+    expect(composing()).toMatchObject({ signed: false, quote: undefined });
     expect(screen.queryByRole("status")).toBeNull();
   });
 
@@ -78,6 +81,30 @@ describe("MailInlineReply", () => {
     await user.click(screen.getByRole("button", { name: "Send later" }));
     await user.click(await screen.findByRole("menuitem", { name: "Open in the composer" }));
     expect(composing()).toMatchObject({ text: "Draft", replyTo: "m1" });
+  });
+
+  it("replies to everyone when asked, the user's own address left out", async () => {
+    const queued = setup([
+      {
+        ...received,
+        cc: [
+          { name: null, address: "leo@z.io" },
+          { name: null, address: "ME@orbit.test" },
+        ],
+      },
+    ]);
+    const box = await screen.findByRole("textbox", { name: "Reply" });
+    fireEvent.click(await screen.findByRole("button", { name: "Reply all" }));
+    fireEvent.input(box, { target: { value: "Thanks all" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(queued).toHaveLength(1));
+    expect(queued[0]).toMatchObject({ to: "Maya <maya@x.ch>", cc: "leo@z.io", bcc: "" });
+  });
+
+  it("offers no reply all when the sender is the only other person", async () => {
+    setup();
+    await screen.findByRole("textbox", { name: "Reply" });
+    expect(screen.queryByRole("button", { name: "Reply all" })).toBeNull();
   });
 
   it("adds a bare address after the selection, since the mail is plain text", async () => {

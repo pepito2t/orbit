@@ -22,4 +22,15 @@ export const FR_MAIL_SEND: Readonly<Record<string, string>> = {
   "Couldn't open this message.": "Impossible d'ouvrir ce message.",
   "Insert an emoji": "Insérer un émoji",
   "Insert a link": "Insérer un lien",
+  "Forward (mail)": "Transférer",
+  "On {date}, {name} wrote:": "Le {date}, {name} a écrit :",
+  "---------- Forwarded message ----------": "---------- Message transféré ----------",
+  Date: "Date",
+  "Hidden from the other recipients": "Masqué pour les autres destinataires",
+  "Attaching the forwarded files…": "Ajout des pièces jointes transférées…",
+  Signatures: "Signatures",
+  "Signature for {email}": "Signature pour {email}",
+  "Added below new mail, replies and forwards":
+    "Ajoutée sous les nouveaux messages, réponses et transferts",
+  "Reply all: {people}": "Répondre à tous : {people}",
 };

@@ -33,6 +33,9 @@ import { linkify } from "./linkify";
 import { MailHtml } from "./MailHtml";
 import { MailInlineReply } from "./MailInlineReply";
 import {
+  forwardOf,
+  forwardTarget,
+  myAddresses,
   openMailLink,
   personName,
   replyTarget,
@@ -54,10 +57,20 @@ export async function replyToThread(id: string, all: boolean): Promise<void> {
       commands.mailAccounts(),
     ]);
     const message = replyTarget(messages);
-    const myAddresses = accounts.map((account) => account.email);
-    if (message) setComposing(replyTo(message, all, myAddresses));
+    if (message) setComposing(replyTo(message, all, myAddresses(accounts, messages)));
   } catch (failure) {
     console.error("replying to a mail thread failed", failure);
+    showToast(t("Couldn't read this thread."), "error");
+  }
+}
+
+/** Forwards the thread's last message, its files included. */
+export async function forwardThread(id: string): Promise<void> {
+  try {
+    const message = forwardTarget(await commands.mailThread(id));
+    if (message) setComposing(forwardOf(message));
+  } catch (failure) {
+    console.error("forwarding a mail thread failed", failure);
     showToast(t("Couldn't read this thread."), "error");
   }
 }
@@ -252,6 +265,7 @@ export function MailThread(props: {
     const run: Record<string, () => void> = {
       r: () => reply(false),
       R: () => reply(true),
+      f: () => void forwardThread(props.id),
       s: () => void toggleStar(),
       t: () => void toCard(),
       e: () => void archive(),
@@ -359,6 +373,9 @@ export function MailThread(props: {
                 <DropdownMenu.Content class={menuContent}>
                   <DropdownMenu.Item class={menuItem} onSelect={() => reply(true)}>
                     {t("Reply all")}
+                  </DropdownMenu.Item>
+                  <DropdownMenu.Item class={menuItem} onSelect={() => void forwardThread(props.id)}>
+                    {t("Forward (mail)")}
                   </DropdownMenu.Item>
                   <DropdownMenu.Item class={menuItem} onSelect={() => void archive()}>
                     {props.archived ? t("Move back to inbox") : t("Archive")}

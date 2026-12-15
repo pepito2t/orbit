@@ -11,8 +11,8 @@ import {
   type MailView,
   type ThreadView_Serialize,
 } from "../bindings";
-import { t } from "../i18n";
-import { settingAt } from "../settings/settings-file";
+import { intlLocale, t } from "../i18n";
+import { settingAt, writeSetting } from "../settings/settings-file";
 import { openExternal } from "./links";
 import { persistedSet } from "./persisted-set";
 
@@ -21,9 +21,16 @@ export interface ComposeInit {
   accountId?: string;
   to: string;
   cc: string;
+  bcc?: string;
   subject: string;
   replyTo: string | null;
   text?: string;
+  /** Below the text and the signature: the quoted original, or the forwarded message. */
+  quote?: string;
+  /** Opens with the From account's signature (a new message, a reply, a forward). */
+  signed?: boolean;
+  /** The forwarded message: its attachments, if any, are downloaded into the composer. */
+  forwarding?: string;
   /** Written by an agent: the user checks the recipients before sending. */
   byAgent?: boolean;
   /** The server draft this continues: sending it moves that draft to the trash. */
@@ -61,6 +68,7 @@ export function composeFromMailto(href: string): ComposeInit | null {
     subject: fields.get("subject") ?? "",
     text: fields.get("body") ?? "",
     replyTo: null,
+    signed: true,
   };
 }
 
@@ -75,7 +83,26 @@ export function openMailLink(href: string): void {
 export const MAILTO_EVENT = "orbit://mailto";
 
 export function composeNew(accountId?: string): void {
-  setComposing({ accountId, to: "", cc: "", subject: "", replyTo: null });
+  setComposing({ accountId, to: "", cc: "", subject: "", replyTo: null, signed: true });
+}
+
+const SIGNATURES = "mail.signatures";
+
+/** The signature the user wrote for an account in Settings; empty when none. */
+export function signatureOf(accountId: string): string {
+  const signature = settingAt(`${SIGNATURES}.${accountId}`);
+  return typeof signature === "string" ? signature : "";
+}
+
+export function setSignature(accountId: string, signature: string): void {
+  writeSetting(`${SIGNATURES}.${accountId}`, signature);
+}
+
+/** What a message opens with: what was written, the "-- " signature, then the quote. */
+export function openingText(init: ComposeInit, accountId: string): string {
+  const signature = init.signed ? signatureOf(accountId).trimEnd() : "";
+  const signed = signature ? `\n\n-- \n${signature}` : "";
+  return `${init.text ?? ""}${signed}${init.quote ?? ""}`;
 }
 
 /** A held message (undo send, send later) went out, or could not. */
@@ -103,8 +130,58 @@ export function formatAddress(address: AddressView): string {
     : `${name} <${address.address}>`;
 }
 
-function withPrefix(subject: string): string {
-  return /^re\s*:/i.test(subject.trim()) ? subject.trim() : `Re: ${subject.trim()}`;
+function withPrefix(prefix: string, subject: string): string {
+  const trimmed = subject.trim();
+  return trimmed.toLowerCase().startsWith(`${prefix.toLowerCase()}:`)
+    ? trimmed
+    : `${prefix}: ${trimmed}`;
+}
+
+function sentWhen(message: MailView): string {
+  return new Date(message.sent_at).toLocaleString(intlLocale(), {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+}
+
+/** "On <date>, <name> wrote:" and the original, each line behind "> ". */
+export function quoteOf(message: MailView): string {
+  const lines = message.body
+    .trimEnd()
+    .split(/\r?\n/)
+    .map((line) => (line === "" || line.startsWith(">") ? `>${line}` : `> ${line}`));
+  const intro = t("On {date}, {name} wrote:", {
+    date: sentWhen(message),
+    name: personName(message.from),
+  });
+  return `\n\n${intro}\n${lines.join("\n")}`;
+}
+
+/** A forward: no recipient yet, the original's headers and text, its files attached once fetched. */
+export function forwardOf(message: MailView): ComposeInit {
+  const header = [
+    t("---------- Forwarded message ----------"),
+    `${t("From")}: ${formatAddress(message.from)}`,
+    `${t("Date")}: ${sentWhen(message)}`,
+    `${t("Subject")}: ${message.subject}`,
+    `${t("To")}: ${message.to.map(formatAddress).join(", ")}`,
+    ...(message.cc.length > 0 ? [`Cc: ${message.cc.map(formatAddress).join(", ")}`] : []),
+  ];
+  return {
+    accountId: message.account_id,
+    to: "",
+    cc: "",
+    subject: withPrefix("Fwd", message.subject),
+    replyTo: null,
+    quote: `\n\n${header.join("\n")}\n\n${message.body.trimEnd()}`,
+    signed: true,
+    forwarding: message.id,
+  };
+}
+
+/** What a forward of a thread sends: its last message, drafts left out. */
+export function forwardTarget(messages: MailView[]): MailView | undefined {
+  return messages.filter((message) => !message.draft).at(-1);
 }
 
 /** The addresses an answer goes to: Reply-To when the sender set one. */
@@ -112,15 +189,28 @@ function senderTarget(message: MailView): AddressView[] {
   return message.reply_to.length > 0 ? message.reply_to : [message.from];
 }
 
-/** What a reply answers: the thread's last received message, or its last one. */
+/** What a reply answers: the thread's last message (mine goes to its recipients), drafts left out. */
 export function replyTarget(messages: MailView[]): MailView | undefined {
-  return [...messages].reverse().find((m) => !m.outgoing) ?? messages.at(-1);
+  return forwardTarget(messages) ?? messages.at(-1);
+}
+
+/**
+ * The user's own addresses, lowercased: every account's, and those mail went out from in these
+ * messages (an alias, filed in Sent).
+ */
+export function myAddresses(accounts: { email: string }[], messages: MailView[] = []): string[] {
+  const sentFrom = messages.filter((message) => message.outgoing).map((m) => m.from.address);
+  return [...new Set([...accounts.map((a) => a.email), ...sentFrom].map((a) => a.toLowerCase()))];
 }
 
 /** Answers the sender (or, for my own message, its recipients); "all" keeps everyone in copy. */
 export function replyTo(message: MailView, all: boolean, myAddresses: string[]): ComposeInit {
-  const mine = (address: AddressView) => myAddresses.includes(address.address.toLowerCase());
-  const to = message.outgoing ? message.to.filter((a) => !mine(a)) : senderTarget(message);
+  const me = new Set(myAddresses.map((address) => address.toLowerCase()));
+  const mine = (address: AddressView) => me.has(address.address.toLowerCase());
+  const others = message.to.filter((a) => !mine(a));
+  // A message I sent only to myself is answered to myself, not to nobody.
+  const ownTo = others.length > 0 ? others : message.to;
+  const to = message.outgoing || mine(message.from) ? ownTo : senderTarget(message);
   const already = (address: AddressView) =>
     to.some((target) => target.address.toLowerCase() === address.address.toLowerCase());
   const cc = all ? [...message.to, ...message.cc].filter((a) => !mine(a) && !already(a)) : [];
@@ -128,8 +218,10 @@ export function replyTo(message: MailView, all: boolean, myAddresses: string[]):
     accountId: message.account_id,
     to: to.map(formatAddress).join(", "),
     cc: cc.map(formatAddress).join(", "),
-    subject: withPrefix(message.subject),
+    subject: withPrefix("Re", message.subject),
     replyTo: message.id,
+    quote: quoteOf(message),
+    signed: true,
   };
 }
 

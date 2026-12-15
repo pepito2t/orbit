@@ -597,6 +597,9 @@ pub struct Draft {
     /// Addresses separated by commas or semicolons.
     pub to: String,
     pub cc: String,
+    /// Sent to, never shown to the others. Missing in messages queued before Bcc existed.
+    #[serde(default)]
+    pub bcc: String,
     pub subject: String,
     pub text: String,
     /// The message this answers, to keep the reply in its conversation.
@@ -1107,7 +1110,8 @@ async fn compose(
 ) -> Result<Outgoing, CommandError> {
     let to = recipients(&draft.to)?;
     let cc = recipients(&draft.cc)?;
-    if to.is_empty() && cc.is_empty() {
+    let bcc = recipients(&draft.bcc)?;
+    if to.is_empty() && cc.is_empty() && bcc.is_empty() {
         return Err(CommandError::invalid("Add at least one recipient."));
     }
     let (in_reply_to, references) = reply_headers(store, draft.reply_to, draft.from_draft).await?;
@@ -1118,6 +1122,7 @@ async fn compose(
         },
         to,
         cc,
+        bcc,
         subject: draft.subject.trim().to_owned(),
         text: draft.text.clone(),
         in_reply_to,
@@ -1413,6 +1418,16 @@ mod tests {
             reply_headers(&store, None, None).await.unwrap(),
             (None, Vec::new())
         );
+    }
+
+    #[test]
+    fn a_message_queued_before_bcc_existed_still_reads() {
+        let draft: Draft = serde_json::from_str(
+            r#"{"account_id":"0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b","to":"a@x.ch","cc":"",
+            "subject":"Plan","text":"Hi","reply_to":null,"attachments":[],"from_draft":null}"#,
+        )
+        .unwrap();
+        assert_eq!(draft.bcc, "");
     }
 
     #[test]

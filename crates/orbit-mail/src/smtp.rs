@@ -7,11 +7,13 @@ use crate::parse::Address;
 use crate::{is_loopback, Credential, MailError, Security, ServerConfig, CONNECT_TIMEOUT};
 
 /// A message to send. `in_reply_to` / `references` keep a reply in its conversation.
+/// `bcc` only reaches the envelope: no header names them.
 #[derive(Debug, Clone, Default)]
 pub struct Outgoing {
     pub from: Address,
     pub to: Vec<Address>,
     pub cc: Vec<Address>,
+    pub bcc: Vec<Address>,
     pub subject: String,
     pub text: String,
     pub in_reply_to: Option<String>,
@@ -85,7 +87,7 @@ fn mailbox(address: &Address) -> Result<Mailbox, MailError> {
 
 /// The message and its raw bytes (to keep a copy in the Sent folder).
 pub fn build_message(outgoing: &Outgoing) -> Result<(Message, Vec<u8>), MailError> {
-    if outgoing.to.is_empty() && outgoing.cc.is_empty() {
+    if outgoing.to.is_empty() && outgoing.cc.is_empty() && outgoing.bcc.is_empty() {
         return Err(MailError::Build("no recipient".into()));
     }
     let mut builder = Message::builder()
@@ -97,6 +99,10 @@ pub fn build_message(outgoing: &Outgoing) -> Result<(Message, Vec<u8>), MailErro
     }
     for cc in &outgoing.cc {
         builder = builder.cc(mailbox(cc)?);
+    }
+    // lettre puts Bcc in the envelope and drops the header when it builds the message.
+    for bcc in &outgoing.bcc {
+        builder = builder.bcc(mailbox(bcc)?);
     }
     if let Some(id) = &outgoing.in_reply_to {
         builder = builder.in_reply_to(format!("<{}>", id.trim_matches(['<', '>'])));
@@ -205,6 +211,7 @@ mod tests {
             },
             to: vec![address("camille@example.com")],
             cc: vec![address("ana@orbit.test")],
+            bcc: Vec::new(),
             subject: "Re: Budget".into(),
             text: "Merci, c'est noté.".into(),
             in_reply_to: Some("b@example.com".into()),
@@ -218,6 +225,36 @@ mod tests {
         assert_eq!(parsed.cc[0].address, "ana@orbit.test");
         assert_eq!(parsed.text, "Merci, c'est noté.");
         assert!(parsed.message_id.is_some());
+    }
+
+    #[test]
+    fn bcc_goes_to_the_envelope_but_not_in_the_headers() {
+        let (message, raw) = build_message(&Outgoing {
+            from: address("thomas@orbit.test"),
+            to: vec![address("camille@example.com")],
+            bcc: vec![address("secret@example.com")],
+            subject: "Budget".into(),
+            text: "Hello".into(),
+            ..Outgoing::default()
+        })
+        .unwrap();
+        let envelope: Vec<String> = message
+            .envelope()
+            .to()
+            .iter()
+            .map(ToString::to_string)
+            .collect();
+        assert_eq!(envelope, ["camille@example.com", "secret@example.com"]);
+        let text = String::from_utf8_lossy(&raw);
+        assert!(!text.contains("secret@example.com"));
+        assert!(!text.to_ascii_lowercase().contains("bcc:"));
+
+        let only_bcc = Outgoing {
+            from: address("thomas@orbit.test"),
+            bcc: vec![address("secret@example.com")],
+            ..Outgoing::default()
+        };
+        assert!(build_message(&only_bcc).is_ok());
     }
 
     #[test]

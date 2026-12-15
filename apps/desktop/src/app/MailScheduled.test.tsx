@@ -16,6 +16,7 @@ const scheduled: ScheduledMail = {
     account_id: "acc",
     to: "ana@y.com",
     cc: "",
+    bcc: "",
     subject: "Plan",
     text: "Monday it is",
     reply_to: null,

@@ -172,6 +172,11 @@ const THREAD_KEYS: [string, string, (calls: Call[], id: string) => void][] = [
     "replies to all",
     (_, id) => expect(composing()).toMatchObject({ replyTo: `${id}-m1`, cc: "Léa <lea@x.ch>" }),
   ],
+  [
+    "f",
+    "forwards",
+    (_, id) => expect(composing()).toMatchObject({ forwarding: `${id}-m1`, to: "", replyTo: null }),
+  ],
 ];
 
 describe("Mail keys", () => {
@@ -343,6 +348,7 @@ describe("Mail row menu", () => {
       "Open",
       "Reply",
       "Reply all",
+      "Forward",
       "Archive",
       "Trash",
       "Star",

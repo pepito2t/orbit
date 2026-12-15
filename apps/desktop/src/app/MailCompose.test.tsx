@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { writeSetting } from "../settings/settings-file";
 import { handleDrop } from "./drop";
 import { MailCompose } from "./MailCompose";
-import { composing, setComposing, UNDO_SEND } from "./mail";
+import { composing, setComposing, setSignature, UNDO_SEND } from "./mail";
 import { tomorrowAt } from "./reminders";
 import { toast } from "./state";
 
@@ -27,6 +27,8 @@ describe("MailCompose", () => {
     const user = userEvent.setup();
     await user.tab();
     expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Cc" }));
+    await user.tab();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Bcc" }));
     await user.tab();
     expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Subject" }));
     await user.tab();
@@ -69,6 +71,79 @@ describe("MailCompose", () => {
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]).toMatchObject({ attachments: ["/tmp/a.pdf"] });
+  });
+
+  it("sends Bcc recipients apart once the Bcc row is opened", async () => {
+    const sent: unknown[] = [];
+    mockIPC((command, args) => {
+      if (command === "mail_accounts") return [{ id: "acc", email: "me@orbit.test" }];
+      if (command === "queue_mail") sent.push((args as { draft: unknown }).draft);
+      return "q1";
+    });
+    render(() => <MailCompose />);
+    setComposing({ accountId: "acc", to: "ana@y.com", cc: "", subject: "Plan", replyTo: null });
+    await screen.findByRole("textbox", { name: "To" });
+    expect(screen.queryByRole("textbox", { name: "Bcc" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Bcc" }));
+    const bcc = await screen.findByRole("textbox", { name: "Bcc" });
+    fireEvent.input(bcc, { target: { value: "boss@y.com" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toMatchObject({ to: "ana@y.com", bcc: "boss@y.com" });
+  });
+
+  it("downloads a forwarded message's files as removable chips before sending", async () => {
+    const asked: unknown[] = [];
+    mockIPC((command, args) => {
+      if (command === "mail_accounts") return [{ id: "acc", email: "me@orbit.test" }];
+      if (command === "forward_mail_files") {
+        asked.push(args);
+        return [{ path: "/tmp/fwd/a.pdf", name: "a.pdf", size: 3 }];
+      }
+      return null;
+    });
+    render(() => <MailCompose />);
+    setComposing({
+      accountId: "acc",
+      to: "",
+      cc: "",
+      subject: "Fwd: Plan",
+      replyTo: null,
+      quote: "\n\nForwarded",
+      forwarding: "m1",
+    });
+    await screen.findByText("a.pdf");
+    expect(asked).toEqual([{ message: "m1" }]);
+    expect(screen.getByRole("dialog", { name: "Forward" })).toBeTruthy();
+    const text = screen.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement;
+    expect(text.value).toBe("\n\nForwarded");
+    fireEvent.click(screen.getByRole("button", { name: "Remove a.pdf" }));
+    await waitFor(() => expect(screen.queryByText("a.pdf")).toBeNull());
+  });
+
+  it("switches the signature with the From account until the user writes", async () => {
+    setSignature("a", "Work sig");
+    setSignature("b", "Home sig");
+    mockIPC((command) =>
+      command === "mail_accounts"
+        ? [
+            { id: "a", email: "a@orbit.test" },
+            { id: "b", email: "b@orbit.test" },
+          ]
+        : null,
+    );
+    render(() => <MailCompose />);
+    setComposing({ accountId: "a", to: "", cc: "", subject: "", replyTo: null, signed: true });
+    const text = (await screen.findByRole("textbox", { name: "Message" })) as HTMLTextAreaElement;
+    expect(text.value).toBe("\n\n-- \nWork sig");
+    const from = (await screen.findByRole("combobox", { name: "From" })) as HTMLSelectElement;
+    fireEvent.change(from, { target: { value: "b" } });
+    await waitFor(() => expect(text.value).toBe("\n\n-- \nHome sig"));
+    fireEvent.input(text, { target: { value: "Hi\n\n-- \nHome sig" } });
+    fireEvent.change(from, { target: { value: "a" } });
+    expect(text.value).toBe("Hi\n\n-- \nHome sig");
+    setSignature("a", "");
+    setSignature("b", "");
   });
 
   it("sends from a server draft so it leaves the drafts once sent", async () => {
