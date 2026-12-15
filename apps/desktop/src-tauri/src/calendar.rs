@@ -22,6 +22,7 @@ use crate::error::CommandError;
 use crate::event_notices;
 use crate::google::CALENDAR_SCOPE;
 use crate::mail::credentials::{credential_for, GoogleState, AUTH_GOOGLE};
+use crate::mail::secrets::Secrets;
 use crate::mail::MailSecrets;
 use crate::notifications::{self, Notice};
 use crate::providers;
@@ -101,14 +102,29 @@ pub fn row(event: Event) -> EventRow {
             busy: event.busy,
             color_id: event.color_id,
             private: event.private,
+            uid: event.uid,
         },
     }
 }
 
 async fn token(store: &Store, app: &AppHandle, account: &MailAccount) -> Result<String, String> {
     let secrets = app.state::<MailSecrets>().0.clone();
-    let google = app.state::<GoogleState>();
-    match credential_for(store, secrets.as_ref(), &google, account).await? {
+    token_for(
+        store,
+        secrets.as_ref(),
+        &app.state::<GoogleState>(),
+        account,
+    )
+    .await
+}
+
+async fn token_for(
+    store: &Store,
+    secrets: &dyn Secrets,
+    google: &GoogleState,
+    account: &MailAccount,
+) -> Result<String, String> {
+    match credential_for(store, secrets, google, account).await? {
         Credential::OAuth2(token) => Ok(token),
         Credential::Password(_) => Err("The calendar needs a Google sign-in.".into()),
     }
@@ -969,6 +985,146 @@ pub async fn respond_event(
         return Ok(());
     }
     keep(&store, found.id, answered).await
+}
+
+/// Answers an invitation received by mail in the account's own calendar, which tells the
+/// organizer. `false`, with nothing changed, when the answer has to go by mail: no calendar
+/// for this account, or the event is not in it.
+pub(crate) async fn answer_by_uid(
+    store: &Store,
+    secrets: &dyn Secrets,
+    google: &GoogleState,
+    account: &MailAccount,
+    uid: &str,
+    occurrence: Option<&str>,
+    response: &str,
+) -> Result<bool, CommandError> {
+    if account.caldav.is_some() {
+        return providers::answer_by_uid(store, secrets, account, uid, occurrence, response).await;
+    }
+    if !has_calendar(account) {
+        return Ok(false);
+    }
+    // Only the account's own calendar: in one shared with it, the guest is someone else.
+    let Some(primary) = store
+        .calendar()
+        .calendars(Some(account.id))
+        .await?
+        .into_iter()
+        .find(|calendar| calendar.is_primary && calendar.writable)
+    else {
+        return Ok(false);
+    };
+    let token = token_for(store, secrets, google, account)
+        .await
+        .map_err(CommandError::invalid)?;
+    let client = client()?;
+    let found = client
+        .find_by_uid(&token, &primary.remote_id, uid, occurrence)
+        .await;
+    let id = match found {
+        Ok(Some(id)) => id,
+        Ok(None) | Err(CalendarError::MissingScope | CalendarError::ApiDisabled) => {
+            return Ok(false)
+        }
+        Err(error) => return Err(offline(error)),
+    };
+    let answered = match client
+        .respond(&token, &primary.remote_id, &id, response)
+        .await
+    {
+        Ok(answered) => answered,
+        Err(CalendarError::NotInvited | CalendarError::NotFound) => return Ok(false),
+        Err(error) => return Err(offline(error)),
+    };
+    // Told for real from here: a local failure must not make the user answer again.
+    if !answered.recurrence.is_empty() {
+        if let Err(error) = answer_stored(store, account, uid, response).await {
+            tracing::warn!(%error, "answer not shown in the calendar until the next sync");
+        }
+    }
+    if let Err(error) = keep(store, primary.id, answered).await {
+        tracing::warn!(
+            ?error,
+            "answer not shown in the calendar until the next sync"
+        );
+    }
+    Ok(true)
+}
+
+/// Shows an answer to a whole series on its stored occurrences without waiting for the sync.
+async fn answer_stored(
+    store: &Store,
+    account: &MailAccount,
+    uid: &str,
+    response: &str,
+) -> Result<(), orbit_store::StoreError> {
+    for mut stored in store
+        .calendar()
+        .events_by_uid(account.id, uid, true)
+        .await?
+    {
+        stored.event.response = Some(response.to_owned());
+        for person in &mut stored.event.extras.attendees {
+            if person.is_self {
+                person.response = response.to_owned();
+            }
+        }
+        store
+            .calendar()
+            .put_event(stored.calendar_id, &stored.event)
+            .await?;
+    }
+    Ok(())
+}
+
+/// The answer the account's calendar holds for an invitation, when there is one.
+pub(crate) async fn stored_answer(
+    store: &Store,
+    account: &MailAccount,
+    uid: &str,
+    occurrence: Option<&str>,
+) -> Result<Option<String>, orbit_store::StoreError> {
+    let events = store
+        .calendar()
+        .events_by_uid(account.id, uid, account.caldav.is_none())
+        .await?;
+    Ok(events
+        .into_iter()
+        .map(|stored| stored.event)
+        .filter(|event| occurrence.is_none_or(|key| event.remote_id.ends_with(key)))
+        .find_map(|event| event.response)
+        .filter(|response| response != "needsAction"))
+}
+
+/// Titles of the timed events the user is busy with during an invitation, in any account's
+/// shown calendars. Only the synced window is known.
+pub(crate) async fn clashes(
+    store: &Store,
+    invited: &Event,
+) -> Result<Vec<String>, orbit_store::StoreError> {
+    let (When::At(start), When::At(end)) = (invited.start, invited.end) else {
+        return Ok(Vec::new());
+    };
+    if end <= OffsetDateTime::now_utc() {
+        return Ok(Vec::new());
+    }
+    // No day is before "": all-day events are left out.
+    let events = store
+        .calendar()
+        .events_between(millis(start), millis(end), "", "", None)
+        .await?;
+    Ok(events
+        .into_iter()
+        .map(|stored| stored.event)
+        .filter(|event| event.extras.busy && event.response.as_deref() != Some("declined"))
+        // An event stored before Orbit kept UIDs is recognized by its title and start.
+        .filter(|event| match &event.extras.uid {
+            Some(uid) => Some(uid) != invited.uid.as_ref(),
+            None => event.title != invited.title || event.start_at != millis(start),
+        })
+        .map(|event| event.title)
+        .collect())
 }
 
 #[tauri::command]

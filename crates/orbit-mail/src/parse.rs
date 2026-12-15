@@ -42,6 +42,8 @@ pub struct ParsedMessage {
     pub list_id: bool,
     pub precedence: Option<String>,
     pub auto_submitted: Option<String>,
+    /// The iCalendar part (an invitation, an answer…), as sent.
+    pub calendar: Option<String>,
 }
 
 fn addresses(list: Option<mail_parser::AddressList<'_>>) -> Vec<Address> {
@@ -146,6 +148,31 @@ fn listed_attachments<'a>(
     })
 }
 
+/// More than any real invitation, long descriptions and time zones included.
+const MAX_CALENDAR_BYTES: usize = 256 * 1024;
+
+/// The `text/calendar` part, else an attached `.ics` file sent as `application/ics`.
+fn calendar_part(message: &Message<'_>) -> Option<String> {
+    let find = |kind: &str, subtype: &str| {
+        message.parts().find(|part| {
+            part.content_type().is_some_and(|found| {
+                found.ctype().eq_ignore_ascii_case(kind)
+                    && found
+                        .subtype()
+                        .is_some_and(|found| found.eq_ignore_ascii_case(subtype))
+            })
+        })
+    };
+    let part = find("text", "calendar").or_else(|| find("application", "ics"))?;
+    if part.decoded_len() > MAX_CALENDAR_BYTES {
+        return None;
+    }
+    Some(match part.text() {
+        Some(text) => text.into_owned(),
+        None => String::from_utf8_lossy(&part.decoded()).into_owned(),
+    })
+}
+
 /// `None` when the bytes are not a mail message at all.
 pub fn parse_message(raw: &[u8]) -> Option<ParsedMessage> {
     let message = MessageParser::default().parse(raw)?;
@@ -196,6 +223,7 @@ pub fn parse_message(raw: &[u8]) -> Option<ParsedMessage> {
         list_id: message.list_id().is_some(),
         precedence: raw_header(&message, "Precedence"),
         auto_submitted: raw_header(&message, "Auto-Submitted"),
+        calendar: calendar_part(&message),
     })
 }
 
@@ -387,6 +415,18 @@ Content-Type: text/html; charset=utf-8\r\n\
             attachment_data(&raw, 1, "report.pdf").unwrap().1,
             b"%PDF-1.4\n"
         );
+    }
+
+    #[test]
+    fn finds_the_calendar_part_of_invitations() {
+        let google = fixture("google-invite");
+        assert!(google.calendar.unwrap().starts_with("BEGIN:VCALENDAR"));
+        assert_eq!(google.text, "Camille invites you to Budget review, Q1.");
+        assert_eq!(google.attachments[0].name, "invite.ics");
+        // Exchange: the calendar part is the only one, in base64.
+        let outlook = fixture("outlook-invite");
+        assert!(outlook.calendar.unwrap().contains("METHOD:REQUEST"));
+        assert_eq!(fixture("base64-html").calendar, None);
     }
 
     #[test]

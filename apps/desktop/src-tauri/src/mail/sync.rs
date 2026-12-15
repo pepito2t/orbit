@@ -792,6 +792,7 @@ async fn store_message(
         labels: fetched.labels.clone().unwrap_or_default(),
         unsubscribe: parsed.unsubscribe.clone(),
         unsubscribe_one_click: parsed.unsubscribe_one_click,
+        invite: super::invites::found_in(&parsed),
         from: from.clone(),
     };
     let Some(ingested) = store.mail().ingest(account.id, &incoming).await? else {
@@ -997,6 +998,7 @@ mod tests {
             labels: Vec::new(),
             unsubscribe: None,
             unsubscribe_one_click: false,
+            invite: None,
         };
         let thread = store
             .mail()
@@ -1468,6 +1470,7 @@ mod fake_server_tests {
             labels: Vec::new(),
             unsubscribe: None,
             unsubscribe_one_click: false,
+            invite: None,
         };
         let thread = store
             .mail()

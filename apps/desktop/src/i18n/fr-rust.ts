@@ -188,4 +188,6 @@ export const FR_RUST: Readonly<Record<string, string>> = {
   "The sender's server could not be reached.": "Le serveur de l'expéditeur est injoignable.",
   "The sender's server refused to unsubscribe you.":
     "Le serveur de l'expéditeur a refusé le désabonnement.",
+  "Unknown answer.": "Réponse inconnue.",
+  "This invitation can't be answered any more.": "On ne peut plus répondre à cette invitation.",
 };

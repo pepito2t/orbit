@@ -574,6 +574,52 @@ pub async fn dav_calendar(
     }))
 }
 
+/// The user's addresses in this account, lowercase.
+pub fn own_addresses(account: &MailAccount) -> Vec<String> {
+    match &account.caldav {
+        Some(link) => me(account, link),
+        None => vec![account.email.to_lowercase()],
+    }
+}
+
+/// Answers the invitation with this UID in the account's CalDAV calendars. `false`, with
+/// nothing written, when the organizer must be told by mail: the event is in none of them, or
+/// the server does not send answers itself.
+pub async fn answer_by_uid(
+    store: &Store,
+    secrets: &dyn Secrets,
+    account: &MailAccount,
+    uid: &str,
+    occurrence: Option<&str>,
+    response: &str,
+) -> Result<bool, CommandError> {
+    let (client, link) = client_for(account, secrets).map_err(CommandError::invalid)?;
+    if !client.schedules(&link.url).await.map_err(write_error)? {
+        return Ok(false);
+    }
+    for calendar in store.calendar().calendars(Some(account.id)).await? {
+        if !calendar.writable {
+            continue;
+        }
+        let found = client
+            .find_by_uid(&calendar.remote_id, uid)
+            .await
+            .map_err(write_error)?;
+        let Some(resource) = found else {
+            continue;
+        };
+        let dav = DavCalendar {
+            calendar,
+            account: account.clone(),
+            client,
+            me: me(account, &link),
+        };
+        let target = occurrence.map_or(Target::Whole, Target::Occurrence);
+        return dav.answer(store, &resource.href, target, response).await;
+    }
+    Ok(false)
+}
+
 fn write_error(error: CalendarError) -> CommandError {
     match error {
         CalendarError::Conflict => CommandError::Conflict,
@@ -716,6 +762,35 @@ impl DavCalendar {
         }
     }
 
+    /// Writes the user's answer in a resource; `false`, with nothing written, when they are
+    /// not a guest there.
+    async fn answer(
+        &self,
+        store: &Store,
+        href: &str,
+        target: Target<'_>,
+        response: &str,
+    ) -> Result<bool, CommandError> {
+        let current = self.client.get(href).await.map_err(write_error)?;
+        let Some(ics) = ical::set_response(
+            &current.ics,
+            target,
+            &self.me,
+            response,
+            OffsetDateTime::now_utc(),
+        )
+        .map_err(CommandError::internal)?
+        else {
+            return Ok(false);
+        };
+        self.client
+            .put(href, &ics, current.etag.as_deref())
+            .await
+            .map_err(write_error)?;
+        self.keep(store, href, Some(&ics)).await?;
+        Ok(true)
+    }
+
     /// Answers an invitation, when the server tells the organizer itself.
     pub async fn respond(
         &self,
@@ -730,21 +805,11 @@ impl DavCalendar {
             ));
         }
         let (href, target) = Self::locate(stored, series);
-        let current = self.client.get(href).await.map_err(write_error)?;
-        let ics = ical::set_response(
-            &current.ics,
-            target,
-            &self.me,
-            response,
-            OffsetDateTime::now_utc(),
-        )
-        .map_err(CommandError::internal)?
-        .ok_or_else(|| write_error(CalendarError::NotInvited))?;
-        self.client
-            .put(href, &ics, current.etag.as_deref())
-            .await
-            .map_err(write_error)?;
-        self.keep(store, href, Some(&ics)).await
+        if self.answer(store, href, target, response).await? {
+            Ok(())
+        } else {
+            Err(write_error(CalendarError::NotInvited))
+        }
     }
 
     /// The whole series of an occurrence, with its rule.
@@ -776,14 +841,21 @@ mod tests {
         ctag: String,
         reports: usize,
         puts: Vec<String>,
+        bodies: Vec<String>,
+        /// The server emails answers itself (RFC 6638).
+        schedules: bool,
     }
 
     const EVENT: &str = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:e1\r\n\
-DTSTART:20261210T090000Z\r\nDTEND:20261210T100000Z\r\nSUMMARY:Review\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+DTSTART:20261210T090000Z\r\nDTEND:20261210T100000Z\r\nSUMMARY:Review\r\n\
+ATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:me@x.com\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
 
     async fn handle(Shared(state): Shared<Arc<Mutex<Fake>>>, request: Request) -> Response {
         let method = request.method().as_str().to_owned();
         let path = request.uri().path().to_owned();
+        let body = axum::body::to_bytes(request.into_body(), 1 << 20)
+            .await
+            .unwrap();
         let mut fake = state.lock().unwrap();
         let xml = |body: String| {
             Response::builder()
@@ -810,10 +882,65 @@ DTSTART:20261210T090000Z\r\nDTEND:20261210T100000Z\r\nSUMMARY:Review\r\nEND:VEVE
             }
             ("PUT", _) => {
                 fake.puts.push(path);
+                fake.bodies.push(String::from_utf8(body.to_vec()).unwrap());
                 Response::builder().status(StatusCode::CREATED).body(Body::empty()).unwrap()
             }
+            ("GET", "/home/work/e1.ics") => Response::builder().body(Body::from(EVENT)).unwrap(),
+            ("OPTIONS", _) if fake.schedules => Response::builder()
+                .header("DAV", "1, calendar-access, calendar-auto-schedule")
+                .body(Body::empty())
+                .unwrap(),
             _ => Response::builder().status(StatusCode::OK).body(Body::empty()).unwrap(),
         }
+    }
+
+    #[tokio::test]
+    async fn an_invitation_is_answered_in_the_calendar_only_when_the_server_tells_the_organizer() {
+        let state = Arc::new(Mutex::new(Fake {
+            ctag: "c1".into(),
+            ..Fake::default()
+        }));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://127.0.0.1:{}", listener.local_addr().unwrap().port());
+        let app = Router::new().fallback(handle).with_state(state.clone());
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let store = Store::in_memory().await.unwrap();
+        let secrets = MemorySecrets::default();
+        let mut account = mail_account("me@x.com", "me@x.com", &autoconfig::icloud(), CALDAV);
+        account.caldav = Some(CalDavLink {
+            url: format!("{base}/home/"),
+            username: "me@x.com".into(),
+            addresses: Vec::new(),
+        });
+        store.mail().add_account(&account).await.unwrap();
+        secrets.set(&caldav_key(account.id), "pw").unwrap();
+        let (from, to) = (
+            datetime!(2026-12-01 00:00 UTC),
+            datetime!(2027-01-31 00:00 UTC),
+        );
+        sync_account(&store, &secrets, &account, from, to)
+            .await
+            .unwrap();
+
+        let answer = async |account: &MailAccount, uid: &str| {
+            answer_by_uid(&store, &secrets, account, uid, None, "accepted")
+                .await
+                .unwrap()
+        };
+        assert!(!answer(&account, "e1").await, "the server tells nobody");
+        state.lock().unwrap().schedules = true;
+        assert!(!answer(&account, "elsewhere").await, "not in the calendar");
+        assert!(state.lock().unwrap().bodies.is_empty(), "nothing written");
+
+        assert!(answer(&account, "e1").await);
+        let bodies = state.lock().unwrap().bodies.clone();
+        assert_eq!(bodies.len(), 1);
+        assert!(bodies[0].contains("PARTSTAT=ACCEPTED:mailto:me@x.com"));
+
+        account.email = "someone@else.com".into();
+        account.caldav.as_mut().unwrap().username = "someone@else.com".into();
+        assert!(!answer(&account, "e1").await, "not a guest there");
+        assert_eq!(state.lock().unwrap().bodies.len(), 1);
     }
 
     #[tokio::test]

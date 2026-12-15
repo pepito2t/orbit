@@ -141,7 +141,11 @@ async fn handle(State(state): State<Shared>, request: Request) -> Response {
             )
         }
         ("REPORT", "/dav/calendars/me/work/") => {
-            assert!(body.contains("time-range start=\"20261207T000000Z\""), "{body}");
+            assert!(
+                body.contains("time-range start=\"20261207T000000Z\"")
+                    || body.contains("prop-filter name=\"UID\""),
+                "{body}"
+            );
             let inner: String = fake
                 .resources
                 .iter()
@@ -815,4 +819,20 @@ RRULE:FREQ=DAILY;COUNT=2\r\nSUMMARY:Odd\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
         1,
         "shown once rather than failing the calendar"
     );
+}
+
+#[tokio::test]
+async fn an_invitation_is_found_by_its_exact_uid() {
+    let base = serve(with(&[
+        ("/dav/calendars/me/work/standup.ics", SERIES),
+        ("/dav/calendars/me/work/holiday.ics", HOLIDAY),
+    ]))
+    .await;
+    let client = DavClient::new(&base, "me", "secret").unwrap();
+    let calendar = format!("{base}/dav/calendars/me/work/");
+    let found = client.find_by_uid(&calendar, "standup").await.unwrap();
+    assert!(found.unwrap().href.ends_with("/standup.ics"));
+    for uid in ["stand", "a</c:text-match>&"] {
+        assert_eq!(client.find_by_uid(&calendar, uid).await.unwrap(), None);
+    }
 }

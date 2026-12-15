@@ -20,10 +20,11 @@ pub use imap::{
     uids_by_message_id, xoauth2_payload, Features, FetchedMessage, FolderRole, FolderState,
     ImapSession, Listing, MailFlag, RemoteFolder, RemoteMessage, Removed, MAX_MESSAGE_BYTES,
 };
+pub use lettre::Message;
 pub use parse::{attachment_data, parse_message, Address, Attachment, ParsedMessage};
 pub use smtp::{
-    build_draft, build_message, check_smtp, content_type_of, send, Outgoing, OutgoingFile,
-    MAX_ATTACHMENTS_BYTES,
+    build_draft, build_invite_reply, build_message, check_smtp, content_type_of, send, Outgoing,
+    OutgoingFile, MAX_ATTACHMENTS_BYTES,
 };
 pub use thread::{normalize_subject, thread_key};
 

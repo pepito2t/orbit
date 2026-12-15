@@ -230,6 +230,7 @@ fn message(
         labels: Vec::new(),
         unsubscribe: None,
         unsubscribe_one_click: false,
+        invite: None,
     }
 }
 

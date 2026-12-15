@@ -371,3 +371,40 @@ async fn a_calendar_shown_alone_hides_the_others_until_all_are_shown_again() {
         ["me@gmail.com", "Holidays", "Team"]
     );
 }
+
+#[tokio::test]
+async fn an_invitation_is_found_by_uid_in_the_accounts_own_calendar() {
+    let (store, account) = setup().await;
+    store
+        .calendar()
+        .replace_calendars(
+            account,
+            &[calendar("me@gmail.com", true), calendar("team", false)],
+        )
+        .await
+        .unwrap();
+    for (index, calendar) in store
+        .calendar()
+        .calendars(None)
+        .await
+        .unwrap()
+        .iter()
+        .enumerate()
+    {
+        let mut row = event(&format!("e{index}"), 100, 200);
+        row.extras.uid = Some("u1".into());
+        store.calendar().put_event(calendar.id, &row).await.unwrap();
+    }
+    let count = async |account, uid, primary_only| {
+        store
+            .calendar()
+            .events_by_uid(account, uid, primary_only)
+            .await
+            .unwrap()
+            .len()
+    };
+    assert_eq!(count(account, "u1", false).await, 2);
+    assert_eq!(count(account, "u1", true).await, 1);
+    assert_eq!(count(account, "u2", false).await, 0);
+    assert_eq!(count(Uuid::now_v7(), "u1", false).await, 0);
+}

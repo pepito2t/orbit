@@ -55,6 +55,16 @@ async fn fake_google(seen: Seen) -> String {
                     "list {calendar} single={}",
                     query.get("singleEvents").cloned().unwrap_or_default()
                 ));
+                if let Some(uid) = query.get("iCalUID") {
+                    return Json(match uid.as_str() {
+                        "weekly@x.com" => json!({ "items": [
+                            { "id": "w", "iCalUID": uid, "status": "confirmed", "recurrence": ["RRULE:FREQ=WEEKLY"] },
+                            { "id": "w_20270118T083000Z", "recurringEventId": "w", "status": "confirmed" },
+                        ] }),
+                        "gone@x.com" => json!({ "items": [{ "id": "g", "status": "cancelled" }] }),
+                        _ => json!({ "items": [] }),
+                    });
+                }
                 Json(if !query.contains_key("pageToken") {
                     json!({ "items": [
                         { "id": "e1", "summary": "Point budget", "status": "confirmed",
@@ -422,4 +432,28 @@ async fn an_edit_keeps_what_the_form_did_not_change() {
         "the existing Meet is kept, not recreated"
     );
     assert_eq!(updated.attendees.len(), 3);
+}
+
+#[tokio::test]
+async fn an_invitation_is_found_by_its_uid() {
+    let client = CalendarClient::new(&Endpoints {
+        api: fake_google(Seen::default()).await,
+    })
+    .unwrap();
+    let find = async |uid: &str, occurrence: Option<&str>| {
+        client
+            .find_by_uid("good", "primary@gmail.com", uid, occurrence)
+            .await
+            .unwrap()
+    };
+    assert_eq!(find("weekly@x.com", None).await.as_deref(), Some("w"));
+    for key in ["20270118T083000Z", "20270125T083000Z"] {
+        assert_eq!(
+            find("weekly@x.com", Some(key)).await,
+            Some(format!("w_{key}")),
+            "changed already or not"
+        );
+    }
+    assert_eq!(find("gone@x.com", None).await, None);
+    assert_eq!(find("unknown@x.com", None).await, None);
 }
