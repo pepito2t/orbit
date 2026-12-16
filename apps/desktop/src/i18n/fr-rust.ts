@@ -51,8 +51,6 @@ export const FR_RUST: Readonly<Record<string, string>> = {
   "Give the event a title.": "Donne un titre à l'événement.",
   "Invalid repeat rule.": "Répétition invalide.",
   "Offline: the event wasn't saved.": "Hors ligne : l'événement n'a pas été enregistré.",
-  "This event no longer exists in Google Calendar.":
-    "Cet événement n'existe plus dans Google Agenda.",
   "You aren't invited to this event.": "Tu n'es pas invité à cet événement.",
   "A guest address is invalid.": "Une adresse d'invité est invalide.",
   "Unknown time zone: a repeating event needs one.":

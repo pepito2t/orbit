@@ -33,10 +33,12 @@ mod mail_photos;
 mod media_cache;
 mod meeting_notes;
 mod meetings;
+mod microsoft;
 mod note_properties;
 mod note_tree;
 mod notes;
 mod notifications;
+mod oauth;
 mod orchestrator;
 mod plain_files;
 mod providers;
@@ -230,6 +232,9 @@ fn specta_builder() -> Builder<tauri::Wry> {
             mail::credentials::set_google_client,
             mail::credentials::connect_google,
             mail::credentials::turn_on_drive,
+            mail::credentials::microsoft_client_settings,
+            mail::credentials::set_microsoft_client,
+            mail::credentials::connect_microsoft,
             drive::drive_accounts,
             drive::drive_files,
             drive::drive_preview,

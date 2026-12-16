@@ -368,20 +368,25 @@ const KNOWN_DOMAINS = [...Object.keys(CALDAV_SERVERS), ...GOOGLE_DOMAINS, ...ICL
 
 export const domainOf = (email: string) => email.trim().split("@")[1]?.toLowerCase() ?? "";
 
+/** A personal Microsoft address, in any country (hotmail.fr, live.co.uk). */
+export const isOutlook = (email: string) =>
+  /^(outlook|hotmail|live|msn)(\.[a-z]{2,3}){1,2}$/.test(domainOf(email));
+
 /** The CalDAV server of a well-known provider, from an email address; null when unknown. */
 export function caldavServerFor(email: string): string | null {
   return CALDAV_SERVERS[domainOf(email)] ?? null;
 }
 
 /**
- * How an address's calendar connects: its own button (Google, iCloud), a known CalDAV server,
+ * How an address's calendar connects: its own button (Google, Outlook, iCloud), a known CalDAV server,
  * or unknown. "typing" while the domain could still become a known one.
  */
 export function calendarProviderOf(
   email: string,
-): "google" | "icloud" | "caldav" | "unknown" | "typing" {
+): "google" | "microsoft" | "icloud" | "caldav" | "unknown" | "typing" {
   const domain = domainOf(email);
   if (GOOGLE_DOMAINS.includes(domain)) return "google";
+  if (isOutlook(email)) return "microsoft";
   if (ICLOUD_DOMAINS.some((apple) => apple === domain)) return "icloud";
   if (CALDAV_SERVERS[domain]) return "caldav";
   const partial = KNOWN_DOMAINS.some((known) => known.startsWith(domain));

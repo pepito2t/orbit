@@ -923,6 +923,8 @@ const CALENDARS: CalendarView_Serialize[] = [
     writable: true,
     selected: true,
     google: true,
+    microsoft: false,
+    teams: false,
   },
   {
     id: "cal-team",
@@ -933,6 +935,8 @@ const CALENDARS: CalendarView_Serialize[] = [
     writable: true,
     selected: true,
     google: true,
+    microsoft: false,
+    teams: false,
   },
   {
     id: "cal-personal",
@@ -943,6 +947,8 @@ const CALENDARS: CalendarView_Serialize[] = [
     writable: true,
     selected: true,
     google: false,
+    microsoft: false,
+    teams: false,
   },
   {
     id: "cal-family",
@@ -953,6 +959,8 @@ const CALENDARS: CalendarView_Serialize[] = [
     writable: true,
     selected: false,
     google: false,
+    microsoft: false,
+    teams: false,
   },
 ];
 
@@ -1000,6 +1008,7 @@ function event(
     private: false,
     repeat: null,
     google: true,
+    microsoft: false,
     can_respond: true,
     ...rest,
   };
@@ -2575,6 +2584,7 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
   ],
   snooze_mail_thread: () => null,
   google_client_settings: () => ({ client_id: "", has_secret: false, builtin: true }),
+  microsoft_client_settings: () => ({ client_id: "", available: true, builtin: true }),
   detect_mail_servers: () => null,
 
   calendar_accounts: () => [CALENDAR_ACCOUNT, ICLOUD_ACCOUNT],

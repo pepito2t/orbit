@@ -50,7 +50,7 @@ To re-run an existing release: Actions → Release → Run workflow, `tag` = `v0
    gh secret set ORBIT_GITHUB_CLIENT_ID -R pepito2t/orbit   # paste the client ID
    ```
 
-   Required: the release workflow checks its shape and stops before building when it is missing or malformed. Google's client is set up in `docs/GOOGLE.md`.
+   Required: the release workflow checks its shape and stops before building when it is missing or malformed. Google's client is set up in `docs/GOOGLE.md`, Microsoft's (optional: Outlook stays "Soon" without it) in `docs/MICROSOFT.md`.
 
 4. "+ GitLab account" in one click: on gitlab.com, avatar → **Edit profile** → **Access** → **Applications** → **Add new application**:
 
@@ -99,7 +99,7 @@ To re-run an existing release: Actions → Release → Run workflow, `tag` = `v0
   brew upgrade --cask orbit   # the cask declares auto_updates: a plain `brew upgrade` skips it
   ```
 
-- **Dev with Orbit's clients**: `pnpm dev` reads them from `.env` at the repository root (ignored by Git), one `KEY=value` per line: `ORBIT_GITHUB_CLIENT_ID`, `ORBIT_GITLAB_CLIENT_ID`, `ORBIT_GOOGLE_CLIENT_ID`, `ORBIT_GOOGLE_CLIENT_SECRET`, `ORBIT_TELEGRAM_API_ID`, `ORBIT_TELEGRAM_API_HASH`. A variable set in the shell wins. Without them, the app offers the token / own-client fallbacks, and Telegram is unavailable.
+- **Dev with Orbit's clients**: `pnpm dev` reads them from `.env` at the repository root (ignored by Git), one `KEY=value` per line: `ORBIT_GITHUB_CLIENT_ID`, `ORBIT_GITLAB_CLIENT_ID`, `ORBIT_GOOGLE_CLIENT_ID`, `ORBIT_GOOGLE_CLIENT_SECRET`, `ORBIT_MICROSOFT_CLIENT_ID`, `ORBIT_TELEGRAM_API_ID`, `ORBIT_TELEGRAM_API_HASH`. A variable set in the shell wins. Without them, the app offers the token / own-client fallbacks, and Telegram is unavailable.
 - **Local build**: `createUpdaterArtifacts` requires the private key. Without it:
 
   ```bash

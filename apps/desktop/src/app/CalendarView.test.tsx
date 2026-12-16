@@ -48,6 +48,7 @@ const event = (id: string, title: string, editable: boolean): EventView => ({
   private: false,
   repeat: null,
   google: true,
+  microsoft: false,
   can_respond: true,
 });
 

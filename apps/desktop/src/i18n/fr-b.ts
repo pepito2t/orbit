@@ -173,8 +173,8 @@ export const FR_B: Readonly<Record<string, string>> = {
   "Nothing is deleted on the server.": "Rien n'est supprimé sur le serveur.",
   Cancel: "Annuler",
   Remove: "Retirer",
-  "Passwords and Google tokens stay in your system keychain. Mail is never sent through MCP; an agent reads it only with the AI providers you allow.":
-    "Mots de passe et jetons Google restent dans le trousseau du système. Le mail n'est jamais transmis via MCP ; un agent ne le lit que chez les fournisseurs IA où tu l'autorises.",
+  "Passwords and sign-in tokens stay in your system keychain. Mail is never sent through MCP; an agent reads it only with the AI providers you allow.":
+    "Mots de passe et jetons de connexion restent dans le trousseau du système. Le mail n'est jamais transmis via MCP ; un agent ne le lit que chez les fournisseurs IA où tu l'autorises.",
   "Account connected": "Compte connecté",
   "Google sign-in failed.": "La connexion Google a échoué.",
   "Waiting for Google in your browser…": "En attente de Google dans ton navigateur…",

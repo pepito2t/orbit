@@ -435,10 +435,7 @@ async fn send_reply(
     };
     let (message, raw) = build_invite_reply(&outgoing, &ics)
         .map_err(|error| CommandError::invalid(describe(&error)))?;
-    let credential = credential_for(store, secrets, google_state, account)
-        .await
-        .map_err(CommandError::invalid)?;
-    send_and_file(store, account, &credential, message, &raw).await?;
+    send_and_file(store, secrets, google_state, account, message, &raw).await?;
     Ok(())
 }
 
@@ -461,12 +458,17 @@ mod tests {
     use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
     use super::*;
-    use crate::google::{AccessToken, CALENDAR_SCOPE};
+    use crate::google::CALENDAR_SCOPE;
     use crate::mail::credentials::AUTH_GOOGLE;
     use crate::mail::secrets::MemorySecrets;
+    use crate::oauth::AccessToken;
 
     /// A mail server that takes every message and keeps it.
     async fn smtp() -> (u16, Arc<Mutex<Vec<String>>>) {
+        smtp_answering("235 hello").await
+    }
+
+    async fn smtp_answering(login: &'static str) -> (u16, Arc<Mutex<Vec<String>>>) {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
         let messages = Arc::new(Mutex::new(Vec::new()));
@@ -492,7 +494,7 @@ mod tests {
                         None if line.starts_with("EHLO") => {
                             "250-localhost\r\n250 AUTH PLAIN XOAUTH2"
                         }
-                        None if line.starts_with("AUTH") => "235 hello",
+                        None if line.starts_with("AUTH") => login,
                         None if line == "DATA" => {
                             data = Some(String::new());
                             "354 go on"
@@ -662,6 +664,79 @@ mod tests {
         async fn answer(&self, message: Uuid, response: &str) -> Result<bool, CommandError> {
             answer(&self.store, &self.secrets, &self.google, message, response).await
         }
+    }
+
+    #[tokio::test]
+    async fn a_microsoft_mailbox_without_smtp_sends_through_graph_or_says_why_not() {
+        use crate::mail::credentials::AUTH_MICROSOFT;
+        use crate::microsoft::tests::{fake_microsoft, Fake};
+
+        const OFF: &str = "535 5.7.139 Authentication unsuccessful, SmtpClientAuthentication is disabled for the Tenant.";
+        let (port, sent) = smtp_answering(OFF).await;
+        let mut setup = setup(port).await;
+        let (endpoints, fake) = fake_microsoft(Fake {
+            valid: "secret".into(),
+            ..Fake::default()
+        })
+        .await;
+        setup.google.microsoft = endpoints;
+        let client = json!({ "client_id": "mine" });
+        let store = &setup.store;
+        store
+            .set_setting("microsoft_client", &client)
+            .await
+            .unwrap();
+        let write = |bcc: &str| {
+            let address = |address: &str| Address {
+                name: None,
+                address: address.into(),
+            };
+            orbit_mail::build_message(&Outgoing {
+                from: address("thomas@orbit.test"),
+                to: vec![address("Camille@example.com")],
+                bcc: bcc.split_whitespace().map(address).collect(),
+                subject: "Plan".into(),
+                ..Outgoing::default()
+            })
+            .unwrap()
+        };
+        let send = |account: MailAccount, bcc: &'static str| {
+            let (message, raw) = write(bcc);
+            let setup = &setup;
+            async move {
+                send_and_file(
+                    &setup.store,
+                    &setup.secrets,
+                    &setup.google,
+                    &account,
+                    message,
+                    &raw,
+                )
+                .await
+            }
+        };
+        // Any other account: the refusal is an error, and nothing reaches Microsoft.
+        assert!(send(setup.account.clone(), "").await.is_err());
+        assert!(fake.lock().unwrap().forms.is_empty());
+
+        let account = MailAccount {
+            auth: AUTH_MICROSOFT.into(),
+            ..setup.account.clone()
+        };
+        assert_eq!(send(account.clone(), "").await.unwrap(), None);
+        let posted = fake.lock().unwrap().sent.clone();
+        assert_eq!(posted.len(), 1);
+        use base64::Engine as _;
+        let raw = base64::engine::general_purpose::STANDARD
+            .decode(&posted[0])
+            .unwrap();
+        assert_eq!(parse_message(&raw).unwrap().subject, "Plan");
+
+        let refused = send(account, "hidden@example.com").await;
+        assert!(matches!(refused, Err(CommandError::Invalid { message })
+            if message.contains("Authenticated SMTP")));
+        assert_eq!(fake.lock().unwrap().sent.len(), 1);
+        assert!(sent.lock().unwrap().is_empty());
     }
 
     #[tokio::test]

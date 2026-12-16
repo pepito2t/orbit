@@ -87,6 +87,7 @@ const event = (id: string, title: string, from: number, to: number): EventView_S
   private: false,
   repeat: null,
   google: true,
+  microsoft: false,
   can_respond: false,
 });
 

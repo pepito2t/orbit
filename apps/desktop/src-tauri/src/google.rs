@@ -1,15 +1,12 @@
-//! Google sign-in for a desktop app: the system browser, PKCE, and a one-shot listener on
-//! 127.0.0.1 that receives the redirect. No embedded web view ever sees the password.
+//! Google sign-in for a desktop app (`oauth` does the browser part), and what each permission
+//! gives.
 
-use std::time::Duration;
-
-use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
+use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
-use orbit_core::OffsetDateTime;
 use serde::Deserialize;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::Notify;
+
+use crate::oauth::{self, access_from, http, post_token, AccessToken, OAuthError};
 
 /// Full IMAP/SMTP access to Gmail, the calendar, plus who signed in.
 pub const SCOPES: &str =
@@ -20,9 +17,6 @@ pub const CALENDAR_SCOPE: &str = "https://www.googleapis.com/auth/calendar";
 pub const DRIVE_SCOPE: &str = "https://www.googleapis.com/auth/drive";
 /// What Drive was turned on with before uploads: still read, but cannot upload.
 pub const DRIVE_READONLY_SCOPE: &str = "https://www.googleapis.com/auth/drive.readonly";
-const SIGN_IN_TIMEOUT: Duration = Duration::from_secs(300);
-pub(crate) const READ_TIMEOUT: Duration = Duration::from_secs(2);
-const HTTP_TIMEOUT: Duration = Duration::from_secs(20);
 const MAX_PICTURE_BYTES: usize = 512 * 1024;
 
 pub struct Endpoints {
@@ -66,47 +60,6 @@ fn client_from(id: Option<&str>, secret: Option<&str>) -> Option<Client> {
             secret: secret.to_owned(),
         }),
         _ => None,
-    }
-}
-
-#[derive(Debug, thiserror::Error)]
-pub enum GoogleError {
-    #[error("sign-in cancelled")]
-    Cancelled,
-    #[error("sign-in timed out")]
-    TimedOut,
-    #[error("Google refused: {0}")]
-    Denied(String),
-    #[error("Google returned no refresh token")]
-    NoRefreshToken,
-    /// The refresh token was revoked or expired: the user must sign in again.
-    #[error("the Google connection expired")]
-    Revoked,
-    #[error("network error: {0}")]
-    Network(String),
-    #[error("unexpected answer from Google: {0}")]
-    Protocol(String),
-    #[error("local callback failed: {0}")]
-    Io(#[from] std::io::Error),
-}
-
-impl From<reqwest::Error> for GoogleError {
-    fn from(error: reqwest::Error) -> Self {
-        GoogleError::Network(error.to_string())
-    }
-}
-
-/// No `Debug`: holds the token.
-#[derive(Clone)]
-pub struct AccessToken {
-    pub token: String,
-    pub expires_at: OffsetDateTime,
-}
-
-impl AccessToken {
-    /// Still good for at least a minute (a sync pass must not start with a dying token).
-    pub fn is_fresh(&self) -> bool {
-        self.expires_at - time::Duration::minutes(1) > OffsetDateTime::now_utc()
     }
 }
 
@@ -155,69 +108,14 @@ pub fn scopes_to_ask(drive: Option<DriveAccess>) -> String {
     }
 }
 
-fn random_token(bytes: usize) -> Result<String, GoogleError> {
-    let mut buffer = vec![0u8; bytes];
-    aws_lc_rs::rand::fill(&mut buffer)
-        .map_err(|_| GoogleError::Protocol("no system randomness".into()))?;
-    Ok(URL_SAFE_NO_PAD.encode(buffer))
-}
-
-/// PKCE S256: the browser only ever sees the hash of the verifier.
-fn challenge(verifier: &str) -> String {
-    let digest = aws_lc_rs::digest::digest(&aws_lc_rs::digest::SHA256, verifier.as_bytes());
-    URL_SAFE_NO_PAD.encode(digest.as_ref())
-}
-
-fn http() -> Result<reqwest::Client, GoogleError> {
-    Ok(reqwest::Client::builder().timeout(HTTP_TIMEOUT).build()?)
-}
-
-#[derive(Deserialize)]
-struct TokenAnswer {
-    access_token: Option<String>,
-    expires_in: Option<i64>,
-    refresh_token: Option<String>,
-    /// What the user actually granted: they can untick a permission on the consent screen.
-    scope: Option<String>,
-    error: Option<String>,
-}
-
-async fn post_token(
-    endpoints: &Endpoints,
-    form: &[(&str, &str)],
-) -> Result<TokenAnswer, GoogleError> {
-    let response = http()?.post(&endpoints.token).form(form).send().await?;
-    let answer: TokenAnswer = response
-        .json()
-        .await
-        .map_err(|error| GoogleError::Protocol(error.to_string()))?;
-    match answer.error.as_deref() {
-        None => Ok(answer),
-        Some("invalid_grant") => Err(GoogleError::Revoked),
-        Some(other) => Err(GoogleError::Protocol(other.to_owned())),
-    }
-}
-
-fn access_from(answer: &TokenAnswer) -> Result<AccessToken, GoogleError> {
-    let token = answer
-        .access_token
-        .clone()
-        .ok_or_else(|| GoogleError::Protocol("no access token".into()))?;
-    Ok(AccessToken {
-        token,
-        expires_at: OffsetDateTime::now_utc()
-            + time::Duration::seconds(answer.expires_in.unwrap_or(3600)),
-    })
-}
-
 /// A new access token from the stored refresh token.
 pub async fn refresh(
     endpoints: &Endpoints,
     client: &Client,
     refresh_token: &str,
-) -> Result<AccessToken, GoogleError> {
+) -> Result<AccessToken, OAuthError> {
     let answer = post_token(
-        endpoints,
+        &endpoints.token,
         &[
             ("grant_type", "refresh_token"),
             ("refresh_token", refresh_token),
@@ -237,7 +135,7 @@ pub fn authorize_url(
     code_challenge: &str,
     scopes: &str,
     login_hint: Option<&str>,
-) -> Result<String, GoogleError> {
+) -> Result<String, OAuthError> {
     let mut url = reqwest::Url::parse_with_params(
         &endpoints.authorize,
         &[
@@ -253,101 +151,12 @@ pub fn authorize_url(
             ("prompt", "consent"),
         ],
     )
-    .map_err(|error| GoogleError::Protocol(error.to_string()))?;
+    .map_err(|error| OAuthError::Protocol(error.to_string()))?;
     if let Some(email) = login_hint {
         // Reconnecting: preselect the account, so another address is not added by mistake.
         url.query_pairs_mut().append_pair("login_hint", email);
     }
     Ok(url.into())
-}
-
-const DONE_PAGE: &str = "<!doctype html><meta charset=utf-8><title>Orbit</title>\
-<body style=\"font:16px system-ui;padding:3rem\"><p>Signed in. You can go back to Orbit.";
-const DENIED_PAGE: &str = "<!doctype html><meta charset=utf-8><title>Orbit</title>\
-<body style=\"font:16px system-ui;padding:3rem\"><p>Sign-in cancelled. You can close this tab.";
-
-pub(crate) async fn respond(
-    stream: &mut TcpStream,
-    status: &str,
-    body: &str,
-) -> std::io::Result<()> {
-    let head = format!(
-        "HTTP/1.1 {status}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\n\
-         Connection: close\r\n\r\n",
-        body.len()
-    );
-    stream.write_all(head.as_bytes()).await?;
-    stream.write_all(body.as_bytes()).await?;
-    stream.shutdown().await
-}
-
-/// The request line's path, e.g. "/?code=…&state=…".
-pub(crate) async fn read_path(stream: &mut TcpStream) -> std::io::Result<String> {
-    let mut buffer = vec![0u8; 8192];
-    let mut read = 0;
-    while read < buffer.len() {
-        let count = stream.read(&mut buffer[read..]).await?;
-        if count == 0 {
-            break;
-        }
-        read += count;
-        if buffer[..read]
-            .windows(4)
-            .any(|window| window == b"\r\n\r\n")
-        {
-            break;
-        }
-    }
-    let head = String::from_utf8_lossy(&buffer[..read]);
-    Ok(head
-        .lines()
-        .next()
-        .and_then(|line| line.split_whitespace().nth(1))
-        .unwrap_or("/")
-        .to_owned())
-}
-
-/// Waits for Google's redirect carrying our `state`. Anything else (a favicon request, a
-/// stray visit) gets a 404 and the wait goes on.
-async fn wait_for_code(listener: &TcpListener, state: &str) -> Result<String, GoogleError> {
-    loop {
-        let (mut stream, _) = listener.accept().await?;
-        // Browsers open spare connections that never send anything: give up on those quickly
-        // so the real redirect is not stuck behind one.
-        let Ok(Ok(path)) = tokio::time::timeout(READ_TIMEOUT, read_path(&mut stream)).await else {
-            continue;
-        };
-        let url = match reqwest::Url::parse(&format!("http://127.0.0.1{path}")) {
-            Ok(url) => url,
-            Err(error) => {
-                tracing::debug!(%error, "ignored a request with an unreadable path");
-                continue;
-            }
-        };
-        let param = |name: &str| {
-            url.query_pairs()
-                .find(|(key, _)| key == name)
-                .map(|(_, value)| value.into_owned())
-        };
-        if param("state").as_deref() != Some(state) {
-            if let Err(error) = respond(&mut stream, "404 Not Found", "").await {
-                tracing::debug!(%error, "could not answer a stray request");
-            }
-            continue;
-        }
-        if let Some(error) = param("error") {
-            respond(&mut stream, "200 OK", DENIED_PAGE).await?;
-            return Err(GoogleError::Denied(error));
-        }
-        if let Some(code) = param("code") {
-            // The code is what matters; a browser that closed the tab early changes nothing.
-            if let Err(error) = respond(&mut stream, "200 OK", DONE_PAGE).await {
-                tracing::debug!(%error, "could not show the sign-in done page");
-            }
-            return Ok(code);
-        }
-        respond(&mut stream, "400 Bad Request", "").await?;
-    }
 }
 
 #[derive(Deserialize)]
@@ -383,35 +192,25 @@ pub async fn sign_in(
     login_hint: Option<&str>,
     open: impl FnOnce(&str) -> Result<(), String>,
     cancel: &Notify,
-) -> Result<SignedIn, GoogleError> {
-    let listener = TcpListener::bind("127.0.0.1:0").await?;
-    let redirect = format!("http://127.0.0.1:{}", listener.local_addr()?.port());
-    let state = random_token(24)?;
-    let verifier = random_token(48)?;
-    let url = authorize_url(
-        endpoints,
-        &client.id,
-        &redirect,
-        &state,
-        &challenge(&verifier),
-        scopes,
-        login_hint,
-    )?;
-    open(&url)
-        .map_err(|error| GoogleError::Protocol(format!("cannot open the browser: {error}")))?;
-
-    let code = tokio::select! {
-        code = wait_for_code(&listener, &state) => code?,
-        () = cancel.notified() => return Err(GoogleError::Cancelled),
-        () = tokio::time::sleep(SIGN_IN_TIMEOUT) => return Err(GoogleError::TimedOut),
-    };
+) -> Result<SignedIn, OAuthError> {
+    let grant = oauth::ask(
+        "127.0.0.1",
+        |redirect, state, challenge| {
+            authorize_url(
+                endpoints, &client.id, redirect, state, challenge, scopes, login_hint,
+            )
+        },
+        open,
+        cancel,
+    )
+    .await?;
     let answer = post_token(
-        endpoints,
+        &endpoints.token,
         &[
             ("grant_type", "authorization_code"),
-            ("code", &code),
-            ("redirect_uri", &redirect),
-            ("code_verifier", &verifier),
+            ("code", &grant.code),
+            ("redirect_uri", &grant.redirect),
+            ("code_verifier", &grant.verifier),
             ("client_id", &client.id),
             ("client_secret", &client.secret),
         ],
@@ -419,7 +218,7 @@ pub async fn sign_in(
     .await?;
     let access = access_from(&answer)?;
     let scopes = answer.scope.clone().unwrap_or_default();
-    let refresh_token = answer.refresh_token.ok_or(GoogleError::NoRefreshToken)?;
+    let refresh_token = answer.refresh_token.ok_or(OAuthError::NoRefreshToken)?;
 
     let info: UserInfo = http()?
         .get(&endpoints.userinfo)
@@ -428,10 +227,10 @@ pub async fn sign_in(
         .await?
         .json()
         .await
-        .map_err(|error| GoogleError::Protocol(error.to_string()))?;
+        .map_err(|error| OAuthError::Protocol(error.to_string()))?;
     let email = info
         .email
-        .ok_or_else(|| GoogleError::Protocol("no email in the profile".into()))?
+        .ok_or_else(|| OAuthError::Protocol("no email in the profile".into()))?
         .to_lowercase();
     let picture = match &info.picture {
         Some(url) => picture_data(url).await,
@@ -450,6 +249,9 @@ pub async fn sign_in(
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used)]
+
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::{TcpListener, TcpStream};
 
     use super::*;
 
@@ -592,7 +394,7 @@ mod tests {
             &Notify::new(),
         )
         .await;
-        assert!(matches!(denied, Err(GoogleError::Denied(reason)) if reason == "access_denied"));
+        assert!(matches!(denied, Err(OAuthError::Denied(reason)) if reason == "access_denied"));
 
         let cancel = Notify::new();
         cancel.notify_one();
@@ -605,10 +407,10 @@ mod tests {
             &cancel,
         )
         .await;
-        assert!(matches!(cancelled, Err(GoogleError::Cancelled)));
+        assert!(matches!(cancelled, Err(OAuthError::Cancelled)));
 
         let revoked = refresh(&endpoints(&base), &client(), "1//old").await;
-        assert!(matches!(revoked, Err(GoogleError::Revoked)));
+        assert!(matches!(revoked, Err(OAuthError::Revoked)));
     }
 
     #[test]
@@ -689,14 +491,5 @@ mod tests {
         let again = scopes_to_ask(drive_access(&old));
         assert_eq!(drive_access(&again), Some(DriveAccess::Read));
         assert!(!granted(&again, DRIVE_SCOPE));
-    }
-
-    #[test]
-    fn pkce_challenge_is_base64url_sha256_without_padding() {
-        // Expected value computed independently with Python's hashlib + base64.
-        assert_eq!(
-            challenge("dBjftJeZ4CVP-mB92K9uhyHgPeubO4E7ROk7gjPiC1k"),
-            "Iwnolz1HwUOUdT8_-QVKgGRy8yeTd0BW20cqVoui6_g"
-        );
     }
 }

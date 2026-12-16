@@ -44,6 +44,7 @@ const calendar = (id: string, accountId: string, name: string, selected: boolean
   writable: true,
   selected,
   google: true,
+  microsoft: false,
 });
 
 function mockCalendars(

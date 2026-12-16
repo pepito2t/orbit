@@ -14,6 +14,8 @@ import {
   GoogleAdvanced,
   GoogleButton,
   ICloudForm,
+  MicrosoftAdvanced,
+  MicrosoftButton,
   ProviderBadge,
 } from "./MailAccounts";
 import {
@@ -26,7 +28,7 @@ import {
 } from "./meetings";
 import { showSuccess } from "./state";
 
-/** Settings › Apps › Calendar: Google, iCloud or any CalDAV server. */
+/** Settings › Apps › Calendar: Google, Outlook, iCloud or any CalDAV server. */
 export function CalendarAccounts(): JSX.Element {
   const [all] = createResource(dataVersion, () => commands.calendarAccounts());
   const accounts = () => ready(all) ?? [];
@@ -91,6 +93,13 @@ export function CalendarAccounts(): JSX.Element {
                     small
                   />
                 </Show>
+                <Show when={account.provider === "microsoft" && account.error}>
+                  <MicrosoftButton
+                    label={t("Reconnect")}
+                    onError={setError}
+                    email={account.email}
+                  />
+                </Show>
                 <Show
                   when={toRemove()?.account_id === account.account_id}
                   fallback={
@@ -129,6 +138,7 @@ export function CalendarAccounts(): JSX.Element {
         <h3 class="text-meta text-muted">{t("Add a calendar")}</h3>
         <div class="flex flex-wrap items-center gap-2">
           <GoogleButton label={t("Sign in with Google")} onError={setError} />
+          <MicrosoftButton label="+ Outlook" onError={setError} />
           <button type="button" class={smallButton} onClick={() => setAdding("icloud")}>
             + iCloud
           </button>
@@ -192,8 +202,9 @@ export function CalendarAccounts(): JSX.Element {
         <CalDavForm onClose={() => setAdding(null)} />
       </Show>
       <GoogleAdvanced />
+      <MicrosoftAdvanced />
       <p class="text-meta text-muted">
-        {t("Passwords and Google tokens stay in your system keychain.")}
+        {t("Passwords and sign-in tokens stay in your system keychain.")}
       </p>
     </section>
   );
@@ -263,6 +274,9 @@ function CalDavForm(props: { onClose: () => void }): JSX.Element {
       />
       <Show when={provider() === "google"}>
         <p class="text-meta text-muted">{t('Google address: use "Sign in with Google" above.')}</p>
+      </Show>
+      <Show when={provider() === "microsoft"}>
+        <p class="text-meta text-muted">{t("Outlook address: use + Outlook above.")}</p>
       </Show>
       <Show when={provider() === "icloud"}>
         <p class="text-meta text-muted">{t("iCloud address: use + iCloud above.")}</p>

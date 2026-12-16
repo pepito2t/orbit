@@ -200,11 +200,11 @@ Work phase by phase. At the end of each phase: green tests, clean clippy, the ap
 - "Turn into a task" (the mail becomes the task's linked source).
 - OS notifications only for unread Signal.
 - Full Gmail: Google sign-in (OAuth), synced stars, labels, Gmail categories (Promotions, Social, Updates, Forums) = Noise, trash, avatars.
-- ✅ Criterion: works with Gmail (Google sign-in or app password) and a standard IMAP account (Infomaniak); Microsoft OAuth = later phase.
+- ✅ Criterion: works with Gmail (Google sign-in or app password) and a standard IMAP account (Infomaniak); Outlook.com and Microsoft 365 with a Microsoft sign-in (ADR 0084).
 
 ### Phase 6 — Calendar
 
-- Multi-account: several Google accounts (OAuth) first; Microsoft and CalDAV (Infomaniak, iCloud, Nextcloud…) afterwards. Credentials and tokens in the OS keychain.
+- Multi-account: Google and Microsoft accounts (OAuth) and CalDAV (Infomaniak, iCloud, Nextcloud…). Credentials and tokens in the OS keychain.
 - **Visual account switcher** in every multi-account section (Mail, Calendar, forges): avatars, "All", switch with one click or `[` / `]`.
 - Day / week / month views, "upcoming" agenda in the sidebar, event creation and editing, invitations (accept / decline).
 - Events = blocks: mentionable, linkable to docs, tasks and mails.

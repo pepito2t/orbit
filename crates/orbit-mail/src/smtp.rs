@@ -300,7 +300,11 @@ pub fn build_invite_reply(outgoing: &Outgoing, ics: &str) -> Result<(Message, Ve
 }
 
 fn smtp_error(error: lettre::transport::smtp::Error) -> MailError {
-    MailError::Smtp(error.to_string())
+    if error.status().is_some_and(|code| u16::from(code) == 535) {
+        MailError::SmtpLogin(error.to_string())
+    } else {
+        MailError::Smtp(error.to_string())
+    }
 }
 
 /// Implicit TLS (465) or STARTTLS (587); plain text only to localhost.

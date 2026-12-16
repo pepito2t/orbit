@@ -1248,8 +1248,8 @@ impl SqliteMail {
         row.map(AccountRow::into_account).transpose()
     }
 
-    /// Switches how the account signs in (an app password becomes a Google sign-in, or a
-    /// reconnect), keeping its conversations. Clears the last error.
+    /// Switches how the account signs in (an app password becomes a Google or Microsoft
+    /// sign-in, or a reconnect), keeping its conversations. Clears the last error.
     pub async fn set_account_auth(
         &self,
         id: Uuid,
@@ -1260,13 +1260,15 @@ impl SqliteMail {
         sqlx::query(
             "UPDATE mail_accounts SET auth = ?, avatar = coalesce(?, avatar), last_error = NULL,
                  scopes = coalesce(?, scopes),
-                 provider = CASE WHEN ? = 'google' THEN 'google'
-                                 WHEN provider = 'google' THEN 'imap' ELSE provider END
+                 provider = CASE WHEN ? IN ('google', 'microsoft') THEN ?
+                                 WHEN provider IN ('google', 'microsoft') THEN 'imap'
+                                 ELSE provider END
              WHERE id = ?",
         )
         .bind(auth)
         .bind(avatar)
         .bind(scopes)
+        .bind(auth)
         .bind(auth)
         .bind(id.to_string())
         .execute(&self.pool)

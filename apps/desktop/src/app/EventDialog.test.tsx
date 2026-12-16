@@ -18,6 +18,8 @@ const calendar = {
   writable: true,
   selected: true,
   google: true,
+  microsoft: false,
+  teams: false,
 };
 
 describe("EventDialog", () => {
@@ -72,5 +74,19 @@ describe("EventDialog", () => {
     await waitFor(() =>
       expect(screen.queryByRole("checkbox", { name: "Add a Google Meet video call" })).toBeNull(),
     );
+  });
+
+  it("offers Teams on a work Outlook calendar and says its guests are always emailed", async () => {
+    mockIPC((command) =>
+      command === "calendars"
+        ? [{ ...calendar, google: false, microsoft: true, teams: true }]
+        : null,
+    );
+    render(() => <EventDialog />);
+    setEditingEvent({ accountId: "a1" });
+    await screen.findByRole("checkbox", { name: "Add a Microsoft Teams video call" });
+    fireEvent.input(screen.getByLabelText("Guests"), { target: { value: "ana@x.com" } });
+    await screen.findByText("Outlook emails the guests about every change.");
+    expect(screen.queryByRole("checkbox", { name: "Email the invitation to guests" })).toBeNull();
   });
 });
