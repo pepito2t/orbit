@@ -63,6 +63,7 @@
   --color-border: var(--border);
   --color-text: var(--text);
   --color-muted: var(--text-muted);
+  --color-toggle-thumb: var(--toggle-thumb);
   --color-accent: var(--accent);
   --color-read-tick: var(--read-tick);
   --color-accent-contrast: var(--accent-contrast);

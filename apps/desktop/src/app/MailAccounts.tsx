@@ -18,6 +18,7 @@ import { domainOf } from "./calendar";
 import { errorMessage } from "./errors";
 import { GuideLauncher } from "./Guide";
 import { openExternal } from "./links";
+import { MailRules } from "./MailRules";
 import { setSignature, signatureOf, UNDO_SEND, UNDO_SEND_CHOICES, undoSendSeconds } from "./mail";
 import { SENDER_PHOTOS, senderPhotosOn } from "./sender-photos";
 import { showSuccess } from "./state";
@@ -193,6 +194,7 @@ export function MailAccounts(): JSX.Element {
             )}
           </For>
         </div>
+        <MailRules />
       </Show>
 
       <div class="flex flex-col gap-2">

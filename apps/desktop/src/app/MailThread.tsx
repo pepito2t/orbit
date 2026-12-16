@@ -32,6 +32,7 @@ import { MailHtml } from "./MailHtml";
 import { MailInlineReply } from "./MailInlineReply";
 import { MailInvite } from "./MailInvite";
 import { QuoteToggle } from "./MailQuoteToggle";
+import { type EditedRule, MailRuleDialog, ruleFromThread } from "./MailRules";
 import { MailUnsubscribe } from "./MailUnsubscribe";
 import {
   formatAddress,
@@ -267,6 +268,9 @@ export function MailThread(props: {
 
   const toCard = () => threadToCard(props.id);
 
+  const [newRule, setNewRule] = createSignal<EditedRule | null>(null);
+  const senderRule = () => ruleFromThread(ready(messages) ?? []);
+
   // Opening the conversation read it; only a key here makes it unread again.
   const [unread, setUnread] = createSignal(false);
   const setRead = async (seen: boolean) => {
@@ -410,6 +414,13 @@ export function MailThread(props: {
                   <DropdownMenu.Item class={menuItem} onSelect={() => void toCard()}>
                     {t("Create Trello card")}
                   </DropdownMenu.Item>
+                  <Show when={senderRule()}>
+                    {(rule) => (
+                      <DropdownMenu.Item class={menuItem} onSelect={() => setNewRule(rule())}>
+                        {t("Create a rule for this sender…")}
+                      </DropdownMenu.Item>
+                    )}
+                  </Show>
                   <Show when={props.onClose}>
                     {(close) => (
                       <DropdownMenu.Item class={menuItem} onSelect={() => close()()}>
@@ -468,6 +479,7 @@ export function MailThread(props: {
           </>
         )}
       </Show>
+      <MailRuleDialog edited={newRule()} onClose={() => setNewRule(null)} />
     </section>
   );
 }
