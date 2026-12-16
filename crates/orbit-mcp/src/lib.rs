@@ -452,7 +452,7 @@ impl OrbitServer {
         let folder = PathBuf::from(&notes.path);
         let (title, id, body) = (doc.title.clone(), doc.id, markdown.to_owned());
         let written =
-            tokio::task::spawn_blocking(move || write_new_note(&folder, &title, id, &body))
+            tokio::task::spawn_blocking(move || write_new_note(&folder, &title, id, "", &body))
                 .await
                 .map_err(fail)?;
         match written {

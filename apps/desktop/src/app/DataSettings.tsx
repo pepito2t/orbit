@@ -22,6 +22,7 @@ import { copyText } from "../ui/clipboard";
 import { secondaryButton } from "../ui/inputs";
 import { TINT_BG, type Tint } from "../ui/OrbitRing";
 import { SectionHeader } from "../ui/SectionHeader";
+import { AppleNotesImport } from "./AppleNotesImport";
 import { ready } from "./blocks";
 import { fileSize } from "./drop";
 import { errorMessage } from "./errors";
@@ -307,6 +308,9 @@ function MoveDataCard(): JSX.Element {
         <span class="text-meta text-muted">settings.json</span>
         <ChevronRight size={14} class="text-muted" aria-hidden="true" />
       </button>
+      <Show when={IS_MAC}>
+        <AppleNotesImport />
+      </Show>
       <ConfirmDialog
         open={confirming()}
         title={t("Replace this device's settings?")}

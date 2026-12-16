@@ -146,7 +146,7 @@ async fn materialize(
         if let Some(source) = attachments {
             copy_linked_attachments(&body, &source, &folder)?;
         }
-        write_new_note(&folder, &title, id, &body)
+        write_new_note(&folder, &title, id, "", &body)
     })
     .await
     .map_err(CommandError::internal)??;

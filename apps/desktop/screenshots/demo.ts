@@ -2368,6 +2368,15 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
   open_settings_file: () => null,
   import_settings: () => false,
   export_data: () => null,
+  import_apple_notes: () => ({
+    imported: 412,
+    already: 0,
+    locked: 3,
+    deleted: 8,
+    failed: ["Old scans"],
+    incomplete: ["Lease 2024", "Boiler manual"],
+    cancelled: false,
+  }),
   clear_cache: () => null,
   storage_usage: () => [
     { service: "mail", data_bytes: 2_100_000_000, cache_bytes: 38_000_000 },

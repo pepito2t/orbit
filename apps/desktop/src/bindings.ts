@@ -209,6 +209,13 @@ export const commands = {
 	 */
 	exportData: (options?: InvokeOptions) => __TAURI_INVOKE<string | null>("export_data", undefined, options),
 	/**
+	 *  Brings the Mac's Apple Notes in as Markdown files; progress comes as `apple-notes-import`
+	 *  events. Notes already imported are skipped, whatever became of their file.
+	 */
+	importAppleNotes: (options?: InvokeOptions) => __TAURI_INVOKE<AppleNotesImport>("import_apple_notes", undefined, options),
+	/**  Stops the import; what is already written stays, and the next import goes on from there. */
+	cancelAppleNotesImport: (options?: InvokeOptions) => __TAURI_INVOKE<void>("cancel_apple_notes_import", undefined, options),
+	/**
 	 *  Colors the icon's core by what waits (`None`: back to the monochrome mark). `animate` is
 	 *  false under Reduce motion: the core stays colored without blinking.
 	 */
@@ -746,6 +753,25 @@ export type AppInfo = {
 	os: string,
 	/**  `x86_64` or `aarch64`, for bug reports. */
 	arch: string,
+};
+
+export type AppleNotesImport = {
+	imported: number,
+	/**  Imported by an earlier run. */
+	already: number,
+	locked: number,
+	/**  Left in Notes' folder of deleted notes. */
+	deleted: number,
+	/**  Names of the notes, or whole folders, that could not be read or written. */
+	failed: string[],
+	/**  Names of the notes imported without some of their attachments. */
+	incomplete: string[],
+	cancelled: boolean,
+};
+
+export type AppleNotesProgress = {
+	done: number,
+	total: number,
 };
 
 export type AttachmentView = AttachmentView_Serialize | AttachmentView_Deserialize;

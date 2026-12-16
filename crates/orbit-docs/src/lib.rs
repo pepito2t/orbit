@@ -2,6 +2,7 @@
 
 mod attachments;
 mod files;
+mod html;
 mod links;
 mod notes;
 mod trash;
@@ -14,6 +15,7 @@ pub use files::{
     is_evicted, looks_unavailable, modified_ms, resolve_inside, scan_files, scan_readable_files,
     skips_folder, write_atomic, write_inside, ScannedFile,
 };
+pub use html::{html_to_markdown, markdown_link, HtmlNote};
 pub use links::{extract_links, LinkTarget, MarkdownLink};
 pub use notes::{
     free_note_name, note_file_name, note_id, note_text, note_version, same_file,

@@ -4603,6 +4603,7 @@ dependencies = [
  "aws-lc-rs",
  "axum",
  "base64 0.22.1",
+ "chrono",
  "futures",
  "keyring",
  "notify",
@@ -4654,6 +4655,7 @@ dependencies = [
 name = "orbit-docs"
 version = "0.9.12"
 dependencies = [
+ "dom_query",
  "orbit-core",
  "thiserror 2.0.21",
 ]

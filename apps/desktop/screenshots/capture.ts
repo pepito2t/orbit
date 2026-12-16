@@ -1178,6 +1178,26 @@ const SHOTS: Shot[] = [
     },
     crops: [{ name: "dialog", target: (page) => page.getByRole("dialog"), margin: 0 }],
   },
+  ...(["", "-done"] as const).map(
+    (step): Shot => ({
+      name: `settings-apple-notes${step}`,
+      route: { type: "module", module: "home" },
+      full: false,
+      onDemand: true,
+      prepare: async (page) => {
+        await visible(page.getByRole("listbox", { name: "Home" }));
+        await openSettings(page, "Data");
+        await page.getByRole("button", { name: "Import from Apple Notes" }).click();
+        const start = page.getByRole("button", { name: "Import", exact: true });
+        await visible(start);
+        if (step) {
+          await start.click();
+          await visible(page.getByText(/Notes imported/));
+        }
+      },
+      crops: [{ name: "dialog", target: (page) => page.getByRole("dialog").last(), margin: 0 }],
+    }),
+  ),
   {
     name: "update",
     // The board's empty column bottoms make a quiet backdrop for the toast.
