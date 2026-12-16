@@ -1,10 +1,12 @@
-//! Calendar clients: Google Calendar API v3 (here) and CalDAV (`caldav`, `ical`), both giving the
-//! same `Event`s. Endpoints are passed in, so tests run against a fake server. All-day events are dates with an exclusive end, never instants:
-//! stored as UTC times they would move a day for anyone east or west of Greenwich.
+//! Calendar clients: Google Calendar API v3 (here), Microsoft Graph (`graph`) and CalDAV
+//! (`caldav`, `ical`), all giving the same `Event`s. Endpoints are passed in, so tests run
+//! against a fake server. All-day events are dates with an exclusive end, never instants: stored
+//! as UTC times they would move a day for anyone east or west of Greenwich.
 
 use std::time::Duration;
 
 pub mod caldav;
+pub mod graph;
 pub mod ical;
 pub mod itip;
 

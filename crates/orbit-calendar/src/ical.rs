@@ -37,7 +37,7 @@ fn to_instant(seconds: i64) -> Result<OffsetDateTime, CalendarError> {
 
 /// Windows zone names, as Outlook and Exchange write them in invitations.
 // shortcut: the zones most invitations use, not CLDR's whole table; extend it when an unknown one shows up.
-const WINDOWS_ZONES: &[(&str, &str)] = &[
+pub(crate) const WINDOWS_ZONES: &[(&str, &str)] = &[
     ("UTC", "UTC"),
     ("GMT Standard Time", "Europe/London"),
     ("W. Europe Standard Time", "Europe/Berlin"),
