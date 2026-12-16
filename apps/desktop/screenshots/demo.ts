@@ -2298,6 +2298,7 @@ const WHATSAPP_CHATS: WhatsAppChat_Serialize[] = [
     last: CLIMB_MESSAGES.at(-1) ?? null,
     unread: 1,
     muted: false,
+    archived: false,
     members: 6,
   },
   {
@@ -2310,6 +2311,7 @@ const WHATSAPP_CHATS: WhatsAppChat_Serialize[] = [
     }),
     unread: 0,
     muted: false,
+    archived: false,
     members: null,
   },
   {
@@ -2319,6 +2321,7 @@ const WHATSAPP_CHATS: WhatsAppChat_Serialize[] = [
     last: whatsappMessage("41790000002@s.whatsapp.net", "b1", 60 * 5, { media: "photo" }),
     unread: 2,
     muted: false,
+    archived: false,
     members: null,
   },
   {
@@ -2331,7 +2334,33 @@ const WHATSAPP_CHATS: WhatsAppChat_Serialize[] = [
     }),
     unread: 12,
     muted: true,
+    archived: false,
     members: 48,
+  },
+  {
+    id: "120363000000000003@g.us",
+    name: "Summer trip 2025",
+    group: true,
+    last: whatsappMessage("120363000000000003@g.us", "t1", 60 * 24 * 2, {
+      text: "Found the last photos!",
+      sender: "Tomas",
+    }),
+    unread: 3,
+    muted: false,
+    archived: true,
+    members: 5,
+  },
+  {
+    id: "41790000003@s.whatsapp.net",
+    name: "Old landlord",
+    group: false,
+    last: whatsappMessage("41790000003@s.whatsapp.net", "l1", 60 * 24 * 9, {
+      text: "The deposit is on its way",
+    }),
+    unread: 0,
+    muted: false,
+    archived: true,
+    members: null,
   },
 ];
 

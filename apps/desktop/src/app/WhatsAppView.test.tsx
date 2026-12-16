@@ -48,6 +48,7 @@ const CHATS: WhatsAppChat[] = [
     last: message(ANA, "a3", { text: "See you at 7?" }),
     unread: 2,
     muted: false,
+    archived: false,
   },
   {
     id: CLUB,
@@ -56,6 +57,7 @@ const CHATS: WhatsAppChat[] = [
     last: message(CLUB, "c9", { media: "photo", sender: "Ben" }),
     unread: 0,
     muted: true,
+    archived: false,
   },
 ];
 
@@ -66,6 +68,7 @@ function mockWhatsApp({
   pendingChat = null as string | null,
   pendingOlderChat = null as string | null,
   latest = null as WhatsAppMessage[] | null,
+  archived = [] as WhatsAppChat[],
 } = {}) {
   const calls: [string, unknown][] = [];
   const read = new Set<string>();
@@ -76,7 +79,7 @@ function mockWhatsApp({
         case "whatsapp_status":
           return { signed_in: signedIn, pairing: null, unread: 2 };
         case "whatsapp_chats":
-          return structuredClone(CHATS).map((chat) =>
+          return structuredClone([...CHATS, ...archived]).map((chat) =>
             read.has(chat.id) ? { ...chat, unread: 0 } : chat,
           );
         case "whatsapp_mark_read":
@@ -378,6 +381,58 @@ describe("WhatsAppView", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  const OLD_TRIP: WhatsAppChat = {
+    id: "120363000000000002@g.us",
+    name: "Old trip",
+    group: true,
+    last: message("120363000000000002@g.us", "t1", { text: "Last photos" }),
+    unread: 3,
+    muted: false,
+    archived: true,
+  };
+  const names = () => within(screen.getByRole("listbox", { name: "Chats" }));
+
+  it("has no Archived row when nothing is archived", async () => {
+    mockWhatsApp();
+    renderModule();
+    await screen.findByText("Ana Lima");
+    expect(screen.queryByRole("button", { name: /Archived/ })).toBeNull();
+  });
+
+  it("keeps archived chats behind a row that opens them and leads back", async () => {
+    const landlord = { ...OLD_TRIP, id: "33600000007@s.whatsapp.net", name: "Max", unread: 0 };
+    mockWhatsApp({ archived: [OLD_TRIP, landlord] });
+    renderModule();
+    await screen.findByText("Ana Lima");
+    expect(names().queryByText("Old trip")).toBeNull();
+
+    // One archived chat with unread messages, however many it has.
+    fireEvent.click(screen.getByRole("button", { name: "Archived, unread chats: 1" }));
+    expect(names().queryByText("Ana Lima")).toBeNull();
+    expect(names().getByText("Max")).toBeTruthy();
+    fireEvent.click(names().getByText("Old trip"));
+    expect(await screen.findByRole("region", { name: "Old trip" })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Back to all chats" }));
+    expect(names().getByText("Ana Lima")).toBeTruthy();
+    expect(names().queryByText("Old trip")).toBeNull();
+  });
+
+  it("finds archived chats when searching, under their own heading", async () => {
+    mockWhatsApp({ archived: [OLD_TRIP] });
+    renderModule();
+    await screen.findByText("Ana Lima");
+    const search = screen.getByRole("searchbox", { name: "Search chats" });
+    fireEvent.input(search, { target: { value: "l" } });
+    expect(names().getByText("Ana Lima")).toBeTruthy();
+    expect(names().getByText("Old trip")).toBeTruthy();
+    expect(names().getByText("Archived")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Archived/ })).toBeNull();
+
+    fireEvent.input(search, { target: { value: "ana" } });
+    expect(names().queryByText("Archived")).toBeNull();
   });
 
   it("offers to link WhatsApp when signed out", async () => {

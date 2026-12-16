@@ -141,7 +141,7 @@ export function useWhatsAppStatus() {
   return status;
 }
 
-/** The rail badge: unread messages outside muted chats, hidden while WhatsApp is on screen. */
+/** The rail badge: unread messages outside muted and archived chats, hidden while WhatsApp is on screen. */
 export function whatsappBadge(unread: number | undefined, viewing: boolean): Badge | null {
   return unread && !viewing ? { value: unread, danger: false } : null;
 }

@@ -3859,6 +3859,8 @@ export type WhatsAppChat_Deserialize = {
 	unread: number,
 	/**  Muted in WhatsApp: no notification, no badge. */
 	muted: boolean,
+	/**  Archived in WhatsApp: out of the main list, no badge, and only mentions and replies notify. */
+	archived: boolean,
 	/**  How many people are in a group, once WhatsApp has said. */
 	members?: number | null,
 };
@@ -3871,6 +3873,8 @@ export type WhatsAppChat_Serialize = {
 	unread: number,
 	/**  Muted in WhatsApp: no notification, no badge. */
 	muted: boolean,
+	/**  Archived in WhatsApp: out of the main list, no badge, and only mentions and replies notify. */
+	archived: boolean,
 	/**  How many people are in a group, once WhatsApp has said. */
 	members: number | null,
 };
@@ -4067,7 +4071,7 @@ export type WhatsAppStatus_Deserialize = {
 	signed_in: boolean,
 	/**  While linking: the QR code to scan, or the code to type on the phone. */
 	pairing?: WhatsAppPairing_Deserialize | null,
-	/**  Unread messages outside muted chats, for the rail badge. */
+	/**  Unread messages outside muted and archived chats, for the rail badge. */
 	unread: number,
 };
 
@@ -4075,7 +4079,7 @@ export type WhatsAppStatus_Serialize = {
 	signed_in: boolean,
 	/**  While linking: the QR code to scan, or the code to type on the phone. */
 	pairing: WhatsAppPairing_Serialize | null,
-	/**  Unread messages outside muted chats, for the rail badge. */
+	/**  Unread messages outside muted and archived chats, for the rail badge. */
 	unread: number,
 };
 
