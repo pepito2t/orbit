@@ -269,6 +269,14 @@ mod tests {
     }
 
     impl WhatsAppApi for Phone {
+        fn archive<'a>(
+            &'a self,
+            _: &'a str,
+            _: bool,
+            _: Option<&'a Message>,
+        ) -> BoxFuture<'a, Result<(), WhatsAppError>> {
+            Box::pin(async { Ok(()) })
+        }
         fn pair_with_phone<'a>(
             &'a self,
             _: &'a str,

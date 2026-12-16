@@ -3,6 +3,7 @@ import { emit } from "@tauri-apps/api/event";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { WhatsAppChat, WhatsAppMessage, WhatsAppOlder } from "../bindings";
+import { toast, undoLast } from "./state";
 import { TYPING_LAPSE_MS } from "./telegram";
 import { WhatsAppSidebar } from "./WhatsAppSidebar";
 import { WhatsAppView } from "./WhatsAppView";
@@ -69,6 +70,7 @@ function mockWhatsApp({
   pendingOlderChat = null as string | null,
   latest = null as WhatsAppMessage[] | null,
   archived = [] as WhatsAppChat[],
+  offline = false,
 } = {}) {
   const calls: [string, unknown][] = [];
   const read = new Set<string>();
@@ -82,6 +84,9 @@ function mockWhatsApp({
           return structuredClone([...CHATS, ...archived]).map((chat) =>
             read.has(chat.id) ? { ...chat, unread: 0 } : chat,
           );
+        case "whatsapp_archive":
+          if (offline) throw new Error("offline");
+          return null;
         case "whatsapp_mark_read":
           read.add((args as { chat: string }).chat);
           return null;
@@ -433,6 +438,38 @@ describe("WhatsAppView", () => {
 
     fireEvent.input(search, { target: { value: "ana" } });
     expect(names().queryByText("Archived")).toBeNull();
+  });
+
+  const pick = async (item: string) => {
+    const entry = await screen.findByRole("menuitem", { name: item });
+    fireEvent.pointerDown(entry, { button: 0 });
+    fireEvent.pointerUp(entry, { button: 0 });
+    fireEvent.click(entry);
+  };
+
+  it("archives a chat from its right-click menu, with undo", async () => {
+    const calls = mockWhatsApp();
+    renderModule();
+    fireEvent.contextMenu(await screen.findByText("Climbing club"));
+    await pick("Archive");
+    await waitFor(() =>
+      expect(calls).toContainEqual(["whatsapp_archive", { chat: CLUB, archived: true }]),
+    );
+    await waitFor(() => expect(toast()?.message).toBe("Chat archived"));
+    await undoLast();
+    expect(calls).toContainEqual(["whatsapp_archive", { chat: CLUB, archived: false }]);
+  });
+
+  it("brings an archived chat back, and says when WhatsApp can't be reached", async () => {
+    const calls = mockWhatsApp({ archived: [OLD_TRIP], offline: true });
+    renderModule();
+    fireEvent.click(await screen.findByRole("button", { name: /Archived/ }));
+    fireEvent.contextMenu(names().getByText("Old trip"));
+    await pick("Unarchive");
+    await waitFor(() =>
+      expect(calls).toContainEqual(["whatsapp_archive", { chat: OLD_TRIP.id, archived: false }]),
+    );
+    await waitFor(() => expect(toast()?.tone).toBe("error"));
   });
 
   it("offers to link WhatsApp when signed out", async () => {

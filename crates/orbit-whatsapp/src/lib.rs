@@ -476,6 +476,13 @@ pub trait WhatsAppApi: Send + Sync {
         chat: &'a str,
         messages: &'a [Message],
     ) -> BoxFuture<'a, Result<(), WhatsAppError>>;
+    /// Archives the chat on the account, or brings it back; `last` is its latest known message.
+    fn archive<'a>(
+        &'a self,
+        chat: &'a str,
+        archived: bool,
+        last: Option<&'a Message>,
+    ) -> BoxFuture<'a, Result<(), WhatsAppError>>;
     /// The chat id of the WhatsApp account behind a phone number (digits only, with the country
     /// code), `None` when the number has none.
     fn find_number<'a>(

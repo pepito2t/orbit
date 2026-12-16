@@ -2810,6 +2810,7 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
   whatsapp_photo: () => null,
   whatsapp_watch: () => null,
   whatsapp_mark_read: () => null,
+  whatsapp_archive: () => null,
   whatsapp_start_chat: () => "41790000003@s.whatsapp.net",
   whatsapp_send: () => null,
   whatsapp_react: () => null,

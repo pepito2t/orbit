@@ -28,6 +28,11 @@ export const FR_WHATSAPP: Readonly<Record<string, string>> = {
   "Loading older messages…": "Chargement des messages plus anciens…",
   "Your phone needs to be online to fetch older messages.":
     "Ton téléphone doit être en ligne pour récupérer les messages plus anciens.",
+  Unarchive: "Désarchiver",
+  "Chat archived": "Discussion archivée",
+  "Chat unarchived": "Discussion désarchivée",
+  "Couldn't archive this chat.": "Impossible d'archiver cette discussion.",
+  "Couldn't unarchive this chat.": "Impossible de désarchiver cette discussion.",
   "Archived, unread chats: {count}": "Archivées, conversations non lues : {count}",
   "Back to all chats": "Retour à toutes les conversations",
   "Start of the conversation": "Début de la conversation",

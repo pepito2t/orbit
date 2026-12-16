@@ -6,7 +6,7 @@ import type { Badge } from "./badges";
 import { ready } from "./blocks";
 import { navigate } from "./layout";
 import type { Presence } from "./messaging";
-import { updateLayout } from "./state";
+import { pushUndo, showError, updateLayout } from "./state";
 import { mediaLabel, TYPING_LAPSE_MS } from "./telegram";
 
 const WHATSAPP_EVENT = "orbit://whatsapp";
@@ -145,6 +145,26 @@ export function useWhatsAppStatus() {
 export function whatsappBadge(unread: number | undefined, viewing: boolean): Badge | null {
   return unread && !viewing ? { value: unread, danger: false } : null;
 }
+
+/** Archives the chat on the user's WhatsApp account, or brings it back; undo does the reverse. */
+export async function archiveWhatsAppChat(chat: WhatsAppChat): Promise<void> {
+  const archived = !chat.archived;
+  try {
+    await commands.whatsappArchive(chat.id, archived);
+    pushUndo({
+      label: archived ? t("Chat archived") : t("Chat unarchived"),
+      undo: () => commands.whatsappArchive(chat.id, !archived),
+    });
+  } catch (failure) {
+    showError(
+      failure,
+      archived ? t("Couldn't archive this chat.") : t("Couldn't unarchive this chat."),
+    );
+  }
+}
+
+export const archiveLabel = (chat: WhatsAppChat): string =>
+  chat.archived ? t("Unarchive") : t("Archive");
 
 /** One line for the chat list: the text, else what kind of media it is. */
 export function whatsappPreview(message: WhatsAppMessage): string {
