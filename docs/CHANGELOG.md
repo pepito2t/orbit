@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fix: in dark mode, a switch that is off is visible: its thumb no longer has the color of its track (#373).
 - **Gray by default.** Orbit opens in the neutral gray Ink theme instead of the warm brown one, and Ink's graphite accent is now a true gray. A theme you picked yourself is kept; the former look is "Orbit" in Settings › Appearance.
 - **Rules that sort your mail.** Settings › Apps › Mail › Rules: choose who it is from (an address or a whole domain), who it is to, words of the subject or an attachment, then move it to a folder or Gmail label, archive it, mark it read, star it, or sort it in Important or Other. The first rule that matches wins; rules can be turned off, edited, reordered and deleted. They run only while Orbit is open (mail received meanwhile is sorted at the next start), once per message, and filed mail doesn't notify. If the folder is gone, the mail stays in the inbox and the rule says so. "Apply to existing mail…" first shows how many conversations match. Demo: open a newsletter, "…" › Create a rule for this sender, pick a folder, Save (ADR 0082).
 - Fix: opening a merge in the Git history shows the files and changes it brought in, instead of an empty panel. The history follows the mockup: round blue branch badges, a "merge" badge, aligned columns, and beside an open commit only the graph, subject, author picture and date. The graph's main line no longer breaks where another branch merged it.

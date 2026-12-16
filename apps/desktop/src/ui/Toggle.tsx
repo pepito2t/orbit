@@ -20,7 +20,7 @@ export function Toggle(props: {
     >
       <span
         aria-hidden="true"
-        class="ml-[0.1875rem] size-3.5 rounded-full bg-elev-2 shadow-card transition-transform duration-[var(--dur)] group-aria-checked/toggle:translate-x-4 group-aria-checked/toggle:bg-accent-contrast"
+        class="ml-[0.1875rem] size-3.5 rounded-full bg-toggle-thumb shadow-card transition-transform duration-[var(--dur)] group-aria-checked/toggle:translate-x-4 group-aria-checked/toggle:bg-accent-contrast"
       />
     </button>
   );
