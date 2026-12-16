@@ -24,6 +24,7 @@ mod forge_actions;
 mod forge_cli;
 mod forge_detail;
 mod forge_pipelines;
+mod forge_repo_items;
 mod forge_token;
 mod git;
 mod google;
@@ -309,6 +310,8 @@ fn specta_builder() -> Builder<tauri::Wry> {
             forge_actions::forge_set_open,
             forge_actions::forge_set_draft,
             forge_actions::forge_rerun_ci,
+            forge_repo_items::forge_repo_items,
+            forge_repo_items::keep_forge_item,
             forge_pipelines::forge_pipelines,
             forge_pipelines::forge_pipeline_jobs,
             forge_pipelines::forge_job_log,

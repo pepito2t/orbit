@@ -24,5 +24,5 @@ export const FR_PIPELINES: Readonly<Record<string, string>> = {
   "The log is empty.": "Le journal est vide.",
   "No GitHub or GitLab account in Orbit matches this repo's remotes.":
     "Aucun compte GitHub ou GitLab d'Orbit ne correspond aux remotes de ce dépôt.",
-  "Unknown pipeline or job.": "Pipeline ou job inconnu.",
+  "Unknown number.": "Numéro inconnu.",
 };

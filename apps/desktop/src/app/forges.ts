@@ -1,6 +1,6 @@
 import { siGithub, siGitlab } from "simple-icons";
 import { createSignal } from "solid-js";
-import type { ForgeAccountView, ForgeItemView } from "../bindings";
+import { commands, type ForgeAccountView, type ForgeItemView } from "../bindings";
 import type { SwitchableAccount } from "../ui/AccountSwitcher";
 
 /** The forge inbox, and its section of the Forges sidebar. */
@@ -39,18 +39,32 @@ export const CI_LABELS: Record<string, string> = {
 /** What an inbox entry of the sidebar keeps: one involvement, or one repo's items. */
 export interface InboxFilter {
   involvement?: string;
-  /** `owner/name` paths, matched regardless of case. */
-  repos?: readonly string[];
+  /** A local repo's path: every open item of its project, read live, rather than the inbox. */
+  repo?: string;
   /** One forge repo, picked under its account in the sidebar: the inbox's, not a repo tab's. */
   forgeRepo?: string;
 }
 
 export function inInbox(item: ForgeItemView, filter: InboxFilter): boolean {
   if (filter.involvement && item.involvement !== filter.involvement) return false;
-  if (filter.forgeRepo && item.repo !== filter.forgeRepo) return false;
-  const repo = item.repo.toLowerCase();
-  return !filter.repos || filter.repos.some((path) => path.toLowerCase() === repo);
+  return !filter.forgeRepo || item.repo === filter.forgeRepo;
 }
+
+/** Each repo tab's open items as last read: shown at once while they are read again. */
+const [repoItems, setRepoItems] = createSignal<ReadonlyMap<string, ForgeItemView[]>>(new Map());
+
+export const knownRepoItems = (path: string): ForgeItemView[] | undefined => repoItems().get(path);
+
+export async function loadRepoItems(path: string): Promise<ForgeItemView[]> {
+  const items = await commands.forgeRepoItems(path);
+  setRepoItems((known) => new Map(known).set(path, items));
+  return items;
+}
+
+export type KindFilter = "all" | "pull_request" | "issue";
+
+/** Pull requests, issues or both in a repo tab's list; kept from one repo to the next. */
+export const [kindFilter, setKindFilter] = createSignal<KindFilter>("all");
 
 /** The first `perAccount` items of each account, in order; what is left, and from how many accounts. */
 export function firstPerAccount(

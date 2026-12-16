@@ -592,3 +592,52 @@ async fn repositories_are_listed_by_their_full_name() {
         ["ops/tools/infra"]
     );
 }
+
+#[tokio::test]
+async fn a_repositorys_open_items_are_everyones() {
+    let list = |Path((owner, name)): Path<(String, String)>,
+                Query(query): Query<HashMap<String, String>>| async move {
+        assert_eq!(query["state"], "open");
+        let repo = format!("{owner}/{name}");
+        Json(json!([
+            issue(&repo, 12, "Sync", true, "2026-12-07T10:00:00Z"),
+            issue(&repo, 3, "Bug", false, "2026-12-06T09:00:00Z"),
+        ]))
+    };
+    let github = serve(Router::new().route("/repos/{owner}/{name}/issues", get(list))).await;
+    let items = GitHub::new(&github, "ghp")
+        .unwrap()
+        .open_items("orbit/app")
+        .await
+        .unwrap();
+    let kinds: Vec<_> = items.iter().map(|item| (item.kind, item.number)).collect();
+    assert_eq!(kinds, [(ItemKind::PullRequest, 12), (ItemKind::Issue, 3)]);
+    assert_eq!(items[0].repo, "orbit/app");
+
+    let mrs = |Path(project): Path<String>| async move {
+        assert_eq!(project, "ops/infra");
+        Json(
+            json!([{ "iid": 5, "project_id": 42, "title": "MR", "state": "opened", "draft": false,
+                      "web_url": "https://git.example.ch/ops/infra/-/merge_requests/5",
+                      "updated_at": "2026-12-07T11:00:00Z", "author": { "username": "camille" }, "labels": [] }]),
+        )
+    };
+    let turned_off = || async { (StatusCode::FORBIDDEN, Json(json!({}))) };
+    let gitlab = serve(
+        Router::new()
+            .route("/projects/{project}/merge_requests", get(mrs))
+            .route("/projects/{project}/issues", get(turned_off)),
+    )
+    .await;
+    let items = GitLab::new(&gitlab, "glpat")
+        .unwrap()
+        .open_items("ops/infra")
+        .await
+        .unwrap();
+    assert_eq!(
+        items.len(),
+        1,
+        "issues turned off: the merge requests all the same"
+    );
+    assert_eq!((items[0].repo.as_str(), items[0].number), ("ops/infra", 5));
+}

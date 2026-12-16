@@ -49,8 +49,13 @@ import {
   type InboxFilter,
   inboxOrder,
   inInbox,
+  type KindFilter,
+  kindFilter,
+  knownRepoItems,
+  loadRepoItems,
   reference,
   setForgeAccount,
+  setKindFilter,
   switchableForges,
 } from "./forges";
 import { SidebarButton } from "./GitHeader";
@@ -134,17 +139,45 @@ export function ForgeView(props: {
   const activeAccount = () => activeForgeAccount(switchable());
   const isGitlab = (accountId: string) =>
     ready(accounts)?.find((entry) => entry.id === accountId)?.kind === "gitlab";
+  /** Set in a repo's tab: its path. The list is then the whole project's, read live. */
+  const repo = createMemo(() => props.filter?.repo);
   const showsAccount = () =>
-    !props.filter?.forgeRepo && switchable().length > 1 && activeAccount() === null;
+    !repo() && !props.filter?.forgeRepo && switchable().length > 1 && activeAccount() === null;
 
   const [inbox, { refetch: refetchInbox }] = createResource(
     // One repo's list holds every account's items there: the repo already narrows it.
-    () => ({ account: props.filter?.forgeRepo ? null : activeAccount(), version: dataVersion() }),
-    ({ account }) => commands.forgeInbox(account),
+    (): { repo: string } | { account: string | null; version: number } => {
+      const path = repo();
+      // Not at each data change: every read of a repo's items is a request to its forge.
+      if (path) return { repo: path };
+      return { account: props.filter?.forgeRepo ? null : activeAccount(), version: dataVersion() };
+    },
+    (source) =>
+      "repo" in source ? loadRepoItems(source.repo) : commands.forgeInbox(source.account),
   );
-  const allItems = createMemo(() =>
-    inboxOrder((ready(inbox) ?? []).filter((item) => inInbox(item, props.filter ?? {}))),
-  );
+  const repoItems = () => {
+    const path = repo();
+    return path ? knownRepoItems(path) : undefined;
+  };
+  const allItems = createMemo(() => {
+    if (!repo())
+      return inboxOrder((ready(inbox) ?? []).filter((item) => inInbox(item, props.filter ?? {})));
+    const kind = kindFilter();
+    return (repoItems() ?? []).filter((item) => kind === "all" || item.kind === kind);
+  });
+  const inboxState = () => ({
+    ...loadState(inbox, refetchInbox),
+    ...(repo() ? { loading: inbox.loading && !repoItems() } : {}),
+  });
+  /** Runs `act` on the item's block. A repo's item nobody opened yet has none: it is made. */
+  const withBlock = (item: ForgeItemView, act: (id: string) => void): void => {
+    const path = repo();
+    if (path)
+      commands
+        .keepForgeItem(path, item.kind, item.number)
+        .then(act, (failure: unknown) => showError(failure, t("Couldn't open this item.")));
+    else act(item.block_id);
+  };
   const [selectedId, setSelectedId] = createSignal<string | null>(null);
   const [expanded, setExpanded] = createSignal(false);
   createEffect(
@@ -175,7 +208,8 @@ export function ForgeView(props: {
     () => props.focused,
     () => {
       const item = current();
-      return item ? { id: item.block_id, title: item.title, kind: item.kind } : null;
+      // Outside the inbox, an item may have no block for the agent to read.
+      return item?.in_inbox ? { id: item.block_id, title: item.title, kind: item.kind } : null;
     },
   );
   const errors = () => (ready(accounts) ?? []).filter((entry) => entry.last_error);
@@ -192,8 +226,8 @@ export function ForgeView(props: {
     const item = current();
     if (event.key === "o" && item) openExternal(item.url);
     else if (event.key === "t" && item) void itemToCard(item);
-    else if (event.key === "r" && item?.kind === "pull_request") openReview(item.block_id);
-    else if (event.key === "]" || event.key === "[") {
+    else if (event.key === "r" && item?.kind === "pull_request") withBlock(item, openReview);
+    else if (!repo() && (event.key === "]" || event.key === "[")) {
       setForgeAccount(cycleAccount(switchable(), activeAccount(), event.key === "]" ? 1 : -1));
     } else return;
     event.preventDefault();
@@ -207,16 +241,21 @@ export function ForgeView(props: {
       [{ label: t("Preview"), run: () => setShown(true) }],
       [
         ...(item.kind === "pull_request"
-          ? [{ label: t("Review"), run: () => openReview(id) }]
+          ? [{ label: t("Review"), run: () => withBlock(item, openReview) }]
           : []),
         ...(canReview(item)
           ? [
-              { label: t("Approve"), run: () => void approve(id) },
-              { label: t("Request changes"), run: () => setChangesAsked(id) },
+              { label: t("Approve"), run: () => withBlock(item, (block) => void approve(block)) },
+              { label: t("Request changes"), run: () => withBlock(item, setChangesAsked) },
             ]
           : []),
         ...(canRerunCi(item)
-          ? [{ label: t("Re-run failed CI"), run: () => void rerunCi(id) }]
+          ? [
+              {
+                label: t("Re-run failed CI"),
+                run: () => withBlock(item, (block) => void rerunCi(block)),
+              },
+            ]
           : []),
         { label: t("Open in browser"), run: () => openExternal(item.url) },
         { label: t("Create Trello card"), run: () => void itemToCard(item) },
@@ -245,6 +284,9 @@ export function ForgeView(props: {
           activeAccount={activeAccount()}
           paneIndex={props.paneIndex}
           focused={props.focused || props.current !== undefined}
+          gitlab={isGitlab((repoItems() ?? [])[0]?.account_id ?? "")}
+          repoItems={repo() ? (repoItems() ?? []) : undefined}
+          onSync={() => void (repo() ? refetchInbox() : sync())}
         />
         <For each={errors()}>
           {(entry) => (
@@ -256,24 +298,25 @@ export function ForgeView(props: {
         <RowMenu class="min-h-0 flex-1" itemsFor={itemMenu}>
           <List
             items={items()}
-            {...loadState(inbox, refetchInbox)}
+            {...inboxState()}
             label={t(INBOX_LABEL)}
             rowHeight={56}
             selectedIndex={selected()}
             onSelect={(index) => {
-              const id = items()[index]?.block_id ?? null;
-              setSelectedId(id);
-              if (props.current && id && id !== props.current) openItem(id);
+              const item = items()[index];
+              setSelectedId(item?.block_id ?? null);
+              if (props.current && item && item.block_id !== props.current)
+                withBlock(item, openItem);
             }}
             onRowClick={(index) => {
               const item = items()[index];
-              if (item) openItem(item.block_id);
+              if (item) withBlock(item, openItem);
             }}
             onOpen={(index, inNewPane) => {
               const item = items()[index];
               if (!item) return;
-              if (inNewPane) openBlock(item.block_id, true, props.paneIndex);
-              else openItem(item.block_id);
+              if (inNewPane) withBlock(item, (id) => openBlock(id, true, props.paneIndex));
+              else withBlock(item, openItem);
             }}
             footer={
               <Show when={!showsAll() && capped().hidden > 0}>
@@ -292,7 +335,7 @@ export function ForgeView(props: {
               </Show>
             }
             sectionOf={(item) =>
-              props.filter?.involvement || props.filter?.forgeRepo
+              repo() || props.filter?.involvement || props.filter?.forgeRepo
                 ? undefined
                 : t(INVOLVEMENT_LABELS[item.involvement] ?? "Other")
             }
@@ -332,7 +375,12 @@ export function ForgeView(props: {
                     </div>
                   }
                 >
-                  <EmptyState title={t("Nothing waiting for you. Nice work.")} tint="forge" />
+                  <EmptyState
+                    title={
+                      repo() ? t("Nothing open here.") : t("Nothing waiting for you. Nice work.")
+                    }
+                    tint="forge"
+                  />
                 </Show>
               </Show>
             }
@@ -341,7 +389,7 @@ export function ForgeView(props: {
                 item={item}
                 gitlab={isGitlab(item.account_id)}
                 showAccount={showsAccount()}
-                inRepo={props.filter?.forgeRepo !== undefined}
+                inRepo={repo() !== undefined || props.filter?.forgeRepo !== undefined}
               />
             )}
           />
@@ -513,11 +561,18 @@ function InboxHeader(props: {
   activeAccount: string | null;
   paneIndex: number;
   focused: boolean;
+  gitlab: boolean;
+  /** In a repo's tab: every item, whatever the kind filter keeps. */
+  repoItems?: readonly ForgeItemView[];
+  onSync: () => void;
 }): JSX.Element {
   const split = () => layout.panes.length > 1;
   const involvement = () =>
     t(props.filter.involvement ? (INVOLVEMENT_LABELS[props.filter.involvement] ?? "All") : "All");
-  const title = () => props.filter.forgeRepo ?? involvement();
+  const title = () =>
+    props.repoItems
+      ? t(props.gitlab ? "Merge requests & issues" : INBOX_LABEL)
+      : (props.filter.forgeRepo ?? involvement());
   const account = () => props.items[0]?.account_login;
   const count = () => props.items.length;
   return (
@@ -542,7 +597,7 @@ function InboxHeader(props: {
               <button
                 type="button"
                 title={t("Newest update first. Click to sync now.")}
-                onClick={() => void sync()}
+                onClick={() => props.onSync()}
                 class="ml-auto h-6 shrink-0 rounded-full border border-border px-2.5 text-meta text-muted hover:bg-hover hover:text-text"
               >
                 {t("Updated")}
@@ -561,7 +616,7 @@ function InboxHeader(props: {
             </DropdownMenu.Trigger>
             <DropdownMenu.Portal>
               <DropdownMenu.Content class={menuContent}>
-                <DropdownMenu.Item class={menuItem} onSelect={() => void sync()}>
+                <DropdownMenu.Item class={menuItem} onSelect={() => props.onSync()}>
                   {t("Sync now")}
                 </DropdownMenu.Item>
               </DropdownMenu.Content>
@@ -583,7 +638,7 @@ function InboxHeader(props: {
       <Show
         when={split()}
         fallback={
-          <Show when={props.accounts.length > 1}>
+          <Show when={!props.repoItems && props.accounts.length > 1}>
             <AccountScope
               accounts={props.accounts}
               logins={props.logins}
@@ -605,7 +660,39 @@ function InboxHeader(props: {
           </span>
         </p>
       </Show>
+      <Show when={props.repoItems}>
+        {(items) => <KindTabs items={items()} gitlab={props.gitlab} />}
+      </Show>
     </header>
+  );
+}
+
+/** Both kinds, or only a repo's pull requests or issues, with how many are open. */
+function KindTabs(props: { items: readonly ForgeItemView[]; gitlab: boolean }): JSX.Element {
+  const choices = (): { kind: KindFilter; label: string }[] => [
+    { kind: "all", label: t("All") },
+    { kind: "pull_request", label: t(props.gitlab ? "Merge requests" : "Pull requests") },
+    { kind: "issue", label: t("Issues") },
+  ];
+  const count = (kind: KindFilter) =>
+    kind === "all" ? props.items.length : props.items.filter((item) => item.kind === kind).length;
+  return (
+    <fieldset class="flex items-center gap-1.5">
+      <legend class="sr-only">{t("Show")}</legend>
+      <For each={choices()}>
+        {(choice) => (
+          <button
+            type="button"
+            aria-pressed={kindFilter() === choice.kind}
+            onClick={() => setKindFilter(choice.kind)}
+            class="flex h-6 items-center gap-1.5 rounded-full border border-border px-2.5 text-meta text-muted hover:bg-hover hover:text-text aria-pressed:border-transparent aria-pressed:bg-selected aria-pressed:text-text"
+          >
+            {choice.label}
+            <span class="font-mono text-mono tabular-nums">{count(choice.kind)}</span>
+          </button>
+        )}
+      </For>
+    </fieldset>
   );
 }
 

@@ -123,7 +123,7 @@ export function RepoMenu(props: { path: string; status?: StatusView }): JSX.Elem
               <DropdownMenu.Separator class="my-1 border-border" />
               <DropdownMenu.Item
                 class={menuItem}
-                onSelect={() => setGitPlace({ kind: "inbox", repos: ready(refs)?.forge_repos })}
+                onSelect={() => setGitPlace({ kind: "inbox", repo: props.path })}
               >
                 {t("Pull requests & issues")}
               </DropdownMenu.Item>

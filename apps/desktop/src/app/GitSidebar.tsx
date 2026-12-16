@@ -42,6 +42,7 @@ import {
   forgeAccount,
   INBOX_LABEL,
   INVOLVEMENT_LABELS,
+  knownRepoItems,
   reposByAccount,
   setForgeAccount,
 } from "./forges";
@@ -74,7 +75,7 @@ export const gitSidebarTitle = (): string =>
 /** `section` undefined: a row above every heading (the module's own places). */
 type Entry = { key: string; section?: string } & (
   | { kind: "inbox"; involvement?: string; label: string; count: number }
-  | { kind: "pulls"; repos: readonly string[]; count: number }
+  | { kind: "pulls"; repo: string; count: number }
   | { kind: "changes"; count: number }
   | { kind: "pipelines" }
   | { kind: "history" }
@@ -105,7 +106,7 @@ function placeKey(place: GitPlace): string {
       if (place.forgeRepo && place.involvement === "mentioned")
         return `mentioned:${forgeAccount() ?? ""}:${place.forgeRepo}`;
       if (place.forgeRepo) return `forge-repo:${forgeAccount() ?? ""}:${place.forgeRepo}`;
-      if (place.repos) return "pulls";
+      if (place.repo) return "pulls";
       // The whole inbox of the picked account: its row in the accounts.
       return place.involvement ? `inbox:${place.involvement}` : `account:${forgeAccount() ?? ""}`;
     case "review":
@@ -130,7 +131,7 @@ function placeOf(entry: Exclude<Entry, ActionEntry>): GitPlace {
     case "account":
       return { kind: "inbox" };
     case "pulls":
-      return { kind: "inbox", repos: entry.repos };
+      return { kind: "inbox", repo: entry.repo };
     case "forgeRepo":
       return { kind: "inbox", forgeRepo: entry.repo };
     case "mentioned":
@@ -305,13 +306,15 @@ export function GitSidebar(): JSX.Element {
     list.push({ key: "history", kind: "history" });
     const head = current();
     if (head) list.push({ key: "branches", kind: "branches", branch: head });
-    // Opened from the repo menu: a row only while shown, so the sidebar says where you are.
     const place = shownPlace();
-    if (place.kind === "inbox" && place.repos) {
-      const repos = place.repos.map((repo) => repo.toLowerCase());
-      const count = items.filter((item) => repos.includes(item.repo.toLowerCase())).length;
-      list.push({ key: "pulls", kind: "pulls", repos: place.repos, count });
-    }
+    if ((loaded?.forge_repos ?? []).length > 0)
+      list.push({
+        key: "pulls",
+        kind: "pulls",
+        repo: path,
+        count: knownRepoItems(path)?.length ?? 0,
+      });
+    // Opened from the repo menu: a row only while shown, so the sidebar says where you are.
     if (place.kind === "pipelines") list.push({ key: "pipelines", kind: "pipelines" });
     if (place.kind === "changes") return [...list, ...repoEntries("local")];
     if (!loaded) return list;

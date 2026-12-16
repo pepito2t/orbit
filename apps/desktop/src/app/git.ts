@@ -15,9 +15,9 @@ import { layout, showToast, updateLayout } from "./state";
 
 /** What the Forges module shows, picked in its sidebar, its tabs or with 1 / 2. */
 export type GitPlace =
-  /** The forge inbox; `repos` keeps the open repo's PRs and issues only (`owner/name`). */
+  /** The forge inbox, or with `repo` (its path) every open PR and issue of a repo tab. */
   /** `forgeRepo`: one repo's items, picked under its account (the inbox's, not a repo tab). */
-  | { kind: "inbox"; involvement?: string; repos?: readonly string[]; forgeRepo?: string }
+  | { kind: "inbox"; involvement?: string; repo?: string; forgeRepo?: string }
   | { kind: "changes" }
   /** `ref`: the sidebar entry (branch, tag) that led to `commit`. */
   | { kind: "history"; commit?: string; ref?: string }
@@ -36,8 +36,8 @@ export type InboxPlace = Extract<GitPlace, { kind: "inbox" }>;
 
 /** Whether a place belongs to the open repo's tab rather than the whole inbox. */
 export function inRepoTab(place: GitPlace): boolean {
-  if (place.kind === "review") return Boolean(place.from?.repos);
-  if (place.kind === "inbox") return Boolean(place.repos);
+  if (place.kind === "review") return Boolean(place.from?.repo);
+  if (place.kind === "inbox") return Boolean(place.repo);
   return place.kind !== "overview";
 }
 
@@ -114,7 +114,7 @@ export function setGitRepo(path: string | null): void {
   if (path) localStorage.setItem(REPO_KEY, path);
   const place = gitPlace();
   // The whole inbox and a review stay; anything else belonged to the previous repo.
-  const stays = place.kind === "review" || (place.kind === "inbox" && !place.repos);
+  const stays = place.kind === "review" || (place.kind === "inbox" && !place.repo);
   if (!stays) setGitPlace(path && remoteHost(path) ? { kind: "overview" } : { kind: "history" });
 }
 

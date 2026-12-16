@@ -42,8 +42,8 @@ describe("forge inbox", () => {
     const review = item(1, "review_requested", "2026-12-07T12:00:00Z");
     expect(inInbox(review, {})).toBe(true);
     expect(inInbox(review, { involvement: "authored" })).toBe(false);
-    expect(inInbox(review, { repos: ["Orbit/App"] })).toBe(true);
-    expect(inInbox(review, { repos: ["orbit/site"] })).toBe(false);
+    expect(inInbox(review, { forgeRepo: "orbit/app" })).toBe(true);
+    expect(inInbox(review, { forgeRepo: "orbit/site" })).toBe(false);
   });
 });
 

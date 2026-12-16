@@ -69,6 +69,38 @@ struct SearchAnswer {
     items: Vec<WireIssue>,
 }
 
+fn open_item(wire: WireIssue, involvement: Involvement) -> Result<ForgeItem, ForgeError> {
+    Ok(ForgeItem {
+        kind: if wire.pull_request.is_some() {
+            ItemKind::PullRequest
+        } else {
+            ItemKind::Issue
+        },
+        repo: wire
+            .repository_url
+            .split("/repos/")
+            .nth(1)
+            .unwrap_or_default()
+            .to_owned(),
+        number: wire.number,
+        title: wire.title,
+        state: if wire.draft {
+            "draft".into()
+        } else {
+            wire.state
+        },
+        url: wire.html_url,
+        author_avatar: wire.user.as_ref().and_then(|user| user.avatar_url.clone()),
+        author: wire.user.map(|user| user.login).unwrap_or_default(),
+        updated_at: parse_time(&wire.updated_at)?,
+        involvement,
+        ci: None,
+        additions: None,
+        deletions: None,
+        labels: wire.labels.into_iter().map(|label| label.name).collect(),
+    })
+}
+
 impl From<SearchAnswer> for Vec<WireIssue> {
     fn from(answer: SearchAnswer) -> Self {
         answer.items
@@ -364,37 +396,7 @@ impl GitHub {
                 if items.iter().any(|known| known.url == wire.html_url) {
                     continue;
                 }
-                let repo = wire
-                    .repository_url
-                    .split("/repos/")
-                    .nth(1)
-                    .unwrap_or_default()
-                    .to_owned();
-                let kind = if wire.pull_request.is_some() {
-                    ItemKind::PullRequest
-                } else {
-                    ItemKind::Issue
-                };
-                items.push(ForgeItem {
-                    kind,
-                    repo,
-                    number: wire.number,
-                    title: wire.title,
-                    state: if wire.draft {
-                        "draft".into()
-                    } else {
-                        wire.state
-                    },
-                    url: wire.html_url,
-                    author_avatar: wire.user.as_ref().and_then(|user| user.avatar_url.clone()),
-                    author: wire.user.map(|user| user.login).unwrap_or_default(),
-                    updated_at: parse_time(&wire.updated_at)?,
-                    involvement,
-                    ci: None,
-                    additions: None,
-                    deletions: None,
-                    labels: wire.labels.into_iter().map(|label| label.name).collect(),
-                });
+                items.push(open_item(wire, involvement)?);
             }
         }
         items.sort_by_key(|item| std::cmp::Reverse(item.updated_at));
@@ -406,6 +408,17 @@ impl GitHub {
             self.read_pull(item).await?;
         }
         Ok(Inbox { items, complete })
+    }
+
+    /// Every open issue and pull request of a repository, last updated first (500 at most).
+    /// Their CI and line counts stay unknown: reading them takes several requests each.
+    pub async fn open_items(&self, repo: &str) -> Result<Vec<ForgeItem>, ForgeError> {
+        let path = format!("/repos/{repo}/issues?state=open&sort=updated");
+        let (found, _) = pages::<Vec<WireIssue>, _>(INBOX_PAGES, |_| self.get(&path)).await?;
+        found
+            .into_iter()
+            .map(|wire| open_item(wire, Involvement::Mentioned))
+            .collect()
     }
 
     /// A pull request's line counts and CI; left unknown when the forge won't tell.

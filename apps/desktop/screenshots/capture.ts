@@ -595,6 +595,21 @@ const SHOTS: Shot[] = [
     },
   },
   {
+    name: "git-items",
+    route: { type: "module", module: "forges" },
+    storage: { "orbit.git.repo": REPO },
+    onDemand: true,
+    prepare: async (page) => {
+      await openRepo(page);
+      await page
+        .getByRole("listbox", { name: "Forges and repos" })
+        .getByText("Pull requests & issues")
+        .click();
+      await visible(page.getByRole("button", { name: /^Issues/ }));
+      await visible(page.getByText("Retry queued writes with jittered backoff"));
+    },
+  },
+  {
     name: "git",
     route: { type: "module", module: "forges" },
     storage: { "orbit.git.repo": REPO },

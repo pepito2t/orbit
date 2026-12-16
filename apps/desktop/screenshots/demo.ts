@@ -2675,6 +2675,9 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
   set_forge_repo_followed: () => null,
   forge_inbox: (args) =>
     FORGE_INBOX.filter((item) => !args.account || item.account_id === args.account),
+  forge_repo_items: () => FORGE_INBOX.filter((item) => item.repo === "lumen-app/lumen"),
+  keep_forge_item: (args) =>
+    FORGE_INBOX.find((item) => item.kind === args.kind && item.number === args.number)?.block_id,
   forge_merge_options: () => ({
     methods: ["squash", "merge"],
     head: "9f2c1a",
