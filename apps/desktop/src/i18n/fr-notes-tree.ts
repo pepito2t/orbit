@@ -5,10 +5,10 @@ export const FR_NOTES_TREE: Readonly<Record<string, string>> = {
   "New folder": "Nouveau dossier",
   "Remove vault": "Retirer le coffre",
   "Delete {name}?": "Supprimer {name} ?",
-  "The folder and its notes go to the .trash folder, where you can get them back. Their docs are archived.":
-    "Le dossier et ses notes vont dans le dossier .trash, d'où tu peux les récupérer. Leurs docs sont archivés.",
-  "The file goes to the .trash folder, where you can get it back. Its doc is archived.":
-    "Le fichier va dans le dossier .trash, d'où tu peux le récupérer. Son doc est archivé.",
+  "The folder and its notes go to the .trash folder, where you can get them back for 30 days. Their docs are archived.":
+    "Le dossier et ses notes vont dans le dossier .trash, d'où tu peux les récupérer pendant 30 jours. Leurs docs sont archivés.",
+  "The file goes to the .trash folder, where you can get it back for 30 days. Its doc is archived.":
+    "Le fichier va dans le dossier .trash, d'où tu peux le récupérer pendant 30 jours. Son doc est archivé.",
   "Choose the notes folder in Settings": "Choisir le dossier de notes dans les Réglages",
   "Couldn't rename it.": "Impossible de le renommer.",
   "Couldn't create the folder.": "Impossible de créer le dossier.",

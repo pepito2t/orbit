@@ -28,6 +28,7 @@ mod git;
 mod google;
 mod indexer;
 mod links;
+mod logs;
 mod mail;
 mod mail_photos;
 mod media_cache;
@@ -35,6 +36,7 @@ mod meeting_notes;
 mod meetings;
 mod microsoft;
 mod note_properties;
+mod note_trash;
 mod note_tree;
 mod notes;
 mod notifications;
@@ -102,6 +104,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             code::stop_code_session,
             code::delete_code_session,
             commands::app_info,
+            logs::open_log_folder,
             commands::list_blocks,
             commands::search_blocks,
             commands::get_block,
@@ -540,11 +543,7 @@ where
 }
 
 pub fn run() -> anyhow::Result<()> {
-    tracing_subscriber::fmt()
-        .with_env_filter(
-            EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")),
-        )
-        .init();
+    logs::init();
 
     let builder = specta_builder();
     // Registered first: a second launch must stop before it opens orbit.db or the chat sessions.
@@ -586,6 +585,7 @@ pub fn run() -> anyhow::Result<()> {
         .invoke_handler(builder.invoke_handler())
         .setup(move |app| {
             builder.mount_events(app);
+            logs::write_to_file(app.handle());
             let store = open_store(app);
             let (icon, glass, app_icon, meeting_notes) = match &store {
                 Ok(store) => tauri::async_runtime::block_on(async {
@@ -653,6 +653,7 @@ pub fn run() -> anyhow::Result<()> {
                     notifications::listen_for_clicks(app.handle());
                     notifications::start(app.handle());
                     digest::start(app.handle());
+                    note_trash::start(app.handle());
                     vaults::start(app.handle());
                     changes::start_polling(app.handle());
                     whatsapp::start(app.handle());

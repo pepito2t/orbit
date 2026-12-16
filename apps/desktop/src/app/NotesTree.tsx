@@ -358,10 +358,10 @@ export function NotesTree(props: { fallback: JSX.Element }): JSX.Element {
         message={
           toTrash()?.kind === "folder"
             ? t(
-                "The folder and its notes go to the .trash folder, where you can get them back. Their docs are archived.",
+                "The folder and its notes go to the .trash folder, where you can get them back for 30 days. Their docs are archived.",
               )
             : t(
-                "The file goes to the .trash folder, where you can get it back. Its doc is archived.",
+                "The file goes to the .trash folder, where you can get it back for 30 days. Its doc is archived.",
               )
         }
         confirmLabel={t("Delete")}

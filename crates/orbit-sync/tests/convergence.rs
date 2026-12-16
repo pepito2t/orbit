@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use axum::routing::post;
 use axum::{Json, Router};
-use orbit_core::ports::{BlockRepository, DocRepository, TagRepository};
+use orbit_core::ports::{BlockRepository, DocRepository, TagRepository, VaultRepository};
 use orbit_core::{Block, BlockKind, DocContent, OffsetDateTime, Tag, Uuid};
 use orbit_store::Store;
 use orbit_sync::{sync_once, SyncClient};
@@ -387,11 +387,22 @@ async fn vault_notes_travel_and_nothing_is_lost() {
     );
 
     // Deleted on A: moved to B's trash, not destroyed.
+    let on_b = orbit_core::Vault {
+        id: Uuid::now_v7(),
+        path: vb.root.to_string_lossy().into_owned(),
+        name: vb.name.clone(),
+        notes: false,
+    };
+    b.store.vaults().insert(&on_b).await.unwrap();
     std::fs::remove_file(va.root.join("Projets/Plan.md")).unwrap();
     round(&a, &va).await;
     round(&b, &vb).await;
     assert!(!vb.root.join("Projets/Plan.md").exists());
     assert!(vb.root.join(".trash/Projets/Plan.md").exists());
+    let trashed = b.store.vaults().trashed_until(on_b.id, i64::MAX).await;
+    let trashed = trashed.unwrap();
+    assert_eq!(trashed.len(), 1, "recorded, to go after 30 days");
+    assert_eq!(trashed[0].rel_path, "Projets/Plan.md");
 
     // A third device already has the same file: no conflict copy for identical text.
     let c = device(&client, &token_a).await;

@@ -27,6 +27,7 @@ import { SectionHeader } from "../ui/SectionHeader";
 import { ready } from "./blocks";
 import { reportBug } from "./bug-report";
 import { openExternal } from "./links";
+import { showError } from "./state";
 import { checkForUpdates, installUpdate, type UpdateState, updateState } from "./updates";
 
 const REPOSITORY = "https://github.com/pepito2t/orbit";
@@ -146,6 +147,24 @@ export function AboutSettings(): JSX.Element {
           </p>
           <button type="button" class={button} onClick={() => void reportBug()}>
             {t("Report a bug")}
+          </button>
+          <p class="mt-1 text-row text-muted">
+            {t(
+              "Orbit keeps a week of logs on this computer. They can name your accounts and files: read them before sharing.",
+            )}
+          </p>
+          <button
+            type="button"
+            class={button}
+            onClick={() =>
+              void ipc
+                .openLogFolder()
+                .catch((failure: unknown) =>
+                  showError(failure, t("Couldn't open the logs folder.")),
+                )
+            }
+          >
+            {t("Open the logs folder")}
           </button>
         </Card>
       </div>

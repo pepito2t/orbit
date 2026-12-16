@@ -65,6 +65,7 @@ export const commands = {
 	stopCodeSession: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("stop_code_session", { id }, options),
 	deleteCodeSession: (id: string, removeWorktree: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_code_session", { id, removeWorktree }, options),
 	appInfo: (options?: InvokeOptions) => __TAURI_INVOKE<AppInfo>("app_info", undefined, options),
+	openLogFolder: (options?: InvokeOptions) => __TAURI_INVOKE<null>("open_log_folder", undefined, options),
 	listBlocks: (kind: BlockKind | null, limit: number, options?: InvokeOptions) => __TAURI_INVOKE<Block_Serialize[]>("list_blocks", { kind, limit }, options),
 	searchBlocks: (query: string, limit: number, options?: InvokeOptions) => __TAURI_INVOKE<Block_Serialize[]>("search_blocks", { query, limit }, options),
 	getBlock: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<Block_Serialize | null>("get_block", { id }, options),
