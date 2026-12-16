@@ -3,7 +3,6 @@ import { TaskItem } from "@tiptap/extension-list";
 import { TableKit } from "@tiptap/extension-table";
 import { Placeholder } from "@tiptap/extensions";
 import { Markdown } from "@tiptap/markdown";
-import StarterKit from "@tiptap/starter-kit";
 import type { SuggestionOptions } from "@tiptap/suggestion";
 import type { LoroDoc } from "loro-crdt";
 import { common, createLowlight } from "lowlight";
@@ -20,6 +19,7 @@ import { TableFast, TaskListFast } from "./markdown-scan";
 import { Highlight, TextColor } from "./marks";
 import { MathEditing, OrbitBlockMath, OrbitInlineMath } from "./math";
 import { type MentionAttrs, OrbitMention } from "./mention";
+import { StarterKitWithEscapes } from "./paragraph";
 
 const lowlight = createLowlight(common);
 export const CODE_LANGUAGES = lowlight.listLanguages().sort();
@@ -49,7 +49,7 @@ export function markdownOfItsOwn(): AnyExtension {
 
 export function editorExtensions(setup: EditorSetup): AnyExtension[] {
   return [
-    StarterKit.configure({
+    StarterKitWithEscapes.configure({
       undoRedo: setup.loroDoc ? false : undefined,
       link: { openOnClick: false },
       codeBlock: false,
