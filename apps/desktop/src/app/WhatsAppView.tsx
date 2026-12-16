@@ -26,6 +26,8 @@ import { callApp, presenceLabel, whatsappChatLink } from "./messaging";
 import { focusPaneIfIdle, showError } from "./state";
 import { WhatsAppAvatar } from "./WhatsAppAvatar";
 import {
+  archiveLabel,
+  archiveWhatsAppChat,
   useWhatsAppChats,
   whatsappChat,
   whatsappMessagesVersion,
@@ -163,6 +165,7 @@ function WhatsAppChatPane(props: { chat: WhatsAppChat }): JSX.Element {
       callApp={callApp("WhatsApp", whatsappChatLink(id()))}
       actions={[
         { label: t("Mark as read"), run: markRead, disabled: props.chat.unread === 0 },
+        { label: archiveLabel(props.chat), run: () => void archiveWhatsAppChat(props.chat) },
         { label: t("Account settings…"), run: () => openApps("whatsapp") },
       ]}
       presence={presence()}

@@ -30,10 +30,10 @@ use whatsapp_rust::wacore::store::DevicePropsOverride;
 use whatsapp_rust::waproto::protobuf::MessageField;
 use whatsapp_rust::waproto::whatsapp as wa;
 use whatsapp_rust::{
-    AppStateResyncMode, AppStateResyncReport, GroupHierarchy, MediaRetryResult,
-    MediaReuploadRequest, MessageId, MessageRef, PresencePolicy, ProfilePictureLookup,
-    ProfilePictureRequest, ProfilePictureTarget, ProfilePictureType, SubgroupKind, UploadOptions,
-    WAPatchName,
+    message_range, AppStateError, AppStateResyncMode, AppStateResyncReport, GroupHierarchy,
+    MediaRetryResult, MediaReuploadRequest, MessageId, MessageRef, PresencePolicy,
+    ProfilePictureLookup, ProfilePictureRequest, ProfilePictureTarget, ProfilePictureType,
+    SubgroupKind, SyncActionMessageRange, UploadOptions, WAPatchName,
 };
 
 use crate::ticks::GroupTicks;
@@ -737,6 +737,14 @@ fn archived_since(update: &ArchiveUpdate, now: i64) -> Option<i64> {
         .then(|| update.action_timestamp.map_or(now, |at| at.as_secs()))
 }
 
+/// The message an archive action was made at: the user's other devices use it to tell whether a
+/// newer message came since.
+fn archive_range(chat: &Jid, sender: &Jid, last: &Message) -> Option<SyncActionMessageRange> {
+    let id = MessageId::new(&last.id).ok()?;
+    let target = MessageRef::new(chat, id, Some(sender), last.outgoing).ok()?;
+    Some(message_range(last.at, None, [(target, last.at)]))
+}
+
 /// A collection the server refuses gets the same answer again: only the next launch asks.
 fn worth_retrying(report: &AppStateResyncReport) -> bool {
     report.fatal.is_empty()
@@ -1348,6 +1356,44 @@ impl WhatsAppApi for LiveWhatsApp {
                 .await
             {
                 tracing::warn!(%error, "WhatsApp chat not marked read on the phone");
+            }
+            Ok(())
+        })
+    }
+
+    fn archive<'a>(
+        &'a self,
+        chat: &'a str,
+        archived: bool,
+        last: Option<&'a Message>,
+    ) -> BoxFuture<'a, Result<(), WhatsAppError>> {
+        Box::pin(async move {
+            let jid = Self::jid(chat)?;
+            let range = match last {
+                Some(last) => {
+                    let sender = Self::jid(&last.author(&self.own_id()?))?;
+                    archive_range(&jid, &sender, last)
+                }
+                None => None,
+            };
+            let actions = self.client.chat_actions();
+            let sent = if archived {
+                actions.archive_chat(&jid, range).await
+            } else {
+                actions.unarchive_chat(&jid, range).await
+            };
+            sent.map_err(|error| {
+                tracing::warn!(%error, archived, "WhatsApp chat not archived or brought back");
+                match error {
+                    AppStateError::NotConnected => WhatsAppError::Unreachable,
+                    _ => WhatsAppError::Refused,
+                }
+            })?;
+            // Archiving unpins, as in WhatsApp: a chat is never both.
+            if archived {
+                if let Err(error) = actions.unpin_chat(&jid).await {
+                    tracing::warn!(%error, "archived WhatsApp chat not unpinned");
+                }
             }
             Ok(())
         })

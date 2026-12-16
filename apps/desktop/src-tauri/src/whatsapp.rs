@@ -998,6 +998,28 @@ async fn mark_read(state: &WhatsAppState, chat: &str) -> Result<(), WhatsAppErro
     client.mark_read(chat, &unread).await
 }
 
+/// The account first: refused or offline, the chat stays where it was.
+async fn archive(
+    state: &WhatsAppState,
+    chat: &str,
+    archived: bool,
+    now: i64,
+) -> Result<(), WhatsAppError> {
+    let client = state.signed_in_client()?;
+    // The action names the latest message: it must be in memory.
+    state.fill(chat).await;
+    let last = lock(&state.inbox).messages(chat).pop();
+    client.archive(chat, archived, last.as_ref()).await?;
+    state.handle(
+        WhatsAppEvent::Archived {
+            chat: chat.to_owned(),
+            since: archived.then_some(now),
+        },
+        now,
+    );
+    Ok(())
+}
+
 /// Finds the WhatsApp account behind a phone number and lists its chat; returns the chat's id.
 async fn start_chat(state: &WhatsAppState, phone: &str, now: i64) -> Result<String, CommandError> {
     let digits = phone_digits(phone).ok_or_else(|| {
@@ -1042,6 +1064,25 @@ pub async fn whatsapp_mark_read(
         save(&state, &folder).await;
     }
     result.map_err(failed)
+}
+
+/// Archives a chat on the user's WhatsApp account, or brings it back to the main list.
+#[tauri::command]
+#[specta::specta]
+pub async fn whatsapp_archive(
+    app: AppHandle,
+    state: State<'_, WhatsAppState>,
+    chat: String,
+    archived: bool,
+) -> Result<(), CommandError> {
+    archive(&state, &chat, archived, now())
+        .await
+        .map_err(failed)?;
+    changed(&app, None);
+    if let Ok(folder) = folder(&app) {
+        save(&state, &folder).await;
+    }
+    Ok(())
 }
 
 /// Online in the open chat so its typing shows; `None` when it closes or Orbit loses focus.
@@ -1271,6 +1312,8 @@ mod tests {
     struct Fake {
         receipts: StdMutex<Vec<String>>,
         quoted: StdMutex<Vec<String>>,
+        archives: StdMutex<Vec<(String, bool, Option<String>)>>,
+        offline: std::sync::atomic::AtomicBool,
         reactions: StdMutex<Vec<(String, String)>>,
         downloads: StdMutex<Vec<String>>,
         downloading: AtomicUsize,
@@ -1278,6 +1321,21 @@ mod tests {
     }
 
     impl WhatsAppApi for Fake {
+        fn archive<'a>(
+            &'a self,
+            chat: &'a str,
+            archived: bool,
+            last: Option<&'a Message>,
+        ) -> BoxFuture<'a, Result<(), WhatsAppError>> {
+            Box::pin(async move {
+                if self.offline.load(Ordering::SeqCst) {
+                    return Err(WhatsAppError::Unreachable);
+                }
+                let last = last.map(|message| message.id.clone());
+                lock(&self.archives).push((chat.to_owned(), archived, last));
+                Ok(())
+            })
+        }
         fn pair_with_phone<'a>(
             &'a self,
             phone: &'a str,
@@ -1520,6 +1578,28 @@ mod tests {
 
         assert_eq!(*lock(&fake.receipts), ["m1", "m2"]);
         assert_eq!(state.unread(), 0);
+    }
+
+    #[tokio::test]
+    async fn archiving_goes_to_the_account_then_moves_the_chat() {
+        let (state, fake) = signed_in();
+        state.handle(WhatsAppEvent::Message(message(ANA, "m1", "Hi", false)), NOW);
+        let is_archived = || state.chats().unwrap()[0].archived;
+
+        fake.offline.store(true, Ordering::SeqCst);
+        assert!(archive(&state, ANA, true, NOW).await.is_err());
+        assert!(!is_archived(), "not archived on the account: still listed");
+
+        fake.offline.store(false, Ordering::SeqCst);
+        archive(&state, ANA, true, NOW).await.unwrap();
+        assert!(is_archived());
+        archive(&state, ANA, false, NOW).await.unwrap();
+        assert!(!is_archived());
+        let last = Some("m1".to_owned());
+        assert_eq!(
+            *lock(&fake.archives),
+            [(ANA.into(), true, last.clone()), (ANA.into(), false, last)]
+        );
     }
 
     #[tokio::test]

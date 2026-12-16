@@ -4,12 +4,15 @@ import { createSignal, type JSX, Show } from "solid-js";
 import type { WhatsAppChat } from "../bindings";
 import { t } from "../i18n";
 import { List } from "../ui/List";
+import { RowMenu } from "../ui/RowMenu";
 import { loadState, ready } from "./blocks";
 import { ChatListRow, ChatListSearch } from "./MessageThread";
 import { chatMatches } from "./messaging";
 import { NewChatDialog } from "./NewChatDialog";
 import { WhatsAppAvatar } from "./WhatsAppAvatar";
 import {
+  archiveLabel,
+  archiveWhatsAppChat,
   setWhatsAppChat,
   useWhatsAppChats,
   whatsappChat,
@@ -19,16 +22,18 @@ import {
 
 function ChatRow(props: { chat: WhatsAppChat }): JSX.Element {
   return (
-    <ChatListRow
-      name={props.chat.name}
-      avatar={<WhatsAppAvatar chat={props.chat} size={32} />}
-      last={props.chat.last}
-      preview={props.chat.last ? whatsappPreview(props.chat.last) : ""}
-      group={props.chat.group}
-      typing={whatsappTypingLabel(props.chat)}
-      unread={props.chat.unread}
-      muted={props.chat.muted}
-    />
+    <div data-row-key={props.chat.id} class="flex h-full w-full min-w-0 items-center">
+      <ChatListRow
+        name={props.chat.name}
+        avatar={<WhatsAppAvatar chat={props.chat} size={32} />}
+        last={props.chat.last}
+        preview={props.chat.last ? whatsappPreview(props.chat.last) : ""}
+        group={props.chat.group}
+        typing={whatsappTypingLabel(props.chat)}
+        unread={props.chat.unread}
+        muted={props.chat.muted}
+      />
+    </div>
   );
 }
 
@@ -78,6 +83,10 @@ export function WhatsAppSidebar(): JSX.Element {
       : inArchive()
         ? archived()
         : current();
+  const menuFor = (id: string) => {
+    const chat = all().find((chat) => chat.id === id);
+    return chat ? [[{ label: archiveLabel(chat), run: () => void archiveWhatsAppChat(chat) }]] : [];
+  };
   const select = (index: number) => setWhatsAppChat(items()[index]?.id ?? null);
   return (
     <Show when={signedIn()}>
@@ -94,7 +103,7 @@ export function WhatsAppSidebar(): JSX.Element {
           onToggle={() => setBrowsing(!inArchive())}
         />
       </Show>
-      <div class="-mx-2 min-h-0 flex-1">
+      <RowMenu class="-mx-2 min-h-0 flex-1" itemsFor={menuFor}>
         <List
           items={items()}
           {...loadState(chats, refetch)}
@@ -113,7 +122,7 @@ export function WhatsAppSidebar(): JSX.Element {
             </Show>
           }
         />
-      </div>
+      </RowMenu>
     </Show>
   );
 }

@@ -695,6 +695,8 @@ export const commands = {
 	/**  Sends what the window recorded as a voice message. */
 	whatsappSendVoice: (chat: string, pcm: string, options?: InvokeOptions) => __TAURI_INVOKE<WhatsAppMessage_Serialize>("whatsapp_send_voice", { chat, pcm }, options),
 	whatsappMarkRead: (chat: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("whatsapp_mark_read", { chat }, options),
+	/**  Archives a chat on the user's WhatsApp account, or brings it back to the main list. */
+	whatsappArchive: (chat: string, archived: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("whatsapp_archive", { chat, archived }, options),
 	/**  A chat with a phone number, ready to write in; returns the chat's id. */
 	whatsappStartChat: (phone: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("whatsapp_start_chat", { phone }, options),
 	/**  Online in the open chat so its typing shows; `None` when it closes or Orbit loses focus. */
