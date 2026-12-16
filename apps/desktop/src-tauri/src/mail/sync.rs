@@ -134,6 +134,7 @@ pub async fn sync_inbox(
             full_refresh,
         )
         .await?;
+        super::rules::sort_new_mail(store, account.id, &mut fresh).await;
     }
     let connection = Connection {
         session,
@@ -398,6 +399,8 @@ async fn sync_folder(
         uid_next: cursor.uid_next,
         message_count: cursor.message_count,
     };
+    let started = OffsetDateTime::now_utc();
+    let takes_arrivals = matches!(role, Some(ROLE_INBOX | ROLE_ARCHIVE));
     let next = cursor.last_uid.saturating_add(1);
     let from = store
         .mail()
@@ -407,6 +410,12 @@ async fn sync_folder(
     let first_window = u32::try_from(window).unwrap_or(u32::MAX);
     let Some(listing) = list_changes(session, name, &known, from, features, first_window).await?
     else {
+        if takes_arrivals {
+            store
+                .mail()
+                .set_listed_at(account.id, name, started)
+                .await?;
+        }
         return Ok(Vec::new());
     };
     // Mail a search brought in lies below the listed range: it is asked about by UID.
@@ -423,6 +432,18 @@ async fn sync_folder(
         store.mail().rebind_folder(account.id, name, &found).await?;
     }
     let first_sync = cursor.uid_validity == 0 || renumbered;
+    if first_sync {
+        // Before anything is stored: a pass cut short must not take the rest for new mail.
+        let after_newest = listing
+            .messages
+            .iter()
+            .map(|message| message.uid.saturating_add(1))
+            .fold(listing.state.uid_next, u32::max);
+        store
+            .mail()
+            .set_arrivals_from(account.id, name, after_newest)
+            .await?;
+    }
     let last_uid = if first_sync { 0 } else { cursor.last_uid };
     let mut new: Vec<RemoteMessage> = listing
         .messages
@@ -535,6 +556,12 @@ async fn sync_folder(
         message_count: listing.state.message_count,
     };
     store.mail().save_cursor(account.id, name, &saved).await?;
+    if takes_arrivals {
+        store
+            .mail()
+            .set_listed_at(account.id, name, started)
+            .await?;
+    }
     Ok(fresh)
 }
 
@@ -986,6 +1013,14 @@ async fn store_message(
     let Some(ingested) = store.mail().ingest(account.id, &incoming).await? else {
         return Ok(None);
     };
+    let labelled = |wanted: &str| incoming.labels.iter().any(|label| label == wanted);
+    // Gmail's All Mail can list new inbox mail before INBOX does.
+    if (role == Some(ROLE_INBOX) || labelled("\\Inbox")) && !labelled("\\Sent") {
+        store
+            .mail()
+            .queue_for_rules(ingested.message_id, folder, fetched.uid)
+            .await?;
+    }
     // Mail older than the account is backlog (an interrupted first sync), never "new".
     let announce = !incoming.seen && !outgoing && sent_at > account.created_at;
     let direct = parsed
@@ -1393,7 +1428,7 @@ mod fake_server_tests {
     use crate::error::CommandError;
     use crate::mail::attachments::{cached_attachment, copy_into};
     use orbit_mail::fake_server::{message, FakeServer};
-    use orbit_store::mail::{Mailbox, Place};
+    use orbit_store::mail::{MailRule, Mailbox, Place};
 
     const ME: &str = "me@orbit.test";
 
@@ -2524,5 +2559,221 @@ mod fake_server_tests {
         let (store, account) = account_on(&server).await;
         sync_account(&store, &account, &secret()).await.unwrap();
         assert_eq!(titles(&store, Mailbox::Inbox, None).await, ["", "Kept"]);
+    }
+
+    /// Mail that arrives now: the rules leave older mail alone.
+    fn arriving(id: &str, from: &str, subject: &str) -> Vec<u8> {
+        let now = OffsetDateTime::now_utc()
+            .format(&time::format_description::well_known::Rfc2822)
+            .unwrap();
+        String::from_utf8(mail(id, from, subject))
+            .unwrap()
+            .replace("Tue, 1 Dec 2026 10:00:00 +0000", &now)
+            .into_bytes()
+    }
+
+    fn rule_from(sender: &str) -> MailRule {
+        MailRule {
+            id: Uuid::now_v7(),
+            enabled: true,
+            account: None,
+            sender: sender.into(),
+            recipient: String::new(),
+            subject: String::new(),
+            has_attachment: false,
+            archive: false,
+            folder: None,
+            mark_read: false,
+            star: false,
+            category: None,
+        }
+    }
+
+    fn announced(outcome: &SyncOutcome) -> Vec<&str> {
+        outcome.fresh.iter().map(|m| m.subject.as_str()).collect()
+    }
+
+    #[tokio::test]
+    async fn rules_file_new_mail_once_before_it_is_announced() {
+        let server = dovecot().await;
+        server.deliver(
+            "INBOX",
+            &arriving("old@x", "news@shop.ch", "Before"),
+            &[],
+            &[],
+        );
+        let (store, account) = account_on(&server).await;
+        let rule = MailRule {
+            account: Some(account.id),
+            folder: Some("Projects".into()),
+            ..rule_from("shop.ch")
+        };
+        store.mail().save_rule(&rule).await.unwrap();
+        let password = secret();
+        let sync = || sync_account(&store, &account, &password);
+        sync().await.unwrap();
+        sync().await.unwrap();
+        assert_eq!(
+            titles(&store, Mailbox::Inbox, None).await,
+            ["Before"],
+            "a first sync sorts nothing"
+        );
+
+        server.deliver("INBOX", &arriving("n@x", "news@shop.ch", "Sale"), &[], &[]);
+        server.deliver("INBOX", &arriving("b@x", "ana@x.ch", "Budget"), &[], &[]);
+        let outcome = sync().await.unwrap();
+        assert_eq!(announced(&outcome), ["Budget"], "filed mail is silent");
+        assert_eq!(
+            titles(&store, Mailbox::Inbox, None).await,
+            ["Before", "Budget"]
+        );
+        assert_eq!(
+            store.mail().pending(account.id).await.unwrap().len(),
+            1,
+            "queued like the user's own move, so an offline server gets it later"
+        );
+        sync().await.unwrap();
+        let filed = server.find("Projects", "n@x");
+        assert_eq!(filed.len(), 1);
+        assert!(server.find("INBOX", "n@x").is_empty());
+
+        server.move_to("Projects", filed[0], "INBOX");
+        for _ in 0..2 {
+            let outcome = sync().await.unwrap();
+            assert!(outcome.fresh.is_empty());
+        }
+        assert_eq!(
+            server.find("INBOX", "n@x").len(),
+            1,
+            "moved back: it stays there"
+        );
+
+        server.renumber("INBOX");
+        for _ in 0..2 {
+            sync().await.unwrap();
+        }
+        assert_eq!(
+            titles(&store, Mailbox::Inbox, None).await,
+            ["Before", "Budget", "Sale"],
+            "nor does a renumbered folder sort again"
+        );
+    }
+
+    #[tokio::test]
+    async fn rules_leave_alone_mail_that_did_not_just_arrive() {
+        let server = dovecot().await;
+        let (store, account) = account_on(&server).await;
+        let rule = MailRule {
+            archive: true,
+            ..rule_from("shop.ch")
+        };
+        store.mail().save_rule(&rule).await.unwrap();
+        let password = secret();
+        let sync = || sync_account(&store, &account, &password);
+        sync().await.unwrap();
+
+        // Never downloaded, and put back in the inbox from a phone: new to Orbit only.
+        server.deliver("INBOX", &mail("o@x", "news@shop.ch", "Old"), &[], &[]);
+        sync().await.unwrap();
+        assert_eq!(titles(&store, Mailbox::Inbox, None).await, ["Old"]);
+
+        // Arrived while the folder was renumbered, and the pass was cut short after its first
+        // progress was saved: the next one is no longer a first listing.
+        server.deliver("INBOX", &arriving("r@x", "news@shop.ch", "Late"), &[], &[]);
+        server.renumber("INBOX");
+        let held = server.find("INBOX", "r@x")[0];
+        server.withhold(held, true);
+        sync().await.unwrap();
+        server.withhold(held, false);
+        sync().await.unwrap();
+        assert_eq!(titles(&store, Mailbox::Inbox, None).await, ["Late", "Old"]);
+
+        server.deliver("INBOX", &arriving("n@x", "news@shop.ch", "New"), &[], &[]);
+        sync().await.unwrap();
+        assert_eq!(titles(&store, Mailbox::Inbox, None).await, ["Late", "Old"]);
+    }
+
+    #[tokio::test]
+    async fn a_rule_whose_folder_is_gone_leaves_the_mail_in_the_inbox() {
+        let server = dovecot().await;
+        let (store, account) = account_on(&server).await;
+        let rule = MailRule {
+            account: Some(account.id),
+            folder: Some("Gone".into()),
+            mark_read: true,
+            ..rule_from("shop.ch")
+        };
+        store.mail().save_rule(&rule).await.unwrap();
+        sync_account(&store, &account, &secret()).await.unwrap();
+        server.deliver("INBOX", &arriving("n@x", "news@shop.ch", "Sale"), &[], &[]);
+        let outcome = sync_account(&store, &account, &secret()).await.unwrap();
+        assert_eq!(announced(&outcome), ["Sale"]);
+        assert_eq!(titles(&store, Mailbox::Inbox, None).await, ["Sale"]);
+        assert!(store.mail().pending(account.id).await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_rule_decides_how_the_mail_it_leaves_in_the_inbox_is_announced() {
+        let server = dovecot().await;
+        let (store, account) = account_on(&server).await;
+        let noise = MailRule {
+            category: Some("noise".into()),
+            star: true,
+            ..rule_from("ana@x.ch")
+        };
+        let read = MailRule {
+            mark_read: true,
+            ..rule_from("leo@x.ch")
+        };
+        store.mail().save_rule(&noise).await.unwrap();
+        store.mail().save_rule(&read).await.unwrap();
+        sync_account(&store, &account, &secret()).await.unwrap();
+        server.deliver("INBOX", &arriving("a@x", "ana@x.ch", "Budget"), &[], &[]);
+        server.deliver("INBOX", &arriving("l@x", "leo@x.ch", "Report"), &[], &[]);
+        let outcome = sync_account(&store, &account, &secret()).await.unwrap();
+        assert_eq!(announced(&outcome), ["Budget"]);
+        assert!(!outcome.fresh[0].important);
+        sync_account(&store, &account, &secret()).await.unwrap();
+        let flags = |id: &str| server.flags("INBOX", server.find("INBOX", id)[0]);
+        assert_eq!(flags("a@x"), ["\\Flagged"]);
+        assert_eq!(flags("l@x"), ["\\Seen"]);
+    }
+
+    #[tokio::test]
+    async fn gmail_mail_seen_in_all_mail_first_is_sorted_once_it_reaches_the_inbox() {
+        let server = FakeServer::start(&["X-GM-EXT-1", "MOVE", "UIDPLUS", "CONDSTORE"]).await;
+        server.add_folder("[Gmail]/All Mail", &["\\All"]);
+        server.add_folder("Shops", &[]);
+        let (store, account) = account_on(&server).await;
+        let rule = MailRule {
+            account: Some(account.id),
+            folder: Some("Shops".into()),
+            ..rule_from("shop.ch")
+        };
+        store.mail().save_rule(&rule).await.unwrap();
+        let password = secret();
+        let sync = || sync_account(&store, &account, &password);
+        sync().await.unwrap();
+
+        let sale = arriving("n@x", "news@shop.ch", "Sale");
+        let archived = arriving("a@x", "news@shop.ch", "Archived on the phone");
+        server.deliver("[Gmail]/All Mail", &sale, &[], &["\\Inbox"]);
+        let kept = server.deliver("[Gmail]/All Mail", &archived, &[], &[]);
+        sync().await.unwrap();
+        server.deliver("INBOX", &sale, &[], &["\\Inbox"]);
+        let outcome = sync().await.unwrap();
+        assert!(outcome.fresh.is_empty());
+        assert!(titles(&store, Mailbox::Inbox, None).await.is_empty());
+        sync().await.unwrap();
+        assert_eq!(server.find("Shops", "n@x").len(), 1);
+
+        // Put back in the inbox by the user: not new.
+        server.set_labels("[Gmail]/All Mail", kept, &["\\Inbox"]);
+        server.deliver("INBOX", &archived, &[], &["\\Inbox"]);
+        sync().await.unwrap();
+        assert_eq!(
+            titles(&store, Mailbox::Inbox, None).await,
+            ["Archived on the phone"]
+        );
     }
 }

@@ -406,6 +406,21 @@ async fn mail_positions_become_memberships_without_losing_anything() {
         .await
         .unwrap();
         assert_eq!(positioned, 0, "the old columns are no longer used");
+        let arrivals: Vec<(String, Option<i64>)> =
+            sqlx::query_as("SELECT name, arrivals_from FROM mail_folders ORDER BY name")
+                .fetch_all(&pool)
+                .await
+                .unwrap();
+        assert_eq!(
+            arrivals,
+            [
+                ("Archive".to_owned(), None),
+                ("INBOX".to_owned(), Some(31)),
+                ("Sent".to_owned(), Some(5)),
+                ("Trash".to_owned(), None)
+            ],
+            "rules take what comes after the mail already synced"
+        );
         pool.close().await;
 
         let inbox = store
