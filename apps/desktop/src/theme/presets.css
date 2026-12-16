@@ -242,15 +242,15 @@
 }
 
 [data-accent="graphite"] {
-  --accent: #c7bfb4;
-  --accent-hover: #d4cec6;
-  --accent-soft: #332f29;
-  --accent-contrast: #17130f;
+  --accent: #c2c2c2;
+  --accent-hover: #d0d0d0;
+  --accent-soft: #2f2f2f;
+  --accent-contrast: #141414;
 }
 
 [data-theme="light"][data-accent="graphite"] {
-  --accent: #4e4842;
-  --accent-hover: #3d3934;
-  --accent-soft: #ece9e6;
-  --accent-contrast: #fbf9f5;
+  --accent: #484848;
+  --accent-hover: #393939;
+  --accent-soft: #e6e6e6;
+  --accent-contrast: #fafafa;
 }

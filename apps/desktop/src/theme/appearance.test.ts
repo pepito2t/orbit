@@ -124,6 +124,21 @@ describe("appearance", () => {
     expect(html.dataset.palette).toBe("dune");
   });
 
+  it("is gray by default, and keeps a saved theme", async () => {
+    saveSettings({});
+    vi.resetModules();
+    const fresh = await import("./appearance");
+    fresh.applyAppearance();
+    expect([html.dataset.palette, html.dataset.accent]).toEqual(["ink", "graphite"]);
+    expect(fresh.isCustomized()).toBe(false);
+
+    saveSettings({ theme: "orbit", accent: "slate" });
+    vi.resetModules();
+    const kept = await import("./appearance");
+    kept.applyAppearance();
+    expect([html.dataset.palette, html.dataset.accent]).toEqual(["orbit", "slate"]);
+  });
+
   it("resets everything to the defaults, and undoes the reset", () => {
     mockIPC(() => null);
     setDensity("spacious");
