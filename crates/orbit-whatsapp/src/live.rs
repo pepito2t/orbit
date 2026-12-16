@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use base64::Engine;
-use whatsapp_rust::async_channel::Receiver;
+use whatsapp_rust::async_channel::{self, Receiver, Sender};
 use whatsapp_rust::download::{ClientDownloadError, DownloadLimits, DownloadParams, Downloadable};
 use whatsapp_rust::http::HttpRequest;
 use whatsapp_rust::media::{
@@ -19,7 +19,7 @@ use whatsapp_rust::pair_code::{PairCodeOptions, PairError};
 use whatsapp_rust::prelude::{
     Bot, BotHandle, Client, Event, InboundMessage, Jid, MessageExt, Server, SqliteStore,
 };
-use whatsapp_rust::types::events::{ChannelEventHandler, Receipt, Subscription};
+use whatsapp_rust::types::events::{ArchiveUpdate, ChannelEventHandler, Receipt, Subscription};
 use whatsapp_rust::types::message::MessageSource;
 use whatsapp_rust::types::presence::{ChatActivity, PresenceStatus, ReceiptType};
 use whatsapp_rust::wacore::download::MediaType;
@@ -30,9 +30,10 @@ use whatsapp_rust::wacore::store::DevicePropsOverride;
 use whatsapp_rust::waproto::protobuf::MessageField;
 use whatsapp_rust::waproto::whatsapp as wa;
 use whatsapp_rust::{
-    AppStateResyncMode, GroupHierarchy, MediaRetryResult, MediaReuploadRequest, MessageId,
-    MessageRef, PresencePolicy, ProfilePictureLookup, ProfilePictureRequest, ProfilePictureTarget,
-    ProfilePictureType, SubgroupKind, UploadOptions, WAPatchName,
+    AppStateResyncMode, AppStateResyncReport, GroupHierarchy, MediaRetryResult,
+    MediaReuploadRequest, MessageId, MessageRef, PresencePolicy, ProfilePictureLookup,
+    ProfilePictureRequest, ProfilePictureTarget, ProfilePictureType, SubgroupKind, UploadOptions,
+    WAPatchName,
 };
 
 use crate::ticks::GroupTicks;
@@ -51,6 +52,10 @@ pub struct LiveWhatsApp {
     groups_listed: AtomicBool,
     /// Ask WhatsApp again for the whole address book at the first connection.
     resync_contacts: AtomicBool,
+    /// Ask WhatsApp for the chats already archived, at each connection until it answers.
+    resync_archives: Arc<AtomicBool>,
+    /// Told once they were all sent as events.
+    archives_synced: (Sender<()>, Receiver<()>),
     /// What the groups list told of each group, by JID.
     groups: Mutex<HashMap<String, GroupFacts>>,
     ticks: Mutex<GroupTicks>,
@@ -85,7 +90,13 @@ impl LiveWhatsApp {
     /// starts a pairing: WhatsApp then sends QR codes as events. Must run on a Tokio runtime.
     /// `resync_contacts` asks for the address book again once connected: it comes by itself only
     /// at pairing, so a chat list that lost it (or never kept it) gets it back this way.
-    pub async fn connect(store: &Path, resync_contacts: bool) -> Result<Self, WhatsAppError> {
+    /// `resync_archives` does the same for archived chats, and reports
+    /// [`WhatsAppEvent::ArchivesSynced`] once they came.
+    pub async fn connect(
+        store: &Path,
+        resync_contacts: bool,
+        resync_archives: bool,
+    ) -> Result<Self, WhatsAppError> {
         let path = store.to_str().ok_or(WhatsAppError::Session)?;
         let backend = SqliteStore::open(path).await.map_err(|error| {
             tracing::error!(%error, "cannot open the WhatsApp store");
@@ -114,6 +125,8 @@ impl LiveWhatsApp {
             pending: Mutex::new(VecDeque::new()),
             groups_listed: AtomicBool::new(false),
             resync_contacts: AtomicBool::new(resync_contacts),
+            resync_archives: Arc::new(AtomicBool::new(resync_archives)),
+            archives_synced: async_channel::unbounded(),
             groups: Mutex::new(HashMap::new()),
             ticks: Mutex::new(GroupTicks::default()),
             _subscription: subscription,
@@ -224,8 +237,12 @@ impl LiveWhatsApp {
                     .clone()
                     .or_else(|| conversation.display_name.clone())
                     .filter(|name| !name.is_empty()),
-                unread: conversation.unread_count.unwrap_or(0),
+                unread: conversation
+                    .unread_count
+                    .unwrap_or(0)
+                    .max(u32::from(conversation.marked_as_unread.unwrap_or(false))),
                 mute_until: mute_until(conversation.mute_end_time.map(saturating_i64)),
+                archived: conversation.archived.unwrap_or(false),
                 at: saturating_i64(
                     conversation
                         .conversation_timestamp
@@ -354,6 +371,17 @@ impl LiveWhatsApp {
                     until,
                 }]
             }
+            Event::ArchiveUpdate(update) => vec![WhatsAppEvent::Archived {
+                chat: self.canonical(&update.jid).await,
+                since: archived_since(update, now()),
+            }],
+            Event::UnarchiveChatsSettingUpdate(update) => vec![WhatsAppEvent::UnarchiveOnMessage {
+                on: update.unarchive_chats,
+                replayed: update.from_full_sync,
+            }],
+            // A replay tells what the user did last, maybe before the messages unread now: the
+            // saved list and the phone's history know better.
+            Event::MarkChatAsReadUpdate(update) if update.from_full_sync => Vec::new(),
             Event::MarkChatAsReadUpdate(update) => vec![WhatsAppEvent::Read {
                 chat: self.canonical(&update.jid).await,
                 read: update.action.read.unwrap_or(true),
@@ -519,9 +547,41 @@ impl LiveWhatsApp {
     }
 
     async fn connected(&self) -> Vec<WhatsAppEvent> {
+        self.ask_archives();
         let mut events = vec![WhatsAppEvent::Connected];
         events.extend(self.first_connection().await);
         events
+    }
+
+    /// Asks for the chats already archived, if that is still due. They come as events while the
+    /// listener goes on; their collection also holds pins and read marks, and is only read.
+    fn ask_archives(&self) {
+        if !self.resync_archives.swap(false, Ordering::SeqCst) {
+            return;
+        }
+        let client = Arc::clone(&self.client);
+        let due = Arc::clone(&self.resync_archives);
+        let synced = self.archives_synced.0.clone();
+        tokio::spawn(async move {
+            match client
+                .resync_app_state([WAPatchName::RegularLow], AppStateResyncMode::Snapshot)
+                .await
+            {
+                Ok(report) if report.all_synced() => {
+                    if synced.try_send(()).is_err() {
+                        tracing::debug!("WhatsApp archives synced after the connection closed");
+                    }
+                }
+                Ok(report) => {
+                    tracing::warn!("WhatsApp archived chats not synced");
+                    due.store(worth_retrying(&report), Ordering::SeqCst);
+                }
+                Err(error) => {
+                    tracing::warn!(%error, "WhatsApp archived chats not synced");
+                    due.store(true, Ordering::SeqCst);
+                }
+            }
+        });
     }
 
     /// At the first connection of a launch: the address book again if asked, and every group's
@@ -666,6 +726,20 @@ fn mute_until(end: Option<i64>) -> i64 {
         Some(end) if end > 100_000_000_000 => end / 1000,
         Some(end) => end,
     }
+}
+
+/// When the update archived its chat, in unix seconds; `None` when it unarchived it.
+fn archived_since(update: &ArchiveUpdate, now: i64) -> Option<i64> {
+    update
+        .action
+        .archived
+        .unwrap_or(false)
+        .then(|| update.action_timestamp.map_or(now, |at| at.as_secs()))
+}
+
+/// A collection the server refuses gets the same answer again: only the next launch asks.
+fn worth_retrying(report: &AppStateResyncReport) -> bool {
+    report.fatal.is_empty()
 }
 
 /// Asks, at pairing only, for a year of history and to be answered for older messages later:
@@ -1356,11 +1430,18 @@ impl WhatsAppApi for LiveWhatsApp {
                 if let Some(event) = lock(&self.pending).pop_front() {
                     return Ok(event);
                 }
-                let event = self
-                    .events
-                    .recv()
-                    .await
-                    .map_err(|_| WhatsAppError::SignedOut)?;
+                let event = tokio::select! {
+                    event = self.events.recv() => event.map_err(|_| WhatsAppError::SignedOut)?,
+                    Ok(()) = self.archives_synced.1.recv() => {
+                        // The archives are all queued by now, but maybe not read yet.
+                        while let Ok(event) = self.events.try_recv() {
+                            let translated = self.translate(&event).await;
+                            lock(&self.pending).extend(translated);
+                        }
+                        lock(&self.pending).push_back(WhatsAppEvent::ArchivesSynced);
+                        continue;
+                    }
+                };
                 let translated = self.translate(&event).await;
                 lock(&self.pending).extend(translated);
             }
@@ -1387,6 +1468,8 @@ impl WhatsAppApi for LiveWhatsApp {
 
 #[cfg(test)]
 mod tests {
+    use whatsapp_rust::wacore::time::from_millis;
+
     use super::*;
 
     fn text(text: &str) -> wa::Message {
@@ -1627,6 +1710,34 @@ mod tests {
         assert_eq!(mute_until(Some(-1)), -1);
         assert_eq!(mute_until(Some(1_800_000_000)), 1_800_000_000);
         assert_eq!(mute_until(Some(1_800_000_000_000)), 1_800_000_000);
+    }
+
+    #[test]
+    fn an_archive_update_tells_since_when_or_that_it_ended() {
+        let update = |archived: Option<bool>, at: Option<i64>| {
+            let mut action = wa::sync_action_value::ArchiveChatAction::default();
+            action.archived = archived;
+            ArchiveUpdate::builder()
+                .jid("120363000000001@g.us".parse().unwrap())
+                .timestamp(from_millis(0).unwrap())
+                .maybe_action_timestamp(at.and_then(from_millis))
+                .action(Box::new(action))
+                .from_full_sync(true)
+                .build()
+        };
+        assert_eq!(archived_since(&update(Some(true), Some(5_000)), 9), Some(5));
+        assert_eq!(archived_since(&update(Some(true), None), 9), Some(9));
+        assert_eq!(archived_since(&update(Some(false), Some(5_000)), 9), None);
+        assert_eq!(archived_since(&update(None, Some(5_000)), 9), None);
+    }
+
+    #[test]
+    fn archives_are_asked_again_unless_whatsapp_refuses_them() {
+        let mut report = AppStateResyncReport::default();
+        report.retryable = vec![WAPatchName::RegularLow];
+        assert!(worth_retrying(&report));
+        report.fatal = std::mem::take(&mut report.retryable);
+        assert!(!worth_retrying(&report));
     }
 
     #[test]

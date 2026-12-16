@@ -6,6 +6,9 @@
 //! A chat is named, in order, by the phone's address book, its group subject (or the name the
 //! phone's history gave it), the person's push name (what they call themselves on WhatsApp),
 //! else its number. The address book arrives once, at pairing: it is saved with the list.
+//!
+//! Archived chats are kept by JID apart from the list: WhatsApp may name one before its chat is
+//! known here.
 
 use std::collections::{BTreeMap, HashMap, VecDeque};
 
@@ -104,12 +107,18 @@ pub enum Update {
     Remembered,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Default, Serialize, Deserialize)]
 struct SavedList {
     chats: Vec<Saved>,
     /// The phone's address book: names only.
     #[serde(default)]
     contacts: BTreeMap<String, String>,
+    #[serde(default)]
+    archived: BTreeMap<String, i64>,
+    #[serde(default)]
+    unarchive_on_message: bool,
+    #[serde(default)]
+    archives_synced: bool,
 }
 
 /// The file before the address book was kept: the chats alone.
@@ -125,6 +134,11 @@ pub struct Inbox {
     chats: HashMap<String, Entry>,
     /// Address-book names by JID.
     contacts: HashMap<String, String>,
+    /// Archived chats by JID, with when they were (unix seconds).
+    archived: HashMap<String, i64>,
+    /// WhatsApp keeps chats archived by default.
+    unarchive_on_message: bool,
+    archives_synced: bool,
     /// Group subjects by JID, for groups not in the list yet.
     subjects: HashMap<String, String>,
     /// Push names by JID.
@@ -138,15 +152,20 @@ pub struct Inbox {
 impl Inbox {
     /// The list as [`Inbox::save`] wrote it.
     pub fn restore(saved: &str) -> Result<Inbox, serde_json::Error> {
-        let (chats, contacts) = match serde_json::from_str(saved)? {
-            SavedFile::List(list) => (list.chats, list.contacts),
-            SavedFile::Chats(chats) => (chats, BTreeMap::new()),
+        let list = match serde_json::from_str(saved)? {
+            SavedFile::List(list) => list,
+            SavedFile::Chats(chats) => SavedList {
+                chats,
+                ..SavedList::default()
+            },
         };
-        let push_names = chats
+        let push_names = list
+            .chats
             .iter()
             .filter_map(|saved| Some((saved.id.clone(), saved.push_name.clone()?)))
             .collect();
-        let chats = chats
+        let chats = list
+            .chats
             .into_iter()
             .map(|saved| {
                 let entry = Entry {
@@ -158,7 +177,10 @@ impl Inbox {
             .collect();
         Ok(Inbox {
             chats,
-            contacts: contacts.into_iter().collect(),
+            contacts: list.contacts.into_iter().collect(),
+            archived: list.archived.into_iter().collect(),
+            unarchive_on_message: list.unarchive_on_message,
+            archives_synced: list.archives_synced,
             subjects: HashMap::new(),
             push_names,
             members: HashMap::new(),
@@ -187,12 +209,20 @@ impl Inbox {
         serde_json::to_string(&SavedList {
             chats,
             contacts: self.contacts.clone().into_iter().collect(),
+            archived: self.archived.clone().into_iter().collect(),
+            unarchive_on_message: self.unarchive_on_message,
+            archives_synced: self.archives_synced,
         })
     }
 
     /// No address-book name is known: the list predates them, or the pairing sent none.
     pub fn knows_no_contact(&self) -> bool {
         self.contacts.is_empty()
+    }
+
+    /// The archives from before Orbit followed them were learnt, once and for all.
+    pub fn knows_archives(&self) -> bool {
+        self.archives_synced
     }
 
     pub fn apply(&mut self, event: WhatsAppEvent, now: i64) -> Update {
@@ -305,8 +335,49 @@ impl Inbox {
                 }
                 None => Update::Nothing,
             },
+            WhatsAppEvent::Archived { chat, since } => {
+                let was = self.archived.remove(&chat).is_some();
+                let since = since.filter(|since| !self.has_left(&chat, *since));
+                if let Some(since) = since {
+                    self.archived.insert(chat.clone(), since);
+                }
+                if was != since.is_some() && self.chats.contains_key(&chat) {
+                    Update::Changed(None)
+                } else {
+                    Update::Remembered
+                }
+            }
+            WhatsAppEvent::UnarchiveOnMessage { on, replayed } => {
+                self.unarchive_on_message = on;
+                if !replayed {
+                    return Update::Remembered;
+                }
+                let mut archived = std::mem::take(&mut self.archived);
+                let before = archived.len();
+                archived.retain(|chat, since| !self.has_left(chat, *since));
+                self.archived = archived;
+                if self.archived.len() == before {
+                    Update::Remembered
+                } else {
+                    Update::Changed(None)
+                }
+            }
+            WhatsAppEvent::ArchivesSynced => {
+                self.archives_synced = true;
+                Update::Changed(None)
+            }
             _ => Update::Nothing,
         }
+    }
+
+    /// Archived then, the chat came back since: each device unarchives it by itself at a new
+    /// message, without telling the others.
+    fn has_left(&self, chat: &str, since: i64) -> bool {
+        self.unarchive_on_message
+            && self
+                .chats
+                .get(chat)
+                .is_some_and(|entry| entry.saved.at > since)
     }
 
     fn merge(&mut self, chat: HistoryChat) {
@@ -323,16 +394,31 @@ impl Inbox {
         for message in chat.messages {
             entry.add(message);
         }
+        let at = entry.saved.at;
+        if chat.archived {
+            self.archived.insert(chat.id, at);
+        } else if let Some(since) = self.archived.get(&chat.id).copied() {
+            if self.has_left(&chat.id, since) {
+                self.archived.remove(&chat.id);
+            }
+        }
     }
 
+    /// Archived chats don't count: they are old ones more often than not.
     fn prune(&mut self) {
-        if self.chats.len() <= CHAT_LIMIT {
+        let mut ages: Vec<i64> = self
+            .chats
+            .values()
+            .filter(|entry| !self.archived.contains_key(&entry.saved.id))
+            .map(|entry| entry.saved.at)
+            .collect();
+        if ages.len() <= CHAT_LIMIT {
             return;
         }
-        let mut ages: Vec<i64> = self.chats.values().map(|entry| entry.saved.at).collect();
         ages.sort_unstable_by(|a, b| b.cmp(a));
         let oldest_kept = ages[CHAT_LIMIT - 1];
-        self.chats.retain(|_, entry| entry.saved.at >= oldest_kept);
+        self.chats
+            .retain(|id, entry| entry.saved.at >= oldest_kept || self.archived.contains_key(id));
     }
 
     fn record(&mut self, message: Message, now: i64) -> Update {
@@ -353,11 +439,20 @@ impl Inbox {
         if !entry.add(message) {
             return Update::Nothing;
         }
+        if self.unarchive_on_message
+            && self
+                .archived
+                .get(&chat)
+                .is_some_and(|since| notice.at > *since)
+        {
+            self.archived.remove(&chat);
+        }
         if outgoing {
             return Update::Changed(Some(chat));
         }
         entry.saved.unread += 1;
-        let quiet = entry.muted(now) || !in_time;
+        let set_aside = self.archived.contains_key(&chat) && !notice.calls_user();
+        let quiet = entry.muted(now) || set_aside || !in_time;
         self.prune();
         if quiet {
             Update::Changed(Some(chat))
@@ -394,6 +489,7 @@ impl Inbox {
                 last: entry.messages.back().cloned(),
                 unread: entry.saved.unread,
                 muted: entry.muted(now),
+                archived: self.archived.contains_key(&entry.saved.id),
                 members: self.members.get(&entry.saved.id).copied(),
             })
             .collect()
@@ -416,8 +512,16 @@ impl Inbox {
         self.chats(0).into_iter().map(|chat| chat.id).collect()
     }
 
-    /// Fills a listed chat with its messages read from the disk at launch.
+    /// Fills a listed chat with its messages read from the disk. An archived chat that had left
+    /// the list, too old for it, comes back.
     pub fn restore_messages(&mut self, chat: &str, messages: Vec<Message>) {
+        if let (Some(last), true) = (messages.last(), self.archived.contains_key(chat)) {
+            self.chats.entry(chat.to_owned()).or_insert_with(|| {
+                let mut entry = Entry::new(chat);
+                entry.saved.at = last.at;
+                entry
+            });
+        }
         if let Some(entry) = self.chats.get_mut(chat) {
             entry.add_older(messages);
         }
@@ -450,11 +554,11 @@ impl Inbox {
         received
     }
 
-    /// What the rail badge counts: unread messages outside muted chats.
+    /// What the rail badge counts: unread messages outside muted and archived chats.
     pub fn unread(&self, now: i64) -> u32 {
         self.chats
             .values()
-            .filter(|entry| !entry.muted(now))
+            .filter(|entry| !entry.muted(now) && !self.archived.contains_key(&entry.saved.id))
             .map(|entry| entry.saved.unread)
             .sum()
     }
@@ -520,6 +624,7 @@ mod tests {
                     name: None,
                     unread: 2,
                     mute_until: 0,
+                    archived: false,
                     at: NOW - 100,
                     messages: vec![
                         message(ANA, "a2", NOW - 100, false),
@@ -531,6 +636,7 @@ mod tests {
                     name: Some("Climbing club".into()),
                     unread: 5,
                     mute_until: -1,
+                    archived: false,
                     at: NOW - 50,
                     messages: Vec::new(),
                 },
@@ -696,6 +802,176 @@ mod tests {
         );
         assert_eq!(inbox.unread(NOW), 0);
         assert_eq!(inbox.unread(NOW + 61), 2);
+    }
+
+    fn archived(chat: &str, since: Option<i64>) -> WhatsAppEvent {
+        WhatsAppEvent::Archived {
+            chat: chat.into(),
+            since,
+        }
+    }
+
+    fn is_archived(inbox: &Inbox, id: &str) -> bool {
+        inbox
+            .chats(NOW)
+            .iter()
+            .any(|chat| chat.id == id && chat.archived)
+    }
+
+    #[test]
+    fn an_archived_chat_is_marked_and_leaves_the_badge_until_unarchived() {
+        let mut inbox = inbox();
+        assert_eq!(
+            inbox.apply(archived(ANA, Some(NOW)), NOW),
+            Update::Changed(None)
+        );
+        assert_eq!(
+            inbox.apply(archived(ANA, Some(NOW)), NOW),
+            Update::Remembered
+        );
+        assert!(is_archived(&inbox, ANA) && !is_archived(&inbox, CLUB));
+        assert_eq!(inbox.unread(NOW), 0);
+
+        assert_eq!(inbox.apply(archived(ANA, None), NOW), Update::Changed(None));
+        assert!(!is_archived(&inbox, ANA));
+        assert_eq!(inbox.unread(NOW), 2);
+    }
+
+    #[test]
+    fn an_archived_chat_stays_so_and_notifies_only_mentions_and_replies() {
+        let mut inbox = inbox();
+        inbox.apply(archived(ANA, Some(NOW - 10)), NOW);
+        let plain = message(ANA, "a3", NOW, false);
+        assert_eq!(
+            inbox.apply(WhatsAppEvent::Message(plain), NOW),
+            Update::Changed(Some(ANA.into()))
+        );
+
+        let mut mention = message(ANA, "a4", NOW, false);
+        mention.mentioned = true;
+        let mut reply = message(ANA, "a5", NOW, false);
+        reply.reply = Some(Box::new(crate::Quote {
+            id: "a1".into(),
+            mine: true,
+            text: String::new(),
+            media: None,
+        }));
+        for calling in [mention, reply] {
+            assert!(matches!(
+                inbox.apply(WhatsAppEvent::Message(calling), NOW),
+                Update::Notify(_)
+            ));
+        }
+        assert!(is_archived(&inbox, ANA));
+        assert_eq!(inbox.unread(NOW), 0);
+    }
+
+    #[test]
+    fn a_new_message_unarchives_its_chat_when_the_account_says_so() {
+        let mut inbox = inbox();
+        let setting = WhatsAppEvent::UnarchiveOnMessage {
+            on: true,
+            replayed: false,
+        };
+        inbox.apply(setting, NOW);
+        inbox.apply(archived(ANA, Some(NOW - 10)), NOW);
+        assert!(is_archived(&inbox, ANA));
+        let late = message(ANA, "a0", NOW - 20, false);
+        inbox.apply(WhatsAppEvent::Message(late), NOW);
+        assert!(is_archived(&inbox, ANA));
+        assert!(matches!(
+            inbox.apply(WhatsAppEvent::Message(message(ANA, "a3", NOW, false)), NOW),
+            Update::Notify(_)
+        ));
+        assert!(!is_archived(&inbox, ANA));
+    }
+
+    #[test]
+    fn a_replay_skips_the_chats_a_message_had_unarchived_whatever_its_order() {
+        let setting = |replayed| WhatsAppEvent::UnarchiveOnMessage { on: true, replayed };
+        let before_its_message = archived(ANA, Some(NOW - 500));
+
+        let mut setting_first = inbox();
+        setting_first.apply(setting(true), NOW);
+        setting_first.apply(before_its_message.clone(), NOW);
+        assert!(!is_archived(&setting_first, ANA));
+
+        let mut setting_last = inbox();
+        setting_last.apply(before_its_message.clone(), NOW);
+        assert_eq!(
+            setting_last.apply(setting(true), NOW),
+            Update::Changed(None)
+        );
+        assert!(!is_archived(&setting_last, ANA));
+
+        // Changed by the user now, it only concerns the messages to come.
+        let mut changed_now = inbox();
+        changed_now.apply(before_its_message, NOW);
+        changed_now.apply(setting(false), NOW);
+        assert!(is_archived(&changed_now, ANA));
+    }
+
+    #[test]
+    fn an_archive_known_before_its_chat_applies_when_it_comes_and_is_saved() {
+        let mut early = Inbox::default();
+        assert_eq!(
+            early.apply(archived(ANA, Some(NOW)), NOW),
+            Update::Remembered
+        );
+        let mut restored = Inbox::restore(&early.save().unwrap()).unwrap();
+        restored.apply(history(), NOW);
+        assert!(is_archived(&restored, ANA));
+    }
+
+    #[test]
+    fn the_history_tells_which_chats_are_archived() {
+        let mut inbox = Inbox::default();
+        let WhatsAppEvent::History { mut chats, names } = history() else {
+            unreachable!()
+        };
+        chats[1].archived = true;
+        inbox.apply(WhatsAppEvent::History { chats, names }, NOW);
+        assert!(is_archived(&inbox, CLUB) && !is_archived(&inbox, ANA));
+    }
+
+    #[test]
+    fn archived_chats_are_neither_dropped_for_their_age_nor_lost_when_they_were() {
+        let mut inbox = inbox();
+        inbox.apply(archived(ANA, Some(NOW)), NOW);
+        let old = "33600000008@s.whatsapp.net";
+        inbox.apply(archived(old, Some(NOW)), NOW);
+        for index in 0..=CHAT_LIMIT {
+            let chat = format!("337{index:08}@s.whatsapp.net");
+            inbox.apply(WhatsAppEvent::Message(message(&chat, "m", NOW, true)), NOW);
+            inbox.apply(
+                WhatsAppEvent::Message(message(&chat, "n", NOW + 1, false)),
+                NOW,
+            );
+        }
+        assert!(is_archived(&inbox, ANA));
+        assert!(!inbox.chat_ids().contains(&CLUB.to_owned()));
+
+        inbox.restore_messages(old, vec![message(old, "o1", NOW - 900, false)]);
+        let chats = inbox.chats(NOW);
+        let last = chats.last().unwrap();
+        assert_eq!(
+            (last.id.as_str(), last.archived, last.unread),
+            (old, true, 0)
+        );
+    }
+
+    #[test]
+    fn the_past_archives_are_due_until_they_came_once() {
+        let old = r#"{"chats":[{"id":"120363000000001@g.us","name":"Climbing club","unread":1,"mute_until":0,"at":5}],"contacts":{}}"#;
+        let mut inbox = Inbox::restore(old).unwrap();
+        assert!(!inbox.knows_archives() && !is_archived(&inbox, CLUB));
+        inbox.apply(archived(CLUB, Some(NOW)), NOW);
+        assert!(!Inbox::restore(&inbox.save().unwrap())
+            .unwrap()
+            .knows_archives());
+        inbox.apply(WhatsAppEvent::ArchivesSynced, NOW);
+        let restored = Inbox::restore(&inbox.save().unwrap()).unwrap();
+        assert!(restored.knows_archives() && is_archived(&restored, CLUB));
     }
 
     #[test]

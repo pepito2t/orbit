@@ -870,6 +870,19 @@ const SHOTS: Shot[] = [
     crops: [{ name: "chat", target: (page) => page.locator("main").locator(".."), margin: 0 }],
   },
   {
+    name: "whatsapp-archived",
+    route: { type: "module", module: "whatsapp" },
+    storage: { "orbit.demo.whatsapp": "linked" },
+    full: false,
+    onDemand: true,
+    prepare: async (page) => {
+      await page.getByRole("button", { name: /Archived/ }).click();
+      await page.getByRole("listbox", { name: "Chats" }).getByText("Summer trip 2025").click();
+      await visible(page.getByRole("region", { name: "Summer trip 2025" }));
+    },
+    crops: [{ name: "chat", target: (page) => page.locator("main").locator(".."), margin: 0 }],
+  },
+  {
     name: "messages",
     route: { type: "module", module: "whatsapp" },
     storage: { "orbit.demo.whatsapp": "linked" },

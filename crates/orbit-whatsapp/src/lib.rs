@@ -218,9 +218,13 @@ pub enum Delivery {
 impl Message {
     /// Meant for the user: a one-to-one chat, or a mention or a reply to them in a group.
     pub fn is_direct(&self) -> bool {
-        !is_group(&self.chat)
-            || self.mentioned
-            || self.reply.as_ref().is_some_and(|quote| quote.mine)
+        !is_group(&self.chat) || self.calls_user()
+    }
+
+    /// Mentions the user or answers one of their messages: what WhatsApp still notifies from an
+    /// archived chat.
+    pub fn calls_user(&self) -> bool {
+        self.mentioned || self.reply.as_ref().is_some_and(|quote| quote.mine)
     }
 
     /// Sets `sender`'s reaction, replacing their previous one; an empty `emoji` removes it.
@@ -257,6 +261,8 @@ pub struct Chat {
     pub unread: u32,
     /// Muted in WhatsApp: no notification, no badge.
     pub muted: bool,
+    /// Archived in WhatsApp: out of the main list, no badge, and only mentions and replies notify.
+    pub archived: bool,
     /// How many people are in a group, once WhatsApp has said.
     pub members: Option<u32>,
 }
@@ -269,6 +275,7 @@ pub struct HistoryChat {
     pub unread: u32,
     /// Unix seconds; see [`WhatsAppEvent::Muted`].
     pub mute_until: i64,
+    pub archived: bool,
     /// Unix seconds of the last activity.
     pub at: i64,
     pub messages: Vec<Message>,
@@ -329,6 +336,19 @@ pub enum WhatsAppEvent {
         chat: String,
         until: i64,
     },
+    /// Archived at that time (unix seconds), or `None` once unarchived.
+    Archived {
+        chat: String,
+        since: Option<i64>,
+    },
+    /// The account's "Keep chats archived" setting, inverted: a new message unarchives its chat.
+    UnarchiveOnMessage {
+        on: bool,
+        /// The setting as it already was, rather than the user changing it now.
+        replayed: bool,
+    },
+    /// Every [`WhatsAppEvent::Archived`] the account already had was sent again.
+    ArchivesSynced,
     /// Someone reacted to a message, or took their reaction back (an empty `emoji`).
     Reaction {
         chat: String,

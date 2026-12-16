@@ -314,18 +314,25 @@ async fn recent_messages(store: &MessageStore, chat: &str) -> Option<Vec<Message
         .ok()
 }
 
+async fn last_messages(store: &MessageStore) -> Vec<Message> {
+    store
+        .last_of_each()
+        .await
+        .inspect_err(|error| tracing::warn!(%error, "WhatsApp last messages not read"))
+        .unwrap_or_default()
+}
+
+fn restore_last(inbox: &mut Inbox, messages: Vec<Message>) {
+    for message in messages {
+        let chat = message.chat.clone();
+        inbox.restore_messages(&chat, vec![message]);
+    }
+}
+
 /// At launch: each chat's last message for the list, and the recent messages of the chats
 /// listed first; the others are read when opened.
 async fn restore_messages(inbox: &mut Inbox, store: &MessageStore) {
-    match store.last_of_each().await {
-        Ok(messages) => {
-            for message in messages {
-                let chat = message.chat.clone();
-                inbox.restore_messages(&chat, vec![message]);
-            }
-        }
-        Err(error) => tracing::warn!(%error, "WhatsApp last messages not read"),
-    }
+    restore_last(inbox, last_messages(store).await);
     for chat in inbox.chat_ids().into_iter().take(BACKFILL_CHATS) {
         if let Some(messages) = recent_messages(store, &chat).await {
             inbox.restore_messages(&chat, messages);
@@ -364,6 +371,12 @@ async fn keep(state: &WhatsAppState, event: &WhatsAppEvent) {
             messages,
             sent,
         } => history.receive(request.as_deref(), messages, *sent).await,
+        // Archived chats too old for the list come back to it, from their stored messages.
+        WhatsAppEvent::ArchivesSynced => {
+            let last = last_messages(history.store()).await;
+            restore_last(&mut lock(&state.inbox), last);
+            Ok(0)
+        }
         WhatsAppEvent::Reaction {
             chat,
             message,
@@ -613,7 +626,9 @@ pub fn start(app: &AppHandle) {
             }),
             Err(_) => Inbox::default(),
         };
-        let client = match LiveWhatsApp::connect(&device, inbox.knows_no_contact()).await {
+        let connected =
+            LiveWhatsApp::connect(&device, inbox.knows_no_contact(), !inbox.knows_archives()).await;
+        let client = match connected {
             Ok(client) => client,
             Err(error) => {
                 tracing::error!(%error, "WhatsApp not resumed");
@@ -648,7 +663,7 @@ pub struct WhatsAppStatus {
     pub signed_in: bool,
     /// While linking: the QR code to scan, or the code to type on the phone.
     pub pairing: Option<Pairing>,
-    /// Unread messages outside muted chats, for the rail badge.
+    /// Unread messages outside muted and archived chats, for the rail badge.
     pub unread: u32,
 }
 
@@ -674,7 +689,7 @@ pub async fn whatsapp_sign_in(
         failed(WhatsAppError::Session)
     })?;
     let client: Arc<dyn WhatsAppApi> = Arc::new(
-        LiveWhatsApp::connect(&folder.join(DEVICE_FILE), false)
+        LiveWhatsApp::connect(&folder.join(DEVICE_FILE), false, false)
             .await
             .map_err(failed)?,
     );
@@ -1849,6 +1864,42 @@ mod tests {
             .all(|chat| chat.last.as_ref().is_some_and(|m| m.id == "m2")));
         state.fill(last).await;
         assert_eq!(lock(&state.inbox).messages(last).len(), 3);
+
+        let (client, history) = state.clear();
+        close(client, history).await;
+        forget(&dir).await;
+    }
+
+    #[tokio::test]
+    async fn synced_archives_bring_back_the_chats_the_list_had_dropped() {
+        let dir =
+            std::env::temp_dir().join(format!("orbit-whatsapp-archive-{}", uuid::Uuid::now_v7()));
+        private_folder(&dir).await.unwrap();
+        let client: Arc<dyn WhatsAppApi> = Arc::new(Fake::default());
+        let history = open_history(&dir, &client).await.unwrap();
+        history
+            .store()
+            .insert(&[
+                message(ANA, "m1", "Hi", false),
+                message(CLUB, "m2", "Hi", false),
+            ])
+            .await
+            .unwrap();
+        let state = WhatsAppState::default();
+        state.start(client, Link::On, Inbox::default(), Some(history));
+        let archived = WhatsAppEvent::Archived {
+            chat: ANA.into(),
+            since: Some(NOW),
+        };
+        for event in [archived, WhatsAppEvent::ArchivesSynced] {
+            keep(&state, &event).await;
+            state.handle(event, NOW);
+        }
+
+        let chats = state.chats().unwrap();
+        assert_eq!(chats.len(), 1);
+        assert!(chats[0].id == ANA && chats[0].archived && chats[0].last.is_some());
+        assert!(lock(&state.inbox).knows_archives());
 
         let (client, history) = state.clear();
         close(client, history).await;
