@@ -156,6 +156,7 @@ export async function undoLast(): Promise<void> {
   }
 }
 export const [settingsOpen, setSettingsOpen] = createSignal(false);
+export const [digestOpen, setDigestOpen] = createSignal(false);
 /** The Settings section shown, and the app open inside Settings › Apps. */
 export const [settingsSection, setSettingsSection] = createSignal("appearance");
 export const [openedApp, setOpenedAppSignal] = createSignal<string | null>(null);

@@ -74,12 +74,14 @@ pub enum NotificationKind {
     SystemSyncError,
     #[serde(rename = "system.reconnect")]
     SystemReconnect,
+    #[serde(rename = "system.digest")]
+    SystemDigest,
 }
 
 use NotificationKind as K;
 
 impl NotificationKind {
-    pub const ALL: [NotificationKind; 26] = [
+    pub const ALL: [NotificationKind; 27] = [
         K::MailImportant,
         K::MailDirect,
         K::MailVip,
@@ -106,6 +108,7 @@ impl NotificationKind {
         K::SystemUpdate,
         K::SystemSyncError,
         K::SystemReconnect,
+        K::SystemDigest,
     ];
 
     pub fn code(self) -> &'static str {
@@ -136,6 +139,7 @@ impl NotificationKind {
             K::SystemUpdate => "system.update",
             K::SystemSyncError => "system.sync_error",
             K::SystemReconnect => "system.reconnect",
+            K::SystemDigest => "system.digest",
         }
     }
 
