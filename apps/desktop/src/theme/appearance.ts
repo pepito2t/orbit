@@ -87,11 +87,11 @@ function preference<T extends string>(
 const appliedByBackend = () => {};
 
 const prefs = {
-  preset: preference<Preset>("appearance.theme", PRESETS, "orbit", asAttribute("palette")),
+  preset: preference<Preset>("appearance.theme", PRESETS, "ink", asAttribute("palette")),
   accent: preference<Accent>(
     "appearance.accent",
     ACCENTS,
-    "slate",
+    "graphite",
     asAttribute("accent"),
     (value) => value,
     { violet: "slate" },

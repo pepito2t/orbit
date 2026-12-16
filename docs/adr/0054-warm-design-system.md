@@ -29,6 +29,8 @@ In both modes the elevations climb toward the reader: in light, `--bg-elev-1` an
 
 ### Themes and accents (`theme/presets.css`, `theme/appearance.ts`)
 
+> Since 2026-12-16 the default is `ink` with the `graphite` accent: a neutral grey was preferred to the warm stone. `orbit` with `slate` stays available, and a theme someone picked is kept. `graphite` is now a pure grey.
+
 The handoff's warm stone palette is the default `orbit` theme. Harbor (cool blue-grey), Dune (sand), Fern (green), Bloom (rose) and Ink (neutral grey) are the same surfaces turned to their hue, with the same rules: light is never white, dark never ink black, text pairs reach WCAG AA and no more. Each theme sets every surface and text token in both modes.
 
 The accents are `slate` (default: #5A6491 light, #97A0CE dark), `blue`, `teal`, `green`, `amber`, `orange`, `pink` and `graphite`, all muted to the same softness, each with `-hover`, `-soft` and `-contrast`. `slate` replaces `violet`; a saved `"violet"` is not a known accent any more and reads as the default, slate. `theme/tokens.test.ts` checks every theme × accent × mode: text, muted text, accent, danger and success at 4.5:1 on their surfaces (accent also on `--accent-soft`, text on `--bg-selected`), kind colours and warning at 3:1, avatar initials (`--bg-elev-2` on each kind) at 4.5:1, and the toggle (off track `--text-muted` on the page, thumb on either track) at 3:1. Light `--kind-task` and `--kind-forge` are a touch darker than the handoff (#9A692A, #A05F44) so initials on them reach AA. The handoff's light `--text-muted` (#786F63, 4.4:1 on `--bg`) is darkened to #73695D to reach 4.5:1. Muted text on `--bg-selected` is below 4.5:1 in light, as in the handoff; keep it for secondary meta only.
