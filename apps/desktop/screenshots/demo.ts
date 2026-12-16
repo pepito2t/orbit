@@ -32,6 +32,8 @@ import type {
   MailAccountView_Serialize,
   Mailbox,
   MailFolderView_Serialize,
+  MailRuleForm,
+  MailRuleView,
   MailUnread_Serialize,
   MailView_Serialize,
   NotificationSettings_Serialize,
@@ -823,6 +825,32 @@ const MAIL_FOLDERS: MailFolderView_Serialize[] = [
   demoFolder(PERSONAL_MAIL_ACCOUNT, "Newsletters"),
   demoFolder(PERSONAL_MAIL_ACCOUNT, "Projects"),
   demoFolder(PERSONAL_MAIL_ACCOUNT, "Projects/Orbit"),
+];
+
+const demoRule = (id: number, rule: Partial<MailRuleForm>, broken = false): MailRuleView => ({
+  id: uuid(id),
+  broken,
+  rule: {
+    enabled: true,
+    account_id: MAIL_ACCOUNT.id,
+    sender: "",
+    recipient: "",
+    subject: "",
+    has_attachment: false,
+    archive: false,
+    folder: null,
+    mark_read: false,
+    star: false,
+    category: null,
+    ...rule,
+  },
+});
+
+const MAIL_RULES: MailRuleView[] = [
+  demoRule(990, { sender: "shop.example.com", folder: "Receipts", mark_read: true }),
+  demoRule(991, { subject: "Contract", has_attachment: true, star: true, category: "signal" }),
+  demoRule(992, { sender: "news.example.com", account_id: null, archive: true, enabled: false }),
+  demoRule(993, { recipient: "team@example.com", folder: "Old projects" }, true),
 ];
 
 function inMailbox(entry: DemoThread, mailbox: Mailbox, folder: unknown): boolean {
@@ -2525,9 +2553,12 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
   mail_invite: (args) => (args.message === `${uuid(31)}-m0` ? DEMO_INVITE : null),
   answer_mail_invite: () => true,
   mail_unread_counts: unreadCounts,
+  mail_digest: () => ({ received: 143, unread: 5, waiting: 2 }),
   mail_held_counts: () => ({ snoozed: 0, drafts: 0 }),
   mail_sender_photos: (args) => (args.emails as string[]).map(() => null),
   mail_folders: () => MAIL_FOLDERS,
+  mail_rules: () => MAIL_RULES,
+  count_mail_rule_matches: () => 12,
   move_mail_thread: () => null,
   set_mail_thread_seen: () => null,
   send_mail: () => null,

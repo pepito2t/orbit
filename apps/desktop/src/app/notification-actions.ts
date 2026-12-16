@@ -9,6 +9,7 @@ import { inMinutes, tomorrowAt } from "./reminders";
 import {
   bumpNotifications,
   openBlock,
+  setDigestOpen,
   setSettingsOpen,
   setSettingsSection,
   showError,
@@ -147,6 +148,9 @@ export function notificationActions(notification: NotificationView): ToastAction
         setSettingsOpen(true);
       },
     });
+  }
+  if (notification.kind === "system.digest") {
+    actions.push({ label: t("Open"), run: () => setDigestOpen(true) });
   }
   if (notification.kind === "system.update") {
     actions.push({ label: t("Update"), run: () => void installUpdate() });

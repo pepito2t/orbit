@@ -72,6 +72,7 @@ import {
 } from "./state";
 import { Titlebar } from "./Titlebar";
 import { scheduleUpdateCheck } from "./updates";
+import { WeeklyDigestDialog } from "./WeeklyDigest";
 
 /** Holds a subscription until the component goes away; one that can't start is logged. */
 function keepListening(what: string, started: Promise<() => void>): void {
@@ -316,6 +317,7 @@ export function App(): JSX.Element {
         onOpenBlock={(block, inNewPane) => openBlock(block.id, inNewPane)}
       />
       <SettingsDialog commands={commands()} />
+      <WeeklyDigestDialog />
       <CreateDialog />
       <MailCompose />
       <MailSnoozeDialog />

@@ -102,6 +102,16 @@ const openSettings = async (page: Page, section: string) => {
   await page.getByRole("tab", { name: section }).click();
 };
 
+const openMailRules = async (page: Page) => {
+  await visible(page.getByRole("listbox", { name: "Home" }));
+  await openSettings(page, "Apps");
+  await page.getByRole("button", { name: /^Mail/ }).last().click();
+  const rules = page.getByRole("region", { name: "Rules" });
+  await rules.scrollIntoViewIfNeeded();
+  await visible(rules.getByText("From shop.example.com"));
+  return rules;
+};
+
 // What the system blur would show through a glass window: a soft, out-of-focus wallpaper.
 const BLURRED_WALLPAPER = `html[data-glass] {
   background:
@@ -763,6 +773,35 @@ const SHOTS: Shot[] = [
     crops: [{ name: "dialog", target: (page) => page.getByRole("dialog"), margin: 0 }],
   },
   {
+    name: "settings-mail-rules",
+    route: { type: "module", module: "home" },
+    full: false,
+    onDemand: true,
+    prepare: async (page) => {
+      await openMailRules(page);
+    },
+    crops: [{ name: "dialog", target: (page) => page.getByRole("dialog"), margin: 0 }],
+  },
+  {
+    name: "settings-mail-rule",
+    route: { type: "module", module: "home" },
+    full: false,
+    onDemand: true,
+    prepare: async (page) => {
+      const rules = await openMailRules(page);
+      await rules.getByRole("button", { name: "More actions" }).first().click();
+      await page.getByRole("menuitem", { name: "Edit" }).click();
+      await visible(page.getByRole("dialog", { name: "Edit the rule" }));
+    },
+    crops: [
+      {
+        name: "dialog",
+        target: (page) => page.getByRole("dialog", { name: "Edit the rule" }),
+        margin: 24,
+      },
+    ],
+  },
+  {
     name: "settings-forge-cli",
     route: { type: "module", module: "home" },
     storage: { "orbit.demo.forge-cli": "offer" },
@@ -1021,6 +1060,20 @@ const SHOTS: Shot[] = [
       await visible(page.getByRole("listbox", { name: "Home" }));
       await openSettings(page, "Notifications");
       await visible(page.getByText("Quiet hours").first());
+    },
+    crops: [{ name: "dialog", target: (page) => page.getByRole("dialog"), margin: 0 }],
+  },
+  {
+    name: "weekly-digest",
+    route: { type: "module", module: "home" },
+    full: false,
+    onDemand: true,
+    prepare: async (page) => {
+      await visible(page.getByRole("listbox", { name: "Home" }));
+      await page.keyboard.press("Meta+KeyK");
+      await page.keyboard.type("Weekly digest");
+      await page.keyboard.press("Enter");
+      await visible(page.getByRole("region", { name: "This week" }));
     },
     crops: [{ name: "dialog", target: (page) => page.getByRole("dialog"), margin: 0 }],
   },

@@ -7,6 +7,7 @@ pub mod idle;
 pub mod invites;
 pub mod older;
 pub mod outbox;
+pub mod rules;
 pub mod search;
 pub mod secrets;
 pub(crate) mod sync;

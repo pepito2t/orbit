@@ -57,6 +57,8 @@ pub(crate) fn tr(locale: Locale, english: &'static str) -> &'static str {
         "Calendar" => "Calendrier",
         "Tasks" => "Tâches",
         "Reminder" => "Rappel",
+        "Your week is ready" => "Ta semaine est prête",
+        "Last week and what is ahead" => "La semaine passée et ce qui t'attend",
         "Back from snooze" => "Fin de la mise en attente",
         "(no subject)" => "(sans objet)",
         "Leave the meeting?" => "Quitter la réunion ?",

@@ -72,6 +72,36 @@ describe("notification settings", () => {
     );
   });
 
+  it("switches the weekly digest off and on from its card", async () => {
+    const saved: NotificationSettings_Serialize[] = [];
+    mockIPC((command, args) => {
+      if (command === "notification_settings") return settings;
+      if (command === "mail_accounts") return [];
+      if (command === "set_notification_settings") {
+        saved.push((args as { settings: NotificationSettings_Serialize }).settings);
+      }
+      return null;
+    });
+    render(() => <NotificationSettingsPanel />);
+
+    const card = await screen.findByRole("region", { name: "Digest" });
+    expect(within(card).getByText("Mon 08:00")).toBeTruthy();
+    const digest = within(card).getByRole("switch", { name: "Weekly digest" });
+    expect((digest as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(digest);
+    await waitFor(() =>
+      expect(saved.at(-1)?.rules.find((rule) => rule.kind === "system.digest")?.delivery).toBe(
+        "muted",
+      ),
+    );
+    fireEvent.click(digest);
+    await waitFor(() =>
+      expect(saved.at(-1)?.rules.find((rule) => rule.kind === "system.digest")?.delivery).toBe(
+        "system",
+      ),
+    );
+  });
+
   it("sets a whole service to mentions only, and mutes everything for an hour", async () => {
     const saved: NotificationSettings_Serialize[] = [];
     mockIPC((command, args) => {

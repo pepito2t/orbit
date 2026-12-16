@@ -218,6 +218,8 @@ export const commands = {
 	setUtcOffset: (minutes: number, timeZone: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_utc_offset", { minutes, timeZone }, options),
 	postNotification: (notice: PostedNotice_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("post_notification", { notice }, options),
 	badgeCounts: (options?: InvokeOptions) => __TAURI_INVOKE<BadgeCounts>("badge_counts", undefined, options),
+	/**  What the inbox holds for the summary; `from_ms` and `to_ms` bound last week. */
+	mailDigest: (fromMs: number | null, toMs: number | null, options?: InvokeOptions) => __TAURI_INVOKE<MailDigest_Serialize>("mail_digest", { fromMs, toMs }, options),
 	mailAccounts: (options?: InvokeOptions) => __TAURI_INVOKE<MailAccountView_Serialize[]>("mail_accounts", undefined, options),
 	/**  Checks IMAP and SMTP with these settings before saving anything. */
 	addMailAccount: (input: NewMailAccount, options?: InvokeOptions) => __TAURI_INVOKE<MailAccountView_Serialize>("add_mail_account", { input }, options),
@@ -282,6 +284,19 @@ export const commands = {
 	setSenderCategory: (address: string, category: MailCategory, options?: InvokeOptions) => __TAURI_INVOKE<MailCategory | null>("set_sender_category", { address, category }, options),
 	/**  Undo for a sender who had no rule: the rule goes, the threads go back under `category`. */
 	clearSenderCategory: (address: string, category: MailCategory, options?: InvokeOptions) => __TAURI_INVOKE<null>("clear_sender_category", { address, category }, options),
+	/**  Every rule, in the order they are tried. */
+	mailRules: (options?: InvokeOptions) => __TAURI_INVOKE<MailRuleView_Serialize[]>("mail_rules", undefined, options),
+	/**  Adds a rule after the others (no `id`), or changes one. It sorts mail that arrives from now on. */
+	saveMailRule: (id: string | null, rule: MailRuleForm_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_mail_rule", { id, rule }, options),
+	deleteMailRule: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_mail_rule", { id }, options),
+	orderMailRules: (ids: string[], options?: InvokeOptions) => __TAURI_INVOKE<null>("order_mail_rules", { ids }, options),
+	/**  How many conversations already in the inbox `apply_mail_rule` would sort. */
+	countMailRuleMatches: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<number>("count_mail_rule_matches", { id }, options),
+	/**
+	 *  Sorts the mail already in the inbox with one rule: here at once, on the server at the next
+	 *  pass. Returns how many conversations it touched.
+	 */
+	applyMailRule: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<number>("apply_mail_rule", { id }, options),
 	/**
 	 *  Sends now, shows the message in its conversation at once, and files a copy in Sent.
 	 *  Returns the conversation, when it could be stored.
@@ -2317,6 +2332,22 @@ export type MailContactView_Serialize = {
 	name: string | null,
 };
 
+export type MailDigest = MailDigest_Serialize | MailDigest_Deserialize;
+
+export type MailDigest_Deserialize = {
+	/**  `None`: the stored mail does not reach back to the start of the range. */
+	received?: number | null,
+	unread: number,
+	waiting: number,
+};
+
+export type MailDigest_Serialize = {
+	/**  `None`: the stored mail does not reach back to the start of the range. */
+	received: number | null,
+	unread: number,
+	waiting: number,
+};
+
 export type MailDraft = {
 	to: string,
 	cc: string,
@@ -2360,6 +2391,65 @@ export type MailFolderView_Serialize = {
 export type MailHeldCounts = {
 	snoozed: number,
 	drafts: number,
+};
+
+/**  A rule as the form edits it. Conditions left empty are not checked. */
+export type MailRuleForm = MailRuleForm_Serialize | MailRuleForm_Deserialize;
+
+/**  A rule as the form edits it. Conditions left empty are not checked. */
+export type MailRuleForm_Deserialize = {
+	enabled: boolean,
+	/**  `None`: every account. */
+	account_id?: string | null,
+	/**  An address, or a domain with its subdomains. */
+	sender: string,
+	/**  The same, for any To or Cc address. */
+	recipient: string,
+	/**  Part of the subject. */
+	subject: string,
+	has_attachment: boolean,
+	archive: boolean,
+	/**  The server's name of a folder of `account_id`. */
+	folder?: string | null,
+	mark_read: boolean,
+	star: boolean,
+	category?: MailCategory | null,
+};
+
+/**  A rule as the form edits it. Conditions left empty are not checked. */
+export type MailRuleForm_Serialize = {
+	enabled: boolean,
+	/**  `None`: every account. */
+	account_id: string | null,
+	/**  An address, or a domain with its subdomains. */
+	sender: string,
+	/**  The same, for any To or Cc address. */
+	recipient: string,
+	/**  Part of the subject. */
+	subject: string,
+	has_attachment: boolean,
+	archive: boolean,
+	/**  The server's name of a folder of `account_id`. */
+	folder: string | null,
+	mark_read: boolean,
+	star: boolean,
+	category: MailCategory | null,
+};
+
+export type MailRuleView = MailRuleView_Serialize | MailRuleView_Deserialize;
+
+export type MailRuleView_Deserialize = {
+	id: string,
+	/**  The folder it files in is gone: matching mail stays in the inbox. */
+	broken: boolean,
+	rule: MailRuleForm_Deserialize,
+};
+
+export type MailRuleView_Serialize = {
+	id: string,
+	/**  The folder it files in is gone: matching mail stays in the inbox. */
+	broken: boolean,
+	rule: MailRuleForm_Serialize,
 };
 
 export type MailSearchFailure = {
@@ -2659,7 +2749,7 @@ export type NoticeData_Serialize = {
 };
 
 /**  Every kind of notification Orbit makes. The serialized name is also the stored `source`. */
-export type NotificationKind = "mail.important" | "mail.direct" | "mail.vip" | "mail.other" | "mail.snoozed" | "calendar.reminder" | "calendar.invite" | "calendar.changed" | "calendar.rsvp" | "task.due" | "task.overdue" | "task.reminder" | "forge.review_requested" | "forge.ci_failed" | "forge.mentioned" | "forge.assigned" | "forge.merged" | "telegram.direct" | "telegram.message" | "whatsapp.direct" | "whatsapp.message" | "agent.confirm" | "agent.done" | "system.update" | "system.sync_error" | "system.reconnect";
+export type NotificationKind = "mail.important" | "mail.direct" | "mail.vip" | "mail.other" | "mail.snoozed" | "calendar.reminder" | "calendar.invite" | "calendar.changed" | "calendar.rsvp" | "task.due" | "task.overdue" | "task.reminder" | "forge.review_requested" | "forge.ci_failed" | "forge.mentioned" | "forge.assigned" | "forge.merged" | "telegram.direct" | "telegram.message" | "whatsapp.direct" | "whatsapp.message" | "agent.confirm" | "agent.done" | "system.update" | "system.sync_error" | "system.reconnect" | "system.digest";
 
 export type NotificationSettings = NotificationSettings_Serialize | NotificationSettings_Deserialize;
 

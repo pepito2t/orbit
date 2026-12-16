@@ -102,6 +102,8 @@ Gmail in one click with "Sign in with Google" (stars, labels, categories), Outlo
   </picture>
 </p>
 
+Rules (Settings › Apps › Mail, or "…" in an open conversation) sort new mail while Orbit is open: by sender or domain, recipient, subject or attachment, into a folder or label, the archive, read, starred, Important or Other.
+
 Snooze a conversation (`z`) until this evening, tomorrow, next Monday or any time: it waits in Snoozed and comes back on top, unread, with a notification (on this device only).
 
 Google Calendar, Outlook, iCloud or any CalDAV server (Fastmail, Nextcloud, Infomaniak…) as an agenda or a week, across accounts and calendars: create and edit events (with a Google Meet, or Teams on a work Microsoft account, if you want one), answer invitations, get reminders. Join a call in one click from the agenda, the event, Home or the reminder, with a meeting note opened beside it; Meet, Zoom and Teams links are found in Google's conference data and in any event's location or description, and the week view shows the ISO week number. New meeting starts a Google Meet now and copies its link. On macOS and Windows, Meet opens in its own Orbit window, signed in once and locked to Google, that can float above your other apps in a small always-on-top window (⌘/Ctrl+Shift+F); on Linux, or if you prefer, it opens in your browser. The sidebar holds a mini month to jump to any day (`d`) and your calendars, each with a square in its own color: `Space` shows or hides one, `s` (or Option-click) shows it alone, `a` shows them all again; a calendar's menu also limits the view to its account. Unanswered invitations get their own list.
@@ -207,7 +209,7 @@ Tools: `search_blocks`, `read_block`, `create_doc`, `append_to_doc`, and with Tr
 
 ### Notifications and badges
 
-Every kind of notification (mail to you, VIP mail, invitations, event reminders, review requests, failing CI, an agent waiting for you, an account to reconnect…) can be a system banner or off, with or without sound. Clicking a banner opens its item; with Orbit in front, a toast shows instead, with actions like Archive, Join or Done. Badges on the rail say where something waits and hide once you've looked; a dot on the Agent button says an agent is waiting for you. Each service has one switch (All, Mentions, Off) above its detailed rules, and "Mute for an hour" pauses everything until the hour is up. Quiet hours hold banners back in the evening and at weekends, and a burst of mail becomes one banner.
+Every kind of notification (mail to you, VIP mail, invitations, event reminders, review requests, failing CI, an agent waiting for you, an account to reconnect…) can be a system banner or off, with or without sound. Clicking a banner opens its item; with Orbit in front, a toast shows instead, with actions like Archive, Join or Done. Badges on the rail say where something waits and hide once you've looked; a dot on the Agent button says an agent is waiting for you. Each service has one switch (All, Mentions, Off) above its detailed rules, and "Mute for an hour" pauses everything until the hour is up. Quiet hours hold banners back in the evening and at weekends, and a burst of mail becomes one banner. Every Monday at 08:00 one notification says the weekly digest is ready (late, once, if Orbit was closed then); it opens a summary of last week and this week built from your local data, also found as "Weekly digest" in the command palette, and the Digest card of the settings switches it off.
 
 <p align="center">
   <picture>

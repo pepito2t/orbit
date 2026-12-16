@@ -142,7 +142,7 @@ async function loadAgenda(day: string): Promise<Connected<EventView[]>> {
 }
 
 /** Open cards due today or before, not marked complete, over every board of every account. */
-async function loadDue(today: string): Promise<Connected<DueCard[]>> {
+export async function loadDue(today: string): Promise<Connected<DueCard[]>> {
   const trello = await loadTrello();
   if (!trello) return null;
   const perBoard = await Promise.all(
