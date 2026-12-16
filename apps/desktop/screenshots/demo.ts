@@ -2544,6 +2544,7 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
   mail_invite: (args) => (args.message === `${uuid(31)}-m0` ? DEMO_INVITE : null),
   answer_mail_invite: () => true,
   mail_unread_counts: unreadCounts,
+  mail_digest: () => ({ received: 143, unread: 5, waiting: 2 }),
   mail_held_counts: () => ({ snoozed: 0, drafts: 0 }),
   mail_sender_photos: (args) => (args.emails as string[]).map(() => null),
   mail_folders: () => MAIL_FOLDERS,

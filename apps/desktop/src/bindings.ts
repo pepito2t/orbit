@@ -218,6 +218,8 @@ export const commands = {
 	setUtcOffset: (minutes: number, timeZone: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_utc_offset", { minutes, timeZone }, options),
 	postNotification: (notice: PostedNotice_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("post_notification", { notice }, options),
 	badgeCounts: (options?: InvokeOptions) => __TAURI_INVOKE<BadgeCounts>("badge_counts", undefined, options),
+	/**  What the inbox holds for the summary; `from_ms` and `to_ms` bound last week. */
+	mailDigest: (fromMs: number | null, toMs: number | null, options?: InvokeOptions) => __TAURI_INVOKE<MailDigest_Serialize>("mail_digest", { fromMs, toMs }, options),
 	mailAccounts: (options?: InvokeOptions) => __TAURI_INVOKE<MailAccountView_Serialize[]>("mail_accounts", undefined, options),
 	/**  Checks IMAP and SMTP with these settings before saving anything. */
 	addMailAccount: (input: NewMailAccount, options?: InvokeOptions) => __TAURI_INVOKE<MailAccountView_Serialize>("add_mail_account", { input }, options),
@@ -2307,6 +2309,22 @@ export type MailContactView_Serialize = {
 	name: string | null,
 };
 
+export type MailDigest = MailDigest_Serialize | MailDigest_Deserialize;
+
+export type MailDigest_Deserialize = {
+	/**  `None`: the stored mail does not reach back to the start of the range. */
+	received?: number | null,
+	unread: number,
+	waiting: number,
+};
+
+export type MailDigest_Serialize = {
+	/**  `None`: the stored mail does not reach back to the start of the range. */
+	received: number | null,
+	unread: number,
+	waiting: number,
+};
+
 export type MailDraft = {
 	to: string,
 	cc: string,
@@ -2700,7 +2718,7 @@ export type NoticeData_Serialize = {
 };
 
 /**  Every kind of notification Orbit makes. The serialized name is also the stored `source`. */
-export type NotificationKind = "mail.important" | "mail.direct" | "mail.vip" | "mail.other" | "mail.snoozed" | "calendar.reminder" | "calendar.invite" | "calendar.changed" | "calendar.rsvp" | "task.due" | "task.overdue" | "task.reminder" | "forge.review_requested" | "forge.ci_failed" | "forge.mentioned" | "forge.assigned" | "forge.merged" | "telegram.direct" | "telegram.message" | "whatsapp.direct" | "whatsapp.message" | "agent.confirm" | "agent.done" | "system.update" | "system.sync_error" | "system.reconnect";
+export type NotificationKind = "mail.important" | "mail.direct" | "mail.vip" | "mail.other" | "mail.snoozed" | "calendar.reminder" | "calendar.invite" | "calendar.changed" | "calendar.rsvp" | "task.due" | "task.overdue" | "task.reminder" | "forge.review_requested" | "forge.ci_failed" | "forge.mentioned" | "forge.assigned" | "forge.merged" | "telegram.direct" | "telegram.message" | "whatsapp.direct" | "whatsapp.message" | "agent.confirm" | "agent.done" | "system.update" | "system.sync_error" | "system.reconnect" | "system.digest";
 
 export type NotificationSettings = NotificationSettings_Serialize | NotificationSettings_Deserialize;
 

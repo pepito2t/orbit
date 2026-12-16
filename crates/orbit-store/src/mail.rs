@@ -2181,6 +2181,32 @@ impl SqliteMail {
         count(unread)
     }
 
+    /// Incoming messages sent in `[from_ms, to_ms)`, filed or archived since included, trash and
+    /// junk left out. `None` when none is older than `from_ms`: sync may not reach that far.
+    pub async fn received_between(
+        &self,
+        from_ms: i64,
+        to_ms: i64,
+    ) -> Result<Option<u32>, StoreError> {
+        let (older, received): (i64, i64) = sqlx::query_as(
+            "SELECT count(CASE WHEN m.sent_at < ?1 THEN 1 END),
+                    count(CASE WHEN m.sent_at >= ?1 AND m.sent_at < ?2 THEN 1 END)
+             FROM mail_messages m
+             WHERE m.outgoing = 0 AND NOT EXISTS (
+                SELECT 1 FROM mail_places p
+                JOIN mail_folders f ON f.account_id = p.account_id AND f.name = p.folder
+                WHERE p.message_id = m.id AND f.role IN ('trash', 'junk', 'drafts', 'sent'))",
+        )
+        .bind(from_ms)
+        .bind(to_ms)
+        .fetch_one(&self.pool)
+        .await?;
+        if older == 0 {
+            return Ok(None);
+        }
+        count(received).map(Some)
+    }
+
     /// How many conversations are snoozed, and how many hold a draft, across every account.
     pub async fn held_counts(&self) -> Result<HeldCounts, StoreError> {
         let (snoozed, drafts): (i64, i64) = sqlx::query_as(
