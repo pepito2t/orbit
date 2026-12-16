@@ -75,6 +75,26 @@ describe("doc file edits that keep their text", () => {
   }
 });
 
+/** What `html_to_markdown` writes (crates/orbit-docs/src/html.rs, whose tests use the same). */
+const IMPORTED = [
+  "Leave on **Friday**, *not* <u>Saturday</u> ~~Sunday~~.  \nSecond line\n\n## To pack\n\n- Shoes\n  - Black\n  - Brown\n- Hat\n\n1. Book\n2. Pay\n   - card\n\nSee [the map](https://example.com/a_%28b%29)",
+  "| a\\|b | **B** |\n| --- | --- |\n| 1<br>2 |  |",
+  "````\nif a < b {\n\n  ```x\n````\n\nuse `a_b`",
+  "&lt;script&gt;x&lt;/script&gt; \\*a\\* \\[b\\](c) =\\=d=\\= \\$e$ $5",
+  "\\# a  \n\\- b  \n1\\. c  \n\\---  \n#tag",
+  "([https://e.com/a\\_b](https://e.com/a_b)), [www.e.com](http://www.e.com). [me@e.com](mailto:me@e.com) a@b",
+  "**one *two* <u>three</u>** four",
+  "- a  \n  b",
+  "a![image](attachments/1-image.png)\n\n[Map](https://e.com/m)",
+];
+
+describe("notes imported from Apple Notes", () => {
+  it.each(IMPORTED)("are taken whole: %j", (markdown) => {
+    const rewritten = roundTrip(markdown);
+    expect(keepsText(markdown, rewritten), JSON.stringify(rewritten)).toBe(true);
+  });
+});
+
 describe("tables", () => {
   it("keep their header row and column alignment, though their padding is rewritten", () => {
     const rewritten = roundTrip(SAMPLES.table as string);

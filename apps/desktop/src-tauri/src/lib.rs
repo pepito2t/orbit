@@ -5,6 +5,7 @@ mod agent_files;
 mod app_icon;
 #[cfg(target_os = "macos")]
 mod app_menu;
+mod apple_notes;
 mod attachments;
 mod calendar;
 mod changes;
@@ -177,6 +178,8 @@ fn specta_builder() -> Builder<tauri::Wry> {
             storage::storage_usage,
             storage::clear_cache,
             storage::export_data,
+            apple_notes::import_apple_notes,
+            apple_notes::cancel_apple_notes_import,
             tray::set_tray_attention,
             windows::set_glass,
             notifications::send_test_notification,
@@ -402,6 +405,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             whatsapp::whatsapp_photo,
         ])
         .typ::<agent::AgentEvent>()
+        .typ::<apple_notes::AppleNotesProgress>()
         .typ::<code::CodeEvent>()
         .typ::<drive::DriveUploadEvent>()
         .typ::<notifications::NotificationsEvent>()

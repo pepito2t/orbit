@@ -136,9 +136,15 @@ fn candidates(title: &str) -> impl Iterator<Item = String> {
 
 /// Writes a doc as a new file in `folder`, named after its title (`Plan.md`, else `Plan 2.md`…),
 /// then reads it back. A file already carrying this block id is kept as is and returned, so
-/// running this again after a crash never makes a second copy.
-pub fn write_new_note(folder: &Path, title: &str, id: Uuid, body: &str) -> io::Result<WrittenNote> {
-    let text = note_text("", id, None, body);
+/// running this again after a crash never makes a second copy. `front_matter`: whole, or empty.
+pub fn write_new_note(
+    folder: &Path,
+    title: &str,
+    id: Uuid,
+    front_matter: &str,
+    body: &str,
+) -> io::Result<WrittenNote> {
+    let text = note_text(front_matter, id, None, body);
     for rel_path in candidates(title) {
         let path = folder.join(&rel_path);
         match fs::read_to_string(&path) {
@@ -283,15 +289,15 @@ mod tests {
         fs::create_dir_all(&dir).unwrap();
         fs::write(dir.join("Plan.md"), "someone else's").unwrap();
         let id = Uuid::now_v7();
-        let first = write_new_note(&dir, "Plan", id, "Body").unwrap();
+        let first = write_new_note(&dir, "Plan", id, "", "Body").unwrap();
         assert_eq!(first.rel_path, "Plan 2.md");
         assert_eq!(
             fs::read_to_string(dir.join("Plan.md")).unwrap(),
             "someone else's"
         );
-        let again = write_new_note(&dir, "Plan", id, "Body").unwrap();
+        let again = write_new_note(&dir, "Plan", id, "", "Body").unwrap();
         assert_eq!(again.rel_path, "Plan 2.md");
-        let other = write_new_note(&dir, "Plan", Uuid::now_v7(), "").unwrap();
+        let other = write_new_note(&dir, "Plan", Uuid::now_v7(), "", "").unwrap();
         assert_eq!(other.rel_path, "Plan 3.md");
         assert_eq!(
             free_note_name(&dir, "Plan", "Plan 3.md").unwrap(),

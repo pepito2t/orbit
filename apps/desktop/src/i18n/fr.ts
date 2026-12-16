@@ -1,5 +1,6 @@
 import { FR_A } from "./fr-a";
 import { FR_AI_AGENTS } from "./fr-ai-agents";
+import { FR_APPLE_NOTES } from "./fr-apple-notes";
 import { FR_B } from "./fr-b";
 import { FR_CALENDAR } from "./fr-calendar";
 import { FR_CODE } from "./fr-code";
@@ -47,6 +48,7 @@ import { FR_WHATSAPP } from "./fr-whatsapp";
 export const FR: Readonly<Record<string, string>> = {
   ...FR_SETTINGS,
   ...FR_SETTINGS_DATA,
+  ...FR_APPLE_NOTES,
   ...FR_SETTINGS_NOTIFY,
   ...FR_SETTINGS_PROFILE,
   ...FR_SETTINGS_MATCH,
