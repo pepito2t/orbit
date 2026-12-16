@@ -6,7 +6,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Component, Path, PathBuf};
 use std::sync::Mutex;
 
-use orbit_core::FileKind;
+use orbit_core::{FileKind, OffsetDateTime, TrashedFile};
 use orbit_store::sync::{Change, Fields, RemoteRecord, VaultBase};
 use orbit_store::Store;
 use serde_json::Value;
@@ -172,18 +172,15 @@ fn conflict_path(path: &Path) -> PathBuf {
         .unwrap_or_else(|| path.with_extension(format!("conflict.{extension}")))
 }
 
-/// Obsidian's convention: deleted notes go to `.trash/` in the vault, never gone for good.
-fn move_to_trash(root: &Path, rel: &Path) -> Result<(), SyncError> {
-    let target = orbit_docs::resolve_inside(root, &root.join(".trash").join(rel)).map_err(io)?;
-    if let Some(parent) = target.parent() {
-        std::fs::create_dir_all(parent).map_err(io)?;
-    }
+/// Obsidian's convention: deleted notes go to `.trash/` in the vault, for 30 days (ADR 0083).
+fn move_to_trash(root: &Path, rel: &Path) -> Result<Vec<TrashedFile>, SyncError> {
+    let target = root.join(orbit_docs::TRASH_DIR).join(rel);
     let target = if target.exists() {
         conflict_path(&target)
     } else {
         target
     };
-    std::fs::rename(root.join(rel), target).map_err(io)
+    orbit_docs::move_to_trash(root, &root.join(rel), &target).map_err(io)
 }
 
 struct Outgoing {
@@ -420,9 +417,13 @@ pub(crate) async fn apply(
                 let trashed = if local.is_some() && !changed_here {
                     move_to_trash(&vault.root, &rel)
                 } else {
-                    Ok(())
+                    Ok(Vec::new())
                 };
-                trashed.map(|()| VaultBase {
+                if let (Ok(files), Some(root)) = (&trashed, vault.root.to_str()) {
+                    let now = OffsetDateTime::now_utc().unix_timestamp() * 1000;
+                    store.vaults().record_trashed(root, files, now).await?;
+                }
+                trashed.map(|_| VaultBase {
                     hash: None,
                     modified_ms: 0,
                     seq: record.seq,
