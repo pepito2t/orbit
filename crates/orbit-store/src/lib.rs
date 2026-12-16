@@ -1,6 +1,7 @@
 //! SQLite adapter: implements the `orbit_core::ports` traits on top of sqlx.
 
 pub mod agents;
+mod apple_notes;
 mod blocks;
 pub mod calendar;
 pub mod code;
@@ -26,6 +27,7 @@ use sqlx::sqlite::{
     SqliteConnectOptions, SqliteJournalMode, SqlitePool, SqlitePoolOptions, SqliteSynchronous,
 };
 
+pub use apple_notes::SqliteAppleNotes;
 pub use blocks::SqliteBlocks;
 pub use codec::{from_millis, to_millis};
 pub use docs::SqliteDocs;
@@ -299,6 +301,10 @@ impl Store {
 
     pub fn blocks(&self) -> SqliteBlocks {
         SqliteBlocks::new(self.pool.clone())
+    }
+
+    pub fn apple_notes(&self) -> SqliteAppleNotes {
+        SqliteAppleNotes::new(self.pool.clone())
     }
 
     pub fn links(&self) -> SqliteLinks {
