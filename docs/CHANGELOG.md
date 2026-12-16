@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fix: in a note, a line of plain text starting with `#`, `-`, `+` or `1.` no longer turns into a heading or a list after saving and reopening (#378).
 - **Archived WhatsApp chats and groups.** As in WhatsApp, archived chats leave the main list: an "Archived" row above it, with how many of them have unread messages, opens them, and the same row brings you back. Searching the list finds them too, under "Archived". A phone linked before this version needs nothing: Orbit asks WhatsApp once for the chats already archived, then follows what you archive on the phone. They stay archived when a message comes, unless "Keep chats archived" is off in WhatsApp's settings, don't count in the badge, and notify only when someone mentions you or replies to you. Archiving is still done on the phone. Not yet tried with a real account. Demo: open WhatsApp, click "Archived".
 - **The notes trash empties itself after 30 days.** A note or folder deleted from Orbit (or on another of your devices) still goes to the `.trash` of its folder; 30 days later Orbit deletes it for good. Only files Orbit put there are concerned: what Obsidian trashed, what was already in the trash before this version, and a file changed since are never touched (ADR 0083).
 - **Logs you can find.** Orbit now writes its logs to a file, one a day, kept for a week, only on this computer. Settings › About has "Open the logs folder".

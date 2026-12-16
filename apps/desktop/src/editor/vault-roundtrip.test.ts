@@ -95,6 +95,33 @@ describe("notes imported from Apple Notes", () => {
   });
 });
 
+describe("text that looks like Markdown at the start of a line", () => {
+  it.each([
+    "\\# not a heading",
+    "\\- not a list",
+    "\\+ not a list",
+    "1\\. not a list",
+    "2\\) not a list",
+    "\\---",
+    "- \\- one level",
+    "> \\# quoted",
+    "first  \n\\# a  \n\\- b  \n1\\. c  \n\\--  \n\\==",
+  ])("stays text once saved: %j", (markdown) => {
+    expect(roundTrip(markdown).trimEnd()).toBe(markdown);
+  });
+
+  it.each(["#tag -5 °C", "-5 °C", "1.5 m", "In 2026.", "in\n2. the middle", "a - b # c"])(
+    "is not escaped for nothing: %j",
+    (markdown) => {
+      expect(roundTrip(markdown).trimEnd()).toBe(markdown);
+    },
+  );
+
+  it("is left alone in a table cell", () => {
+    expect(roundTrip("| A |\n| --- |\n| - |")).not.toContain("\\");
+  });
+});
+
 describe("tables", () => {
   it("keep their header row and column alignment, though their padding is rewritten", () => {
     const rewritten = roundTrip(SAMPLES.table as string);
