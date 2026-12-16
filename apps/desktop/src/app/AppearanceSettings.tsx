@@ -342,8 +342,8 @@ function ThemeCards(): JSX.Element {
   );
 }
 
-/** The accents on the main screen, in the mockup's order; the others sit under "More options". */
-const MAIN_ACCENTS = ["slate", "teal", "amber", "pink", "green", "orange"] as const;
+/** The default accent, then the main ones in the mockup's order; the others sit under "More options". */
+const MAIN_ACCENTS = ["graphite", "slate", "teal", "amber", "pink", "green", "orange"] as const;
 const MORE_ACCENTS = ACCENTS.filter(
   (option) => !(MAIN_ACCENTS as readonly string[]).includes(option),
 );
