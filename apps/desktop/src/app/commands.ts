@@ -28,6 +28,7 @@ import {
   layout,
   openBlock,
   setCreateKind,
+  setDigestOpen,
   setPaletteOpen,
   setSettingsOpen,
   setSidebarOpen,
@@ -123,6 +124,12 @@ export function appCommands(): Command[] {
       group: "General",
       keys: ["mod+,"],
       run: () => setSettingsOpen(true),
+    },
+    {
+      id: "digest.open",
+      title: "Weekly digest",
+      group: "General",
+      run: () => setDigestOpen(true),
     },
     {
       id: "create",

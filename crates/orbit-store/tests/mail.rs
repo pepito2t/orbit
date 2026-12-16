@@ -2225,3 +2225,37 @@ async fn search_filters_combine_on_one_message() {
     assert_eq!(also.len(), 1, "what the server matched is always listed");
     assert_eq!(also[0].folder.as_deref(), Some("Archive"));
 }
+
+#[tokio::test]
+async fn received_mail_counts_the_inbox_only_and_admits_a_sync_that_stops_short() {
+    let (store, account) = setup().await;
+    let base = 1_796_634_000;
+    let range =
+        |from_minutes: i64, to_minutes: i64| (base + from_minutes * 60, base + to_minutes * 60);
+    let (from, to) = range(10, 100);
+    let received = || {
+        let store = store.clone();
+        async move {
+            store
+                .mail()
+                .received_between(from * 1000, to * 1000)
+                .await
+                .unwrap()
+        }
+    };
+    let ingest = |incoming: IncomingMail| {
+        let store = store.clone();
+        async move { store.mail().ingest(account, &incoming).await.unwrap() }
+    };
+    ingest(mail(1, "a@x", "a@x", "camille@x.com", 20)).await;
+    assert_eq!(received().await, None, "nothing older: unknown");
+
+    ingest(mail(2, "b@x", "b@x", "camille@x.com", 0)).await;
+    ingest(mail(3, "c@x", "c@x", "camille@x.com", 50)).await;
+    ingest(mail(4, "d@x", "d@x", "camille@x.com", 200)).await;
+    let mut sent = mail(5, "e@x", "e@x", "me@orbit.test", 60);
+    sent.outgoing = true;
+    ingest(sent).await;
+    ingest(in_folder("Trash", 6, "f@x", "f@x", 70)).await;
+    assert_eq!(received().await, Some(2));
+}

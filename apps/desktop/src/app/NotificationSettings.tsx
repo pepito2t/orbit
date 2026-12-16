@@ -101,6 +101,7 @@ const KIND_TEXTS: Record<NotificationKind, { title: string; hint: string }> = {
     title: "Sync errors",
     hint: "An account keeps failing to sync.",
   },
+  "system.digest": { title: "Weekly digest", hint: "Monday at 08:00: your week, summed up." },
   "system.reconnect": {
     title: "Accounts to reconnect",
     hint: "An account needs you to sign in again.",
@@ -457,6 +458,12 @@ export function NotificationSettingsPanel(): JSX.Element {
     </li>
   );
 
+  const digestRule = (current: NotificationSettings) =>
+    current.rules.find((rule) => rule.kind === "system.digest") ?? {
+      kind: "system.digest" as const,
+      delivery: "system" as const,
+      sound: false,
+    };
   const anySound = (current: NotificationSettings) =>
     current.rules.some((rule) => rule.sound && rule.delivery === "system");
   const link = "shrink-0 rounded-key px-1 text-meta font-medium text-accent hover:underline";
@@ -614,6 +621,32 @@ export function NotificationSettingsPanel(): JSX.Element {
                     )}
                   </For>
                 </ul>
+              </Card>
+              <Card class="flex flex-col gap-2.5 px-4 text-row" aria-label={t("Digest")}>
+                <SectionHeader
+                  plain
+                  title={t("Digest")}
+                  action={<span class="font-mono text-mono text-muted">{t("Mon 08:00")}</span>}
+                />
+                <label class="flex items-center gap-3">
+                  <span class="min-w-0 flex-1">
+                    {t("One weekly summary instead of daily noise")}
+                  </span>
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    aria-label={t("Weekly digest")}
+                    aria-checked={digestRule(current()).delivery === "system"}
+                    checked={digestRule(current()).delivery === "system"}
+                    onChange={(event) =>
+                      setRule(current(), {
+                        ...digestRule(current()),
+                        delivery: event.currentTarget.checked ? "system" : "muted",
+                      })
+                    }
+                    class={switchInput}
+                  />
+                </label>
               </Card>
               <details class="group/fine text-row">
                 <summary class="cursor-pointer px-1 text-meta text-muted hover:text-text">

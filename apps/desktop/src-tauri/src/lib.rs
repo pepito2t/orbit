@@ -11,6 +11,7 @@ mod changes;
 mod code;
 mod commands;
 mod device_flow;
+mod digest;
 mod doc_files;
 mod docs;
 mod drive;
@@ -177,6 +178,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             notifications::set_utc_offset,
             notifications::post_notification,
             notifications::badges::badge_counts,
+            digest::mail_digest,
             mail::mail_accounts,
             mail::add_mail_account,
             mail::remove_mail_account,
@@ -639,6 +641,7 @@ pub fn run() -> anyhow::Result<()> {
                     app.manage(store);
                     notifications::listen_for_clicks(app.handle());
                     notifications::start(app.handle());
+                    digest::start(app.handle());
                     vaults::start(app.handle());
                     changes::start_polling(app.handle());
                     whatsapp::start(app.handle());

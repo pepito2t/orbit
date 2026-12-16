@@ -98,4 +98,20 @@ export const FR_NOTIFICATIONS: Readonly<Record<string, string>> = {
   "Let event reminders through": "Laisser passer les rappels d'événements",
   "something new": "du nouveau",
   "{count} waiting": "{count} en attente",
+  "Weekly digest": "Résumé de la semaine",
+  "Monday at 08:00: your week, summed up.": "Lundi à 08:00 : ta semaine en résumé.",
+  Digest: "Résumé",
+  "Mon 08:00": "Lun. 08:00",
+  "One weekly summary instead of daily noise":
+    "Un seul résumé par semaine plutôt que du bruit chaque jour",
+  "This week": "Cette semaine",
+  Meetings: "Réunions",
+  Events: "Événements",
+  "Tasks due or overdue": "Tâches à échéance ou en retard",
+  "Still unread": "Encore non lus",
+  "Snoozed, waiting": "Reportés, en attente",
+  "Reviews asked of you": "Revues qui te sont demandées",
+  "Connect a calendar, mail, tasks or a forge to see your week here.":
+    "Connecte un calendrier, une messagerie, des tâches ou une forge pour voir ta semaine ici.",
+  "A quiet week: nothing to report.": "Une semaine calme : rien à signaler.",
 };

@@ -1025,6 +1025,20 @@ const SHOTS: Shot[] = [
     crops: [{ name: "dialog", target: (page) => page.getByRole("dialog"), margin: 0 }],
   },
   {
+    name: "weekly-digest",
+    route: { type: "module", module: "home" },
+    full: false,
+    onDemand: true,
+    prepare: async (page) => {
+      await visible(page.getByRole("listbox", { name: "Home" }));
+      await page.keyboard.press("Meta+KeyK");
+      await page.keyboard.type("Weekly digest");
+      await page.keyboard.press("Enter");
+      await visible(page.getByRole("region", { name: "This week" }));
+    },
+    crops: [{ name: "dialog", target: (page) => page.getByRole("dialog"), margin: 0 }],
+  },
+  {
     name: "settings-account",
     route: { type: "module", module: "home" },
     full: false,

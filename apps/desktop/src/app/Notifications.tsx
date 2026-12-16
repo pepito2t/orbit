@@ -4,7 +4,14 @@ import { commands, type NotificationsEvent, type NotificationView } from "../bin
 import { openAgent } from "./agents";
 import { type ModuleId, navigate } from "./layout";
 import { notificationActions } from "./notification-actions";
-import { bumpNotifications, dismissToast, openBlock, showToast, updateLayout } from "./state";
+import {
+  bumpNotifications,
+  dismissToast,
+  openBlock,
+  setDigestOpen,
+  showToast,
+  updateLayout,
+} from "./state";
 import { openTelegramChat, telegramChat } from "./telegram";
 import { openWhatsAppChat, whatsappChat } from "./whatsapp";
 
@@ -43,6 +50,10 @@ const appOf = (notification: NotificationView): string => notification.kind.spli
 export function openNotification(notification: NotificationView): void {
   if (notification.block_id) {
     openBlock(notification.block_id, false);
+    return;
+  }
+  if (notification.kind === "system.digest") {
+    setDigestOpen(true);
     return;
   }
   const app = appOf(notification);
