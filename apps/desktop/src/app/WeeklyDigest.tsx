@@ -55,7 +55,7 @@ function Group(props: { title: string; count?: number; children: JSX.Element }):
   );
 }
 
-const row = `${listRow} h-9 px-2`;
+const row = `${listRow} -mx-2 h-9 w-auto! px-2`;
 const when = "w-16 shrink-0 font-mono text-mono text-faint tabular-nums";
 
 function openModule(module: "calendar" | "mail" | "forges"): void {
@@ -104,6 +104,7 @@ function TaskRow(props: { entry: DueCard; today: string }): JSX.Element {
         openTrelloCard(props.entry.account, props.entry.board, props.entry.card.id);
       }}
     >
+      <span aria-hidden="true" class="size-2 shrink-0 rounded-full bg-kind-task" />
       <span class={when}>{weekday(dueDay(props.entry.card.due))}</span>
       <span class="min-w-0 flex-1 truncate">{props.entry.card.title}</span>
       <Show when={late()}>

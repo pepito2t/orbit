@@ -2227,7 +2227,7 @@ async fn search_filters_combine_on_one_message() {
 }
 
 #[tokio::test]
-async fn received_mail_counts_the_inbox_only_and_admits_a_sync_that_stops_short() {
+async fn received_mail_counts_archived_mail_and_admits_a_sync_that_stops_short() {
     let (store, account) = setup().await;
     let base = 1_796_634_000;
     let range =
@@ -2257,5 +2257,6 @@ async fn received_mail_counts_the_inbox_only_and_admits_a_sync_that_stops_short(
     sent.outgoing = true;
     ingest(sent).await;
     ingest(in_folder("Trash", 6, "f@x", "f@x", 70)).await;
-    assert_eq!(received().await, Some(2));
+    ingest(in_folder("Archive", 7, "g@x", "g@x", 80)).await;
+    assert_eq!(received().await, Some(3), "a, c and the archived g");
 }

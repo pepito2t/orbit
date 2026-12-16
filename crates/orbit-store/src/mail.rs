@@ -2156,20 +2156,21 @@ impl SqliteMail {
         count(unread)
     }
 
-    /// Incoming messages sent in `[from_ms, to_ms)` and held in an inbox. `None` when the
-    /// stored inbox holds nothing older than `from_ms`: sync may not reach back that far.
+    /// Incoming messages sent in `[from_ms, to_ms)`, filed or archived since included, trash and
+    /// junk left out. `None` when none is older than `from_ms`: sync may not reach that far.
     pub async fn received_between(
         &self,
         from_ms: i64,
         to_ms: i64,
     ) -> Result<Option<u32>, StoreError> {
         let (older, received): (i64, i64) = sqlx::query_as(
-            "SELECT count(DISTINCT CASE WHEN m.sent_at < ?1 THEN m.id END),
-                    count(DISTINCT CASE WHEN m.sent_at >= ?1 AND m.sent_at < ?2 THEN m.id END)
+            "SELECT count(CASE WHEN m.sent_at < ?1 THEN 1 END),
+                    count(CASE WHEN m.sent_at >= ?1 AND m.sent_at < ?2 THEN 1 END)
              FROM mail_messages m
-             JOIN mail_places p ON p.message_id = m.id
-             JOIN mail_folders f ON f.account_id = p.account_id AND f.name = p.folder
-             WHERE f.role = 'inbox' AND m.outgoing = 0",
+             WHERE m.outgoing = 0 AND NOT EXISTS (
+                SELECT 1 FROM mail_places p
+                JOIN mail_folders f ON f.account_id = p.account_id AND f.name = p.folder
+                WHERE p.message_id = m.id AND f.role IN ('trash', 'junk', 'drafts', 'sent'))",
         )
         .bind(from_ms)
         .bind(to_ms)

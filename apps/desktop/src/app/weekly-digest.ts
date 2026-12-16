@@ -55,6 +55,18 @@ const inRange = (event: EventView, range: WeekRange): boolean => {
 export const countMeetings = (events: readonly EventView[], range: WeekRange): number =>
   events.filter((event) => !event.declined && !event.all_day && inRange(event, range)).length;
 
+/** What is left of the week: events under way or still to come, not the days gone by. */
+export function upcomingEvents(events: readonly EventView[], now: Date): EventView[] {
+  const today = localDay(now);
+  const end = localDay(weekRanges(now).current.end);
+  const over = (event: EventView) =>
+    event.all_day
+      ? (event.end_date ?? "") <= today
+      : localDay(new Date(event.end ?? event.start ?? 0)) < today;
+  const left = events.filter((event) => !event.declined && eventDay(event) < end && !over(event));
+  return agendaOrder(left, today);
+}
+
 export async function loadCalendarDigest(now: Date): Promise<CalendarDigest | null> {
   const { last, current } = weekRanges(now);
   const accounts = await commands.calendarAccounts();
@@ -66,14 +78,7 @@ export async function loadCalendarDigest(now: Date): Promise<CalendarDigest | nu
     localDay(current.end),
     null,
   );
-  const kept = events.filter((event) => !event.declined);
-  return {
-    meetings: countMeetings(kept, last),
-    upcoming: agendaOrder(
-      kept.filter((event) => inRange(event, current)),
-      localDay(current.start),
-    ),
-  };
+  return { meetings: countMeetings(events, last), upcoming: upcomingEvents(events, now) };
 }
 
 export async function loadMailDigest(now: Date): Promise<MailGlance | null> {

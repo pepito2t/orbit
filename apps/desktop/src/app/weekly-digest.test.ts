@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { EventView } from "../bindings";
 import { localDay } from "./calendar";
-import { countMeetings, isEmpty, isQuietWeek, weekRanges } from "./weekly-digest";
+import { countMeetings, isEmpty, isQuietWeek, upcomingEvents, weekRanges } from "./weekly-digest";
 
 const days = (range: { start: Date; end: Date }) => [localDay(range.start), localDay(range.end)];
 
@@ -60,6 +60,23 @@ describe("counts", () => {
       event({ start: new Date(2026, 11, 6, 23, 59).toISOString() }),
     ];
     expect(countMeetings(events, last)).toBe(2);
+  });
+
+  it("lists what is left of the week, not the days gone by", () => {
+    const on = (id: string, day: number) =>
+      event({ id, start: new Date(2026, 11, day, 10).toISOString(), end: null });
+    const left = upcomingEvents(
+      [
+        on("mon", 14),
+        on("sun", 20),
+        on("wed", 16),
+        on("next", 21),
+        event({ id: "trip", all_day: true, start_date: "2026-12-14", end_date: "2026-12-18" }),
+        event({ id: "over", all_day: true, start_date: "2026-12-14", end_date: "2026-12-16" }),
+      ],
+      new Date(2026, 11, 16, 12),
+    );
+    expect(left.map((entry) => entry.id)).toEqual(["trip", "wed", "sun"]);
   });
 
   it("tells an empty week from a service that is not connected", () => {
