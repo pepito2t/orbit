@@ -50,6 +50,10 @@ export const FR_SETTINGS_MATCH: Readonly<Record<string, string>> = {
   "Need a hand?": "Besoin d'aide ?",
   "Send the diagnostics with the report. Nothing leaves this computer until you send it.":
     "Joignez les diagnostics au signalement. Rien ne quitte cet ordinateur avant que vous l'envoyiez.",
+  "Orbit keeps a week of logs on this computer. They can name your accounts and files: read them before sharing.":
+    "Orbit garde une semaine de journaux sur cet ordinateur. Ils peuvent nommer vos comptes et vos fichiers : relisez-les avant de les partager.",
+  "Open the logs folder": "Ouvrir le dossier des journaux",
+  "Couldn't open the logs folder.": "Impossible d'ouvrir le dossier des journaux.",
   Diagnostics: "Diagnostics",
   "Up to date": "À jour",
   "Orbit {version} is available": "Orbit {version} est disponible",

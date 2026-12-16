@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 
 use orbit_core::ports::VaultRepository;
-use orbit_core::{Uuid, Vault, VaultFile};
+use orbit_core::{TrashedFile, Uuid, Vault, VaultFile};
 use sqlx::SqlitePool;
 
 use crate::codec::{ids_json, parse_uuid};
@@ -70,6 +70,64 @@ impl SqliteVaults {
         sqlx::query("UPDATE vaults SET path = ? WHERE id = ?")
             .bind(path)
             .bind(id.to_string())
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
+    /// Remembers files just moved to the trash of the vault at `root`.
+    pub async fn record_trashed(
+        &self,
+        root: &str,
+        files: &[TrashedFile],
+        at_ms: i64,
+    ) -> Result<(), StoreError> {
+        let mut transaction = crate::begin_write(&self.pool).await?;
+        for file in files {
+            sqlx::query(
+                "INSERT OR REPLACE INTO note_trash (vault_id, rel_path, modified_ms, size, trashed_at)
+                 SELECT id, ?, ?, ?, ? FROM vaults WHERE path = ?",
+            )
+            .bind(&file.rel_path)
+            .bind(file.modified_ms)
+            .bind(i64::try_from(file.size).unwrap_or(i64::MAX))
+            .bind(at_ms)
+            .bind(root)
+            .execute(&mut *transaction)
+            .await?;
+        }
+        transaction.commit().await?;
+        Ok(())
+    }
+
+    /// The files Orbit trashed in a vault at `before_ms` or earlier.
+    pub async fn trashed_until(
+        &self,
+        vault: Uuid,
+        before_ms: i64,
+    ) -> Result<Vec<TrashedFile>, StoreError> {
+        let rows: Vec<(String, i64, i64)> = sqlx::query_as(
+            "SELECT rel_path, modified_ms, size FROM note_trash
+             WHERE vault_id = ? AND trashed_at <= ? ORDER BY rel_path",
+        )
+        .bind(vault.to_string())
+        .bind(before_ms)
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|(rel_path, modified_ms, size)| TrashedFile {
+                rel_path,
+                modified_ms,
+                size: size.unsigned_abs(),
+            })
+            .collect())
+    }
+
+    pub async fn forget_trashed(&self, vault: Uuid, rel_path: &str) -> Result<(), StoreError> {
+        sqlx::query("DELETE FROM note_trash WHERE vault_id = ? AND rel_path = ?")
+            .bind(vault.to_string())
+            .bind(rel_path)
             .execute(&self.pool)
             .await?;
         Ok(())

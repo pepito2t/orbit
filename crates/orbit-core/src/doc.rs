@@ -86,6 +86,15 @@ pub struct VaultFile {
     pub modified_ms: i64,
 }
 
+/// A file Orbit moved to a vault's `.trash`; date and size tell it from a later one at that path.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TrashedFile {
+    /// Path inside `.trash`, with `/` separators on every OS.
+    pub rel_path: String,
+    pub modified_ms: i64,
+    pub size: u64,
+}
+
 impl VaultFile {
     /// "Projets/Plan.md" → "Plan": the name `[[wikilinks]]` use.
     pub fn stem(&self) -> &str {

@@ -5,7 +5,7 @@
 use std::path::{Path, PathBuf};
 
 use orbit_core::ports::{BlockRepository, VaultRepository};
-use orbit_core::{Uuid, Vault, VaultFile};
+use orbit_core::{OffsetDateTime, Uuid, Vault, VaultFile};
 use orbit_docs::same_file;
 use orbit_store::{workspace, Store};
 use tauri::State;
@@ -231,7 +231,7 @@ pub(crate) async fn move_entry(
 
 /// Where `rel` goes in the vault's `.trash` (Obsidian's), numbered when that name is taken.
 fn trash_target(root: &Path, rel: &str) -> PathBuf {
-    let base = root.join(".trash").join(rel);
+    let base = root.join(orbit_docs::TRASH_DIR).join(rel);
     if !base.exists() {
         return base;
     }
@@ -243,14 +243,6 @@ fn trash_target(root: &Path, rel: &str) -> PathBuf {
         .map(|n| base.with_file_name(format!("{stem} {n}{extension}")))
         .find(|candidate| !candidate.exists())
         .unwrap_or(base)
-}
-
-fn move_to_trash(root: &Path, rel: &str) -> std::io::Result<()> {
-    let target = orbit_docs::resolve_inside(root, &trash_target(root, rel))?;
-    if let Some(parent) = target.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
-    std::fs::rename(root.join(rel), target)
 }
 
 /// Moves a note or a folder to the vault's `.trash`. Its docs are archived and unbound first, so
@@ -279,18 +271,31 @@ pub(crate) async fn trash_entry(
         store.vaults().unbind(file.block_id).await?;
     }
     let rel = path.clone();
-    let moved = tokio::task::spawn_blocking(move || move_to_trash(&root, &rel))
+    let moved = tokio::task::spawn_blocking(move || {
+        orbit_docs::move_to_trash(&root, &root.join(&rel), &trash_target(&root, &rel))
+    })
+    .await
+    .map_err(CommandError::internal)?;
+    let trashed = match moved {
+        Ok(trashed) => trashed,
+        Err(error) => {
+            // Still on disk: its docs go back to how they were.
+            for file in &files {
+                store.vaults().upsert_file(file).await?;
+            }
+            for id in &live {
+                workspace::set_archived(store, *id, false).await?;
+            }
+            return Err(CommandError::from(error));
+        }
+    };
+    let now = OffsetDateTime::now_utc().unix_timestamp() * 1000;
+    if let Err(error) = store
+        .vaults()
+        .record_trashed(&vault.path, &trashed, now)
         .await
-        .map_err(CommandError::internal)?;
-    if let Err(error) = moved {
-        // Still on disk: its docs go back to how they were.
-        for file in &files {
-            store.vaults().upsert_file(file).await?;
-        }
-        for id in &live {
-            workspace::set_archived(store, *id, false).await?;
-        }
-        return Err(CommandError::from(error));
+    {
+        tracing::warn!(%error, "trashed files not recorded: they stay in the trash");
     }
     Ok(())
 }
