@@ -26,6 +26,7 @@ function forgeSubView(place: GitPlace, accounts: readonly SwitchableAccount[]): 
   }
   if (place.kind === "review") return place.from ? forgeSubView(place.from, accounts) : null;
   if (place.kind === "inbox") {
+    if (place.repo) return t(INBOX_LABEL);
     if (place.forgeRepo) return place.forgeRepo;
     if (accounts.length > 1 && activeForgeAccount(accounts) === null) return t("All accounts");
     const involvement = place.involvement && INVOLVEMENT_LABELS[place.involvement];

@@ -87,6 +87,13 @@ impl Client {
         }
     }
 
+    pub(crate) async fn open_items(&self, repo: &str) -> Result<Vec<ForgeItem>, ForgeError> {
+        match &self.forge {
+            Forge::GitHub(client) => client.open_items(repo).await,
+            Forge::GitLab(client) => client.open_items(repo).await,
+        }
+    }
+
     async fn repos(&self) -> Result<Vec<String>, ForgeError> {
         match &self.forge {
             Forge::GitHub(client) => client.repos().await,

@@ -134,11 +134,11 @@ describe("ForgeView", () => {
       if (command === "forge_inbox") return [item];
       return null;
     });
-    setGitPlace({ kind: "inbox", repos: ["orbit/app"] });
+    setGitPlace({ kind: "inbox", involvement: "review_requested" });
     render(() => <ForgeView paneIndex={0} focused={false} />);
     const list = await screen.findByRole("listbox", { name: "Pull requests & issues" });
     await waitFor(() => expect(list.textContent).toContain("To review"));
-    const from = { kind: "inbox", repos: ["orbit/app"] };
+    const from = { kind: "inbox", involvement: "review_requested" };
 
     fireEvent.keyDown(list, { key: "Enter" });
     expect(gitPlace()).toEqual({ kind: "review", id: "b12", tab: "conversation", from });
@@ -189,6 +189,42 @@ describe("ForgeView", () => {
     const repoList = await screen.findByRole("listbox");
     await waitFor(() => expect(repoList.textContent).toContain("bug · sync"));
     expect(screen.getByRole("heading", { name: "orbit/app" })).toBeTruthy();
+  });
+
+  it("lists every open item of a repo, by kind, and opens one nobody opened yet", async () => {
+    const calls: unknown[] = [];
+    mockIPC((command, args) => {
+      calls.push([command, args]);
+      if (command === "forge_accounts") return [];
+      if (command === "forge_repo_items")
+        return [
+          { ...item, in_inbox: false },
+          { ...item, block_id: "b3", number: 3, kind: "issue", title: "Bug", in_inbox: false },
+        ];
+      if (command === "keep_forge_item") return "b3";
+      return null;
+    });
+    const from = { kind: "inbox", repo: "/r/orbit" } as const;
+    setGitPlace(from);
+    render(() => <ForgeView paneIndex={0} focused={false} filter={from} />);
+    const list = await screen.findByRole("listbox");
+    await waitFor(() => expect(list.textContent).toContain("Bug"));
+    expect(calls).not.toContainEqual(["forge_inbox", expect.anything()]);
+
+    fireEvent.click(screen.getByRole("button", { name: /^Pull requests/ }));
+    expect(list.textContent).not.toContain("Bug");
+    fireEvent.click(screen.getByRole("button", { name: /^Issues/ }));
+    expect(list.textContent).not.toContain("Sync des coffres");
+
+    fireEvent.click(within(list).getByText("Bug"));
+    await waitFor(() =>
+      expect(gitPlace()).toEqual({ kind: "review", id: "b3", tab: "conversation", from }),
+    );
+    expect(calls).toContainEqual([
+      "keep_forge_item",
+      { repo: "/r/orbit", kind: "issue", number: 3 },
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: /^All/ }));
   });
 
   it("beside a review, opens the item the cursor moves to", async () => {

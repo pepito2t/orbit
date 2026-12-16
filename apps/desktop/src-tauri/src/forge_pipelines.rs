@@ -177,28 +177,37 @@ fn pick<'a>(
     })
 }
 
-async fn repo_client(
+/// The forge account a repository belongs to, and its project path there.
+pub(crate) async fn repo_account(
     store: &Store,
-    secrets: &MailSecrets,
     repo: &str,
-) -> Result<(Client, String), CommandError> {
+) -> Result<(ForgeAccount, String), CommandError> {
     let path = registered(store, repo).await?;
     let remotes = with_repo(path, |repo| repo.remote_urls()).await?;
     let accounts = store.forge().accounts().await?;
     let (account, project) = pick(&remotes, &accounts).ok_or_else(|| {
         CommandError::invalid("No GitHub or GitLab account in Orbit matches this repo's remotes.")
     })?;
-    Ok((account_client(secrets, account).await?, project))
+    Ok((account.clone(), project))
+}
+
+async fn repo_client(
+    store: &Store,
+    secrets: &MailSecrets,
+    repo: &str,
+) -> Result<(Client, String), CommandError> {
+    let (account, project) = repo_account(store, repo).await?;
+    Ok((account_client(secrets, &account).await?, project))
 }
 
 /// Ids come from TypeScript numbers: whole and positive, or not an id.
-fn forge_id(value: f64) -> Result<i64, CommandError> {
+pub(crate) fn forge_id(value: f64) -> Result<i64, CommandError> {
     const MAX_SAFE: f64 = 9_007_199_254_740_991.0;
     if value.fract() == 0.0 && (1.0..=MAX_SAFE).contains(&value) {
         // Whole and below 2^53: the cast is exact.
         Ok(value as i64)
     } else {
-        Err(CommandError::invalid("Unknown pipeline or job."))
+        Err(CommandError::invalid("Unknown number."))
     }
 }
 

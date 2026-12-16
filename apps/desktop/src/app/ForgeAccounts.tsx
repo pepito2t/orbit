@@ -416,7 +416,7 @@ export function ForgeAccounts(props: { only?: ForgeKind }): JSX.Element {
       </For>
       <p class="text-meta text-muted">
         {t(
-          "Only the PRs and issues that concern you become blocks; Orbit only comments when you ask it to.",
+          "Only the PRs and issues that concern you, or that you open, become blocks; Orbit only comments when you ask it to.",
         )}
       </p>
       <Show when={accounts().length > 0}>

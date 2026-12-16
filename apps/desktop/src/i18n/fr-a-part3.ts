@@ -363,8 +363,12 @@ export const PART3: Readonly<Record<string, string>> = {
   Cancel: "Annuler",
   "Checking…": "Vérification…",
   Connect: "Connecter",
-  "Only the PRs and issues that concern you become blocks; Orbit only comments when you ask it to.":
-    "Seules les PR et issues qui te concernent deviennent des blocks ; Orbit ne commente que quand tu le demandes.",
+  "Merge requests & issues": "Merge requests et issues",
+  "Merge requests": "Merge requests",
+  "Nothing open here.": "Rien d'ouvert ici.",
+  "Couldn't open this item.": "Impossible d'ouvrir cet élément.",
+  "Only the PRs and issues that concern you, or that you open, become blocks; Orbit only comments when you ask it to.":
+    "Seules les PR et issues qui te concernent, ou que tu ouvres, deviennent des blocks ; Orbit ne commente que quand tu le demandes.",
   "Comment posted": "Commentaire publié",
   "Couldn't post the comment.": "Commentaire non publié.",
   "Pull request": "Pull request",

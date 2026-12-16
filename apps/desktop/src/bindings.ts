@@ -527,6 +527,13 @@ export const commands = {
 	forgeSetDraft: (id: string, draft: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("forge_set_draft", { id, draft }, options),
 	/**  Re-runs the failed CI of the pull request's head; how many runs / pipelines it restarted. */
 	forgeRerunCi: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<number>("forge_rerun_ci", { id }, options),
+	/**  Every open issue and pull request of a local repository's project, last updated first. */
+	forgeRepoItems: (repo: string, options?: InvokeOptions) => __TAURI_INVOKE<ForgeItemView_Serialize[]>("forge_repo_items", { repo }, options),
+	/**
+	 *  Makes one item of a repository's list openable: recorded unless it already is. Returns its
+	 *  block.
+	 */
+	keepForgeItem: (repo: string, kind: string, number: number | null, options?: InvokeOptions) => __TAURI_INVOKE<string>("keep_forge_item", { repo, kind, number }, options),
 	/**  The repository's recent pipelines (GitHub Actions workflow runs), newest first. */
 	forgePipelines: (repo: string, options?: InvokeOptions) => __TAURI_INVOKE<PipelinesView_Serialize>("forge_pipelines", { repo }, options),
 	forgePipelineJobs: (repo: string, pipeline: number | null, options?: InvokeOptions) => __TAURI_INVOKE<JobView_Serialize[]>("forge_pipeline_jobs", { repo, pipeline }, options),

@@ -98,6 +98,8 @@ function mockGit(
   mockIPC((command, args) => {
     calls.push([command, args]);
     if (command === "forge_inbox") return forge.inbox;
+    if (command === "forge_repo_items")
+      return forge.inbox.filter((item) => item.repo === "orbit/app");
     if (command === "forge_accounts") return forge.accounts;
     if (command === "git_repos") return repos;
     if (command === "git_status") {
@@ -169,7 +171,7 @@ describe("Forges module", () => {
     mockGit();
     renderModule();
     const sidebar = await screen.findByRole("listbox", { name: "Forges and repos" });
-    setGitPlace({ kind: "inbox", repos: ["acme/orbit"] });
+    setGitPlace({ kind: "inbox", repo: "/r/orbit" });
     await waitFor(() => expect(sidebar.textContent).toContain("History"));
     expect(sidebar.textContent).not.toContain("To review");
 

@@ -390,36 +390,8 @@ impl GitLab {
                 if items.iter().any(|(known, _)| known.url == wire.web_url) {
                     continue;
                 }
-                let state = match (wire.draft, wire.state.as_str()) {
-                    (true, _) => "draft".to_owned(),
-                    (_, "opened") => "open".to_owned(),
-                    (_, other) => other.to_owned(),
-                };
-                items.push((
-                    ForgeItem {
-                        kind,
-                        repo: repo_of(&wire.web_url, &self.api),
-                        number: wire.iid,
-                        title: wire.title,
-                        state,
-                        url: wire.web_url,
-                        author_avatar: wire
-                            .author
-                            .as_ref()
-                            .and_then(|author| author.avatar_url.clone()),
-                        author: wire
-                            .author
-                            .map(|author| author.username)
-                            .unwrap_or_default(),
-                        updated_at: parse_time(&wire.updated_at)?,
-                        involvement,
-                        ci: None,
-                        additions: None,
-                        deletions: None,
-                        labels: wire.labels,
-                    },
-                    wire.project_id,
-                ));
+                let project = wire.project_id;
+                items.push((self.open_item(wire, kind, involvement)?, project));
             }
         }
         items.sort_by_key(|(item, _)| std::cmp::Reverse(item.updated_at));
@@ -440,6 +412,68 @@ impl GitLab {
             items: items.into_iter().map(|(item, _)| item).collect(),
             complete,
         })
+    }
+
+    fn open_item(
+        &self,
+        wire: WireItem,
+        kind: ItemKind,
+        involvement: Involvement,
+    ) -> Result<ForgeItem, ForgeError> {
+        let state = match (wire.draft, wire.state.as_str()) {
+            (true, _) => "draft".to_owned(),
+            (_, "opened") => "open".to_owned(),
+            (_, other) => other.to_owned(),
+        };
+        Ok(ForgeItem {
+            kind,
+            repo: repo_of(&wire.web_url, &self.api),
+            number: wire.iid,
+            title: wire.title,
+            state,
+            url: wire.web_url,
+            author_avatar: wire
+                .author
+                .as_ref()
+                .and_then(|author| author.avatar_url.clone()),
+            author: wire
+                .author
+                .map(|author| author.username)
+                .unwrap_or_default(),
+            updated_at: parse_time(&wire.updated_at)?,
+            involvement,
+            ci: None,
+            additions: None,
+            deletions: None,
+            labels: wire.labels,
+        })
+    }
+
+    /// Every open merge request and issue of a project, last updated first (500 of each at
+    /// most). Their pipeline and line counts stay unknown: reading them takes requests each.
+    pub async fn open_items(&self, repo: &str) -> Result<Vec<ForgeItem>, ForgeError> {
+        let list = |kind| {
+            format!(
+                "/projects/{}/{}?state=opened&scope=all&order_by=updated_at",
+                project_segment(repo),
+                collection(kind)
+            )
+        };
+        let (merge_requests, _) = self.list(&list(ItemKind::PullRequest)).await?;
+        // A project may have its issues turned off: GitLab then refuses the list.
+        let issues = optional_ci(self.list(&list(ItemKind::Issue)).await.map(Some))?
+            .map_or_else(Vec::new, |(issues, _)| issues);
+        let mut items = Vec::new();
+        for (kind, found) in [
+            (ItemKind::PullRequest, merge_requests),
+            (ItemKind::Issue, issues),
+        ] {
+            for wire in found {
+                items.push(self.open_item(wire, kind, Involvement::Mentioned)?);
+            }
+        }
+        items.sort_by_key(|item| std::cmp::Reverse(item.updated_at));
+        Ok(items)
     }
 
     async fn pipeline(&self, project: i64, iid: i64) -> Result<Option<CiState>, ForgeError> {
