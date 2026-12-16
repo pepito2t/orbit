@@ -35,8 +35,11 @@ use tokio::sync::Notify;
 
 use crate::changes::mark_seen;
 use crate::error::CommandError;
+use crate::microsoft;
 use crate::notifications::{self, Notice, NoticeData, NotificationKind, NotificationSettings};
-use credentials::{credential_for, GoogleState, AUTH_GOOGLE, AUTH_PASSWORD};
+use credentials::{
+    credential_for, graph_token, GoogleState, AUTH_GOOGLE, AUTH_MICROSOFT, AUTH_PASSWORD,
+};
 use secrets::Secrets;
 use sync::{fetch_missing_bodies, server_config, sync_folders, sync_inbox, NewMail};
 
@@ -177,10 +180,28 @@ pub(crate) fn describe(error: &MailError) -> String {
         MailError::Connect { host, port, .. } => format!("Server unreachable ({host}:{port})."),
         MailError::Tls(_) => "Encrypted connection failed (TLS).".into(),
         MailError::PlainTextRefused(_) => "Unencrypted connection refused.".into(),
-        MailError::Smtp(_) => "The outgoing server (SMTP) refused the connection.".into(),
+        MailError::Smtp(_) | MailError::SmtpLogin(_) => {
+            "The outgoing server (SMTP) refused the connection.".into()
+        }
         MailError::Build(message) => format!("Invalid message: {message}"),
         MailError::TooLarge => ATTACHMENTS_TOO_LARGE.into(),
         MailError::Imap(_) | MailError::Unsupported(_) => "IMAP server error.".into(),
+    }
+}
+
+/// `describe`, for an account's sync. A Microsoft mailbox refuses a good token when IMAP is off,
+/// which it is by default on Outlook.com.
+fn describe_sync(account: &MailAccount, error: &MailError) -> String {
+    let refused = match error {
+        MailError::Login(_) => true,
+        // Exchange may take the login, then answer "User is authenticated but not connected".
+        MailError::Imap(error) => error.to_string().contains("not connected"),
+        _ => false,
+    };
+    if refused && account.auth == AUTH_MICROSOFT {
+        "Outlook refused IMAP: turn on \"Let devices and apps use IMAP\" in Outlook.com (Settings › Mail › Forwarding and IMAP), or ask your administrator.".into()
+    } else {
+        describe(error)
     }
 }
 
@@ -226,11 +247,11 @@ async fn sync_all(
                     }
                     Ok(Err(sync::SyncError::Mail(error))) => {
                         tracing::warn!(%error, account = %account.id, "mail sync failed");
-                        if matches!(error, MailError::Login(_)) && account.auth == AUTH_GOOGLE {
-                            // A token Google no longer accepts: get a fresh one next time.
+                        if matches!(error, MailError::Login(_)) {
+                            // A token the server no longer accepts: get a fresh one next time.
                             google_state.forget(account.id);
                         }
-                        Some(describe(&error))
+                        Some(describe_sync(&account, &error))
                     }
                     Ok(Err(sync::SyncError::Store(error))) => {
                         tracing::error!(%error, "mail sync could not store mail");
@@ -503,7 +524,7 @@ pub struct MailAccountView {
     pub email: String,
     /// Signed in with Google (OAuth) rather than an app password.
     pub google: bool,
-    /// "google", "icloud", "imap" or "caldav".
+    /// "google", "microsoft", "icloud", "imap" or "caldav".
     pub provider: String,
     /// False for a calendar-only account.
     pub has_mail: bool,
@@ -827,8 +848,9 @@ pub async fn add_mail_account(
         has_mail: true,
         caldav: None,
     };
-    // Before any login: a password must never reach the server of a Google-connected address.
-    crate::providers::existing_without_google(&store, &account.email).await?;
+    // Before any login: a password must never reach the server of an address that signs in with
+    // Google or Microsoft.
+    crate::providers::existing_with_password(&store, &account.email).await?;
     let credential = Credential::Password(input.password.clone());
     let imap = server_config(&account.imap, &account.username, &credential);
     let mut session = connect(&imap)
@@ -1259,13 +1281,10 @@ async fn deliver(
     attachments: Vec<OutgoingFile>,
 ) -> Result<Option<Uuid>, CommandError> {
     let account = store.mail().account(draft.account_id).await?;
-    let credential = credential_for(store, secrets, google_state, &account)
-        .await
-        .map_err(CommandError::invalid)?;
     let outgoing = compose(store, &account, draft, attachments).await?;
     let (message, raw) =
         build_message(&outgoing).map_err(|error| CommandError::invalid(describe(&error)))?;
-    let thread = send_and_file(store, &account, &credential, message, &raw).await?;
+    let thread = send_and_file(store, secrets, google_state, &account, message, &raw).await?;
     if let Err(error) = after_sending(store, draft.reply_to, draft.from_draft).await {
         tracing::warn!(%error, "answered flag or draft cleanup not recorded");
     }
@@ -1273,24 +1292,83 @@ async fn deliver(
     Ok(thread)
 }
 
+/// Whether someone gets this message without being named in it.
+fn has_bcc(message: &orbit_mail::Message, raw: &[u8]) -> bool {
+    let Some(parsed) = parse_message(raw) else {
+        return true;
+    };
+    message.envelope().to().iter().any(|recipient| {
+        let recipient: &str = recipient.as_ref();
+        !parsed
+            .to
+            .iter()
+            .chain(&parsed.cc)
+            .any(|named| named.address.eq_ignore_ascii_case(recipient))
+    })
+}
+
+/// Sends with SMTP, or through Microsoft Graph when a Microsoft mailbox has SMTP turned off
+/// (common on work tenants): the login was refused, so nothing has gone yet.
+async fn send_now(
+    store: &Store,
+    secrets: &dyn Secrets,
+    google_state: &GoogleState,
+    account: &MailAccount,
+    message: orbit_mail::Message,
+    raw: &[u8],
+) -> Result<(), CommandError> {
+    let credential = credential_for(store, secrets, google_state, account)
+        .await
+        .map_err(CommandError::invalid)?;
+    let bcc = has_bcc(&message, raw);
+    let smtp = server_config(
+        &account.smtp,
+        crate::providers::smtp_username(account),
+        &credential,
+    );
+    match send(&smtp, message).await {
+        Ok(()) => Ok(()),
+        Err(MailError::SmtpLogin(refusal)) if account.auth == AUTH_MICROSOFT => {
+            tracing::info!(%refusal, "SMTP refused, sending through Microsoft Graph");
+            if !microsoft::graph_can_send(raw, bcc) {
+                return Err(CommandError::invalid("Outgoing mail (SMTP) is turned off for this mailbox: send without Bcc or large files, or ask your administrator to allow Authenticated SMTP."));
+            }
+            let token = graph_token(store, secrets, google_state, account)
+                .await
+                .map_err(CommandError::invalid)?;
+            microsoft::send_mail(&google_state.microsoft, &token, raw)
+                .await
+                .map_err(|error| {
+                    tracing::warn!(%error, "Microsoft Graph did not take the message");
+                    CommandError::invalid(match error {
+                        // It may have gone: the answer was lost.
+                        crate::oauth::OAuthError::Network(_) => {
+                            "Microsoft didn't answer: look in Sent before sending again."
+                        }
+                        _ => "Microsoft refused to send this message.",
+                    })
+                })
+        }
+        Err(error) => Err(CommandError::invalid(describe(&error))),
+    }
+}
+
 /// Sends a built message, shows it in its conversation and files a copy in Sent.
 async fn send_and_file(
     store: &Store,
+    secrets: &dyn Secrets,
+    google_state: &GoogleState,
     account: &MailAccount,
-    credential: &Credential,
     message: orbit_mail::Message,
     raw: &[u8],
 ) -> Result<Option<Uuid>, CommandError> {
-    send(
-        &server_config(
-            &account.smtp,
-            crate::providers::smtp_username(account),
-            credential,
-        ),
-        message,
-    )
-    .await
-    .map_err(|error| CommandError::invalid(describe(&error)))?;
+    send_now(store, secrets, google_state, account, message, raw).await?;
+    if account.auth == AUTH_MICROSOFT {
+        // Microsoft gives the message another Message-ID: a copy stored now would never match
+        // the one in Sent, and would show twice. The next pass brings that one.
+        kick();
+        return Ok(None);
+    }
 
     // Sent for real from here: a local failure must not tell the user to send it again.
     let thread = match file_sent_mail(store, account, raw).await {

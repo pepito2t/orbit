@@ -18,6 +18,16 @@ Orbit talks to Google directly from your computer. Your mail and events are stor
 
 Orbit's use and transfer of information received from Google APIs adheres to the [Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy), including the Limited Use requirements.
 
+## Microsoft account data
+
+When you connect an Outlook.com or Microsoft 365 account, Orbit asks for:
+
+- **Mail** (`IMAP.AccessAsUser.All`, `SMTP.Send`, `Mail.Send`): to read, send and file your mail. `Mail.Send` is used when your mailbox does not accept SMTP.
+- **Calendar** (`Calendars.ReadWrite`): to show your events, create and change them, and answer invitations.
+- **Your email address and basic profile** (`openid`, `email`, `profile`), and lasting access (`offline_access`): to show which account is connected and stay signed in.
+
+Orbit talks to Microsoft directly from your computer, under the same rules: mail and events are stored on your computer only, and the sign-in tokens in your operating system's keychain.
+
 ## What leaves your computer
 
 Always:
@@ -44,7 +54,7 @@ When you use it:
 
 ## Removing your data
 
-Disconnect an account in Settings › Apps to delete its tokens and local data. Turning Drive off stops Orbit from reading Drive at once; Google keeps the permission until you reconnect the account without it or revoke Orbit's access. You can revoke Orbit's access at any time at <https://myaccount.google.com/permissions>. Uninstalling Orbit and deleting its data folder removes everything.
+Disconnect an account in Settings › Apps to delete its tokens and local data. Turning Drive off stops Orbit from reading Drive at once; Google keeps the permission until you reconnect the account without it or revoke Orbit's access. You can revoke Orbit's access at any time at <https://myaccount.google.com/permissions> for Google, <https://account.live.com/consent/Manage> for a personal Microsoft account and <https://myapps.microsoft.com> for a work one. Uninstalling Orbit and deleting its data folder removes everything.
 
 ## Contact
 

@@ -792,8 +792,8 @@ mod tests {
     use serde_json::json;
 
     use super::*;
-    use crate::google::AccessToken;
     use crate::mail::secrets::MemorySecrets;
+    use crate::oauth::AccessToken;
 
     /// A Drive where "work-token" and "home-token" are good and anything else has expired.
     async fn fake_drive() -> String {

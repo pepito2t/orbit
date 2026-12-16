@@ -105,6 +105,9 @@ pub enum MailError {
     TooLarge,
     #[error("sending failed: {0}")]
     Smtp(String),
+    /// The outgoing server refused the login (535): nothing was sent.
+    #[error("outgoing login refused: {0}")]
+    SmtpLogin(String),
     #[error("not supported by this server: {0}")]
     Unsupported(String),
 }

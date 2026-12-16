@@ -52,6 +52,7 @@ const event = (overrides: Partial<EventView> = {}): EventView => ({
   private: false,
   repeat: null,
   google: true,
+  microsoft: false,
   can_respond: true,
   ...overrides,
 });

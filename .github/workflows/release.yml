@@ -49,13 +49,14 @@ jobs:
             exit 1
           fi
       # A wrong value only shows when a user signs in, so check the shape before building.
-      - name: GitHub, GitLab and Google clients look like ones
+      - name: GitHub, GitLab, Google and Microsoft clients look like ones
         shell: bash
         env:
           ORBIT_GITHUB_CLIENT_ID: ${{ secrets.ORBIT_GITHUB_CLIENT_ID }}
           ORBIT_GITLAB_CLIENT_ID: ${{ secrets.ORBIT_GITLAB_CLIENT_ID }}
           ORBIT_GOOGLE_CLIENT_ID: ${{ secrets.ORBIT_GOOGLE_CLIENT_ID }}
           ORBIT_GOOGLE_CLIENT_SECRET: ${{ secrets.ORBIT_GOOGLE_CLIENT_SECRET }}
+          ORBIT_MICROSOFT_CLIENT_ID: ${{ secrets.ORBIT_MICROSOFT_CLIENT_ID }}
         run: |
           for name in ORBIT_GOOGLE_CLIENT_ID ORBIT_GOOGLE_CLIENT_SECRET; do
             if [[ -z "${!name}" ]]; then
@@ -72,6 +73,13 @@ jobs:
             echo "::warning::ORBIT_GITLAB_CLIENT_ID is not set: this release has no one-click GitLab sign-in (docs/RELEASING.md)"
           elif [[ "$ORBIT_GITLAB_CLIENT_ID" =~ [[:space:]] ]]; then
             echo "::error::ORBIT_GITLAB_CLIENT_ID contains whitespace: paste the Application ID alone (docs/RELEASING.md)"
+            exit 1
+          fi
+          # Optional: without it, Outlook stays "Soon".
+          if [[ -z "$ORBIT_MICROSOFT_CLIENT_ID" ]]; then
+            echo "::warning::ORBIT_MICROSOFT_CLIENT_ID is not set: Outlook stays \"Soon\" in this release (docs/MICROSOFT.md)"
+          elif [[ ! "$ORBIT_MICROSOFT_CLIENT_ID" =~ ^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$ ]]; then
+            echo "::error::ORBIT_MICROSOFT_CLIENT_ID is not an application (client) ID: set it again, or delete it (docs/MICROSOFT.md)"
             exit 1
           fi
       # A draft until every platform is uploaded: releases/latest (what the updater and users
@@ -155,6 +163,8 @@ jobs:
           # Orbit's Google "Desktop app" client, read at compile time (docs/GOOGLE.md).
           ORBIT_GOOGLE_CLIENT_ID: ${{ secrets.ORBIT_GOOGLE_CLIENT_ID }}
           ORBIT_GOOGLE_CLIENT_SECRET: ${{ secrets.ORBIT_GOOGLE_CLIENT_SECRET }}
+          # Orbit's Microsoft application, for Outlook accounts (docs/MICROSOFT.md).
+          ORBIT_MICROSOFT_CLIENT_ID: ${{ secrets.ORBIT_MICROSOFT_CLIENT_ID }}
           # Orbit's GitHub OAuth App, for "Sign in with GitHub" (docs/RELEASING.md).
           ORBIT_GITHUB_CLIENT_ID: ${{ secrets.ORBIT_GITHUB_CLIENT_ID }}
           # Orbit's gitlab.com application, for "+ GitLab account" in one click (docs/RELEASING.md).

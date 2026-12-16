@@ -376,7 +376,14 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
         { label: t("Details"), run: () => showDetail(event) },
         ...(event.editable ? [{ label: t("Edit"), run: () => edit(event) }] : []),
         { label: t("Meeting notes"), run: () => openEventNotes(event) },
-        ...(link ? [{ label: t("Open in Google Calendar"), run: () => openExternal(link) }] : []),
+        ...(link
+          ? [
+              {
+                label: event.microsoft ? t("Open in Outlook") : t("Open in Google Calendar"),
+                run: () => openExternal(link),
+              },
+            ]
+          : []),
       ],
       canRespond
         ? (["accepted", "tentative", "declined"] as const).map((answer) => ({
@@ -753,7 +760,10 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
             </button>
           </fieldset>
         </Show>
-        <Show when={(toDelete()?.attendees.length ?? 0) > 0}>
+        <Show when={(toDelete()?.attendees.length ?? 0) > 0 && toDelete()?.microsoft}>
+          <p class="mb-3 text-sm text-muted">{t("Outlook tells the guests it is cancelled.")}</p>
+        </Show>
+        <Show when={(toDelete()?.attendees.length ?? 0) > 0 && !toDelete()?.microsoft}>
           <label class="mb-3 flex items-center gap-2 text-sm">
             <input
               type="checkbox"

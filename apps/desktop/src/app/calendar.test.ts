@@ -47,6 +47,7 @@ const event = (overrides: Partial<EventView>): EventView => ({
   private: false,
   repeat: null,
   google: true,
+  microsoft: false,
   can_respond: true,
   ...overrides,
 });
@@ -194,9 +195,10 @@ describe("caldavServerFor", () => {
 });
 
 describe("calendarProviderOf", () => {
-  it("sends Google and iCloud addresses to their own buttons", () => {
+  it("sends Google, Outlook and iCloud addresses to their own buttons", () => {
     expect(calendarProviderOf("Me@Gmail.com")).toBe("google");
     expect(calendarProviderOf("me@me.com")).toBe("icloud");
+    expect(calendarProviderOf("me@hotmail.co.uk")).toBe("microsoft");
     expect(calendarProviderOf("me@ikmail.com")).toBe("caldav");
   });
 

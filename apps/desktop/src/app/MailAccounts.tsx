@@ -11,10 +11,11 @@ import {
 import { t } from "../i18n";
 import { writeSetting } from "../settings/settings-file";
 import { Avatar } from "../ui/Avatar";
+import { Chip } from "../ui/Chip";
 import { Spinner } from "../ui/Feedback";
 import { field, NO_TEXT_ASSIST, smallButton, switchInput } from "../ui/inputs";
 import { dataVersion, notifyDataChanged, ready } from "./blocks";
-import { domainOf } from "./calendar";
+import { domainOf, isOutlook } from "./calendar";
 import { errorMessage } from "./errors";
 import { GuideLauncher } from "./Guide";
 import { openExternal } from "./links";
@@ -31,7 +32,14 @@ const cancelButton =
 /** Where Apple lists app-specific passwords (Sign-In and Security). */
 export const APPLE_APP_PASSWORDS = "https://appleid.apple.com/account/manage";
 
-const PROVIDER_LABELS: Record<string, string> = { google: "Google", icloud: "iCloud" };
+/** How to register one's own Microsoft application. */
+const MICROSOFT_GUIDE = "https://github.com/pepito2t/orbit/blob/main/docs/MICROSOFT.md";
+
+const PROVIDER_LABELS: Record<string, string> = {
+  google: "Google",
+  microsoft: "Outlook",
+  icloud: "iCloud",
+};
 
 /** Plain text is allowed to this machine only (a local bridge); the backend enforces it too. */
 const isLocal = (host: string) => ["localhost", "127.0.0.1", "::1"].includes(host.trim());
@@ -74,7 +82,7 @@ export function focusSoon(selector: string): void {
   queueMicrotask(() => document.querySelector<HTMLInputElement>(selector)?.focus());
 }
 
-/** A small "Google" / "iCloud" tag next to an address. */
+/** A small "Google" / "Outlook" / "iCloud" tag next to an address. */
 export function ProviderBadge(props: { provider: string }): JSX.Element {
   return (
     <Show when={PROVIDER_LABELS[props.provider]}>
@@ -85,7 +93,7 @@ export function ProviderBadge(props: { provider: string }): JSX.Element {
   );
 }
 
-/** Settings › Apps › Mail: Google, iCloud or any IMAP server. Secrets go to the keychain only. */
+/** Settings › Apps › Mail: Google, Outlook, iCloud or any IMAP server. Secrets go to the keychain only. */
 export function MailAccounts(): JSX.Element {
   const [all] = createResource(dataVersion, () => commands.mailAccounts());
   const accounts = () => ready(all) ?? [];
@@ -139,6 +147,13 @@ export function MailAccounts(): JSX.Element {
                     onError={setError}
                     email={account.email}
                     small
+                  />
+                </Show>
+                <Show when={account.provider === "microsoft" && account.last_error}>
+                  <MicrosoftButton
+                    label={t("Reconnect")}
+                    onError={setError}
+                    email={account.email}
                   />
                 </Show>
                 <Show
@@ -199,6 +214,7 @@ export function MailAccounts(): JSX.Element {
         <h3 class="text-meta text-muted">{t("Add an account")}</h3>
         <div class="flex flex-wrap items-center gap-2">
           <GoogleButton label={t("Sign in with Google")} onError={setError} />
+          <MicrosoftButton label="+ Outlook" onError={setError} />
           <button type="button" class={smallButton} onClick={() => setAdding("icloud")}>
             + iCloud
           </button>
@@ -219,6 +235,7 @@ export function MailAccounts(): JSX.Element {
         <OtherMailForm onClose={() => setAdding(null)} />
       </Show>
       <GoogleAdvanced />
+      <MicrosoftAdvanced />
       <label class="flex items-center gap-2 text-row">
         {t("Undo send")}
         <select
@@ -253,10 +270,66 @@ export function MailAccounts(): JSX.Element {
       </p>
       <p class="text-meta text-muted">
         {t(
-          "Passwords and Google tokens stay in your system keychain. Mail is never sent through MCP; an agent reads it only with the AI providers you allow.",
+          "Passwords and sign-in tokens stay in your system keychain. Mail is never sent through MCP; an agent reads it only with the AI providers you allow.",
         )}
       </p>
     </section>
+  );
+}
+
+/** A button that signs in in the browser, with a way to cancel while it waits. */
+function BrowserSignIn(props: {
+  label: string;
+  small?: boolean;
+  waitingText: string;
+  signIn: () => Promise<unknown>;
+  doneText: string;
+  failedText: string;
+  onError: (message: string | null) => void;
+}): JSX.Element {
+  const [waiting, setWaiting] = createSignal(false);
+  const connect = async () => {
+    setWaiting(true);
+    props.onError(null);
+    try {
+      await props.signIn();
+      notifyDataChanged();
+      showSuccess(props.doneText);
+    } catch (failure) {
+      console.error("browser sign-in failed", failure);
+      props.onError(errorMessage(failure, props.failedText));
+    } finally {
+      setWaiting(false);
+    }
+  };
+  return (
+    <Show
+      when={waiting()}
+      fallback={
+        <button
+          type="button"
+          onClick={() => void connect()}
+          class={props.small ? smallButton : primaryButton}
+        >
+          {props.label}
+        </button>
+      }
+    >
+      <span class="flex items-center gap-2 text-meta text-muted">
+        {props.waitingText}
+        <button
+          type="button"
+          class={smallButton}
+          onClick={() =>
+            commands
+              .cancelGoogleSignIn()
+              .catch((failure: unknown) => console.error("cancel failed", failure))
+          }
+        >
+          {t("Cancel")}
+        </button>
+      </span>
+    </Show>
   );
 }
 
@@ -270,27 +343,10 @@ export function GoogleButton(props: {
   /** This account's id: signs it in again with Drive added. */
   driveFor?: string;
 }): JSX.Element {
-  const [waiting, setWaiting] = createSignal(false);
   const [client] = createResource(dataVersion, () => commands.googleClientSettings());
   const unavailable = () => {
     const current = ready(client);
     return !!current && !current.builtin && !(current.client_id && current.has_secret);
-  };
-
-  const connect = async () => {
-    setWaiting(true);
-    props.onError(null);
-    try {
-      if (props.driveFor) await commands.turnOnDrive(props.driveFor);
-      else await commands.connectGoogle(props.email ?? null);
-      notifyDataChanged();
-      showSuccess(props.driveFor ? t("Drive turned on") : t("Account connected"));
-    } catch (failure) {
-      console.error("connect_google failed", failure);
-      props.onError(errorMessage(failure, t("Google sign-in failed.")));
-    } finally {
-      setWaiting(false);
-    }
   };
 
   return (
@@ -304,33 +360,131 @@ export function GoogleButton(props: {
         </p>
       }
     >
-      <Show
-        when={waiting()}
-        fallback={
-          <button
-            type="button"
-            onClick={() => void connect()}
-            class={props.small ? smallButton : primaryButton}
-          >
-            {props.label}
-          </button>
+      <BrowserSignIn
+        label={props.label}
+        small={props.small}
+        waitingText={t("Waiting for Google in your browser…")}
+        signIn={() =>
+          props.driveFor
+            ? commands.turnOnDrive(props.driveFor)
+            : commands.connectGoogle(props.email ?? null)
         }
-      >
-        <span class="flex items-center gap-2 text-meta text-muted">
-          {t("Waiting for Google in your browser…")}
-          <button
-            type="button"
-            class={smallButton}
-            onClick={() =>
-              commands
-                .cancelGoogleSignIn()
-                .catch((failure: unknown) => console.error("cancel failed", failure))
-            }
+        doneText={props.driveFor ? t("Drive turned on") : t("Account connected")}
+        failedText={t("Google sign-in failed.")}
+        onError={props.onError}
+      />
+    </Show>
+  );
+}
+
+/**
+ * Outlook.com and Microsoft 365, mail and calendar at once. "Soon" in a build without Orbit's
+ * Microsoft application, unless the user set their own (Advanced).
+ */
+export function MicrosoftButton(props: {
+  label: string;
+  onError: (message: string | null) => void;
+  /** Reconnecting this address: Microsoft preselects it. */
+  email?: string;
+}): JSX.Element {
+  const [client] = createResource(dataVersion, () => commands.microsoftClientSettings());
+  return (
+    <Show
+      when={ready(client)?.available !== false}
+      fallback={
+        <button type="button" disabled class={`${smallButton} disabled:opacity-60`}>
+          {props.label} <Chip>{t("Soon")}</Chip>
+        </button>
+      }
+    >
+      <BrowserSignIn
+        label={props.label}
+        small
+        waitingText={t("Waiting for Microsoft in your browser…")}
+        signIn={() => commands.connectMicrosoft(props.email ?? null)}
+        doneText={t("Account connected")}
+        failedText={t("Outlook sign-in failed.")}
+        onError={props.onError}
+      />
+    </Show>
+  );
+}
+
+/** Advanced: the user's own Microsoft application. It has no secret. */
+export function MicrosoftAdvanced(): JSX.Element {
+  const [client, { refetch }] = createResource(() => commands.microsoftClientSettings());
+  const [clientId, setClientId] = createSignal("");
+  const [saveError, setSaveError] = createSignal<string | null>(null);
+
+  const save = async (id: string) => {
+    try {
+      await commands.setMicrosoftClient(id);
+      setClientId(id);
+      setSaveError(null);
+      await refetch();
+      notifyDataChanged();
+      showSuccess(t("Saved"));
+    } catch (failure) {
+      console.error("set_microsoft_client failed", failure);
+      setSaveError(errorMessage(failure, t("Couldn't save.")));
+    }
+  };
+
+  return (
+    <Show when={ready(client)}>
+      {(current) => (
+        <details
+          onToggle={() => setClientId(current().client_id)}
+          class="rounded-card border border-border bg-elev-2 p-3 text-row"
+        >
+          <summary class="cursor-pointer text-meta text-muted">
+            {t("Advanced: use your own Microsoft application")}
+          </summary>
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              void save(clientId());
+            }}
+            class="mt-3 flex flex-col gap-2"
           >
-            {t("Cancel")}
-          </button>
-        </span>
-      </Show>
+            <p class="text-meta text-muted">
+              {t(
+                "Register an application in Microsoft Entra, then paste its application (client) ID. Outlook accounts then reconnect once.",
+              )}
+            </p>
+            <button
+              type="button"
+              onClick={() => openExternal(MICROSOFT_GUIDE)}
+              class="w-fit text-meta text-accent hover:underline"
+            >
+              {t("How to register it")}
+            </button>
+            <input
+              {...NO_TEXT_ASSIST}
+              aria-label={t("Microsoft application (client) ID")}
+              placeholder="00000000-0000-0000-0000-000000000000"
+              value={clientId()}
+              onInput={(event) => setClientId(event.currentTarget.value)}
+              class={field}
+            />
+            <Show when={saveError()}>
+              <p role="alert" class="text-meta text-danger">
+                {saveError()}
+              </p>
+            </Show>
+            <div class="flex justify-end gap-2">
+              <Show when={current().client_id && current().builtin}>
+                <button type="button" class={smallButton} onClick={() => void save("")}>
+                  {t("Use Orbit's client")}
+                </button>
+              </Show>
+              <button type="submit" class={primaryButton}>
+                {t("Save")}
+              </button>
+            </div>
+          </form>
+        </details>
+      )}
     </Show>
   );
 }
@@ -699,6 +853,9 @@ function OtherMailForm(props: { onClose: () => void }): JSX.Element {
         onInput={(event) => update({ password: event.currentTarget.value })}
         class={field}
       />
+      <Show when={isOutlook(form().email)}>
+        <p class="text-meta text-muted">{t("Outlook address: use + Outlook above.")}</p>
+      </Show>
       <Show when={detected() === "looking"}>
         <p class="flex items-center gap-2 text-meta text-muted">
           <Spinner /> {t("Looking up the servers…")}

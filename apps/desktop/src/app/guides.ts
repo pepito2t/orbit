@@ -25,6 +25,17 @@ export interface Guide {
 const GOOGLE_SCOPES =
   "https://mail.google.com/\nhttps://www.googleapis.com/auth/calendar\nhttps://www.googleapis.com/auth/drive";
 
+const OUTLOOK_STEP: GuideStep = {
+  title: "Outlook: one click",
+  body: '"+ Outlook", sign in to Microsoft, accept: mail and calendar come together. For an outlook.com address, first turn on "Let devices and apps use IMAP" on outlook.com: Settings › Mail › Forwarding and IMAP. A work account may need its administrator\'s approval.',
+  scene: {
+    kind: "browser",
+    url: "login.microsoftonline.com",
+    crumbs: ["Choose an account", "Orbit"],
+    button: "Accept",
+  },
+};
+
 const ICLOUD_STEP: GuideStep = {
   title: "iCloud: an app-specific password",
   body: "On your Apple Account page, Sign-In and Security › App-Specific Passwords: create one named Orbit, then paste it with your address. It covers mail and calendars.",
@@ -206,6 +217,7 @@ export const GUIDES: Record<string, Guide> = {
           button: "Allow",
         },
       },
+      OUTLOOK_STEP,
       ICLOUD_STEP,
       {
         title: "Any other provider",
@@ -233,6 +245,7 @@ export const GUIDES: Record<string, Guide> = {
           button: "Allow",
         },
       },
+      OUTLOOK_STEP,
       ICLOUD_STEP,
       {
         title: "Any CalDAV server",

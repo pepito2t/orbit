@@ -79,8 +79,9 @@ export function EventDialog(): JSX.Element {
   });
 
   const close = () => setEditingEvent(null);
+  const calendar = () => ready(calendars)?.find((c) => c.id === calendarId());
   /** Meet links and event colors exist on Google calendars only. */
-  const isGoogle = () => ready(calendars)?.find((c) => c.id === calendarId())?.google ?? true;
+  const isGoogle = () => calendar()?.google ?? true;
 
   const submit = async () => {
     const editing = editingEvent();
@@ -249,7 +250,12 @@ export function EventDialog(): JSX.Element {
             class={quietField}
           />
         </div>
-        <Show when={guestList(form().guests).length > 0}>
+        <Show when={guestList(form().guests).length > 0 && calendar()?.microsoft}>
+          <p class="pl-[1.625rem] text-xs text-muted">
+            {t("Outlook emails the guests about every change.")}
+          </p>
+        </Show>
+        <Show when={guestList(form().guests).length > 0 && !calendar()?.microsoft}>
           <label class="flex items-center gap-2 pl-[1.625rem] text-xs text-muted">
             <input
               type="checkbox"
@@ -260,7 +266,7 @@ export function EventDialog(): JSX.Element {
             {t("Email the invitation to guests")}
           </label>
         </Show>
-        <Show when={isGoogle()}>
+        <Show when={isGoogle() || calendar()?.teams}>
           <div class={`${row} min-h-8`}>
             <Video size={15} class={rowIcon} />
             <Show
@@ -273,7 +279,9 @@ export function EventDialog(): JSX.Element {
                     onChange={(event) => update({ addMeet: event.currentTarget.checked })}
                     class="accent-[var(--accent)]"
                   />
-                  {t("Add a Google Meet video call")}
+                  {isGoogle()
+                    ? t("Add a Google Meet video call")
+                    : t("Add a Microsoft Teams video call")}
                 </label>
               }
             >

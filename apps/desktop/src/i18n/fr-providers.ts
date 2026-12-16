@@ -1,7 +1,9 @@
 /** French texts for mail and calendar providers (Google, iCloud, IMAP, CalDAV), UI and Rust. */
 export const FR_PROVIDERS: Readonly<Record<string, string>> = {
-  "Gmail, iCloud or any IMAP server": "Gmail, iCloud ou n'importe quel serveur IMAP",
-  "Google, iCloud or any CalDAV server": "Google, iCloud ou n'importe quel serveur CalDAV",
+  "Gmail, Outlook, iCloud or any IMAP server":
+    "Gmail, Outlook, iCloud ou n'importe quel serveur IMAP",
+  "Google, Outlook, iCloud or any CalDAV server":
+    "Google, Outlook, iCloud ou n'importe quel serveur CalDAV",
   "Sign in with Google": "Se connecter avec Google",
   "Other (IMAP)": "Autre (IMAP)",
   "Other (CalDAV)": "Autre (CalDAV)",
@@ -17,8 +19,8 @@ export const FR_PROVIDERS: Readonly<Record<string, string>> = {
     "Invitation : réponds depuis l'e-mail d'invitation.",
   "Its mail goes too. Nothing is deleted on the server.":
     "Son mail part aussi. Rien n'est supprimé sur le serveur.",
-  "Passwords and Google tokens stay in your system keychain.":
-    "Mots de passe et jetons Google restent dans le trousseau du système.",
+  "Passwords and sign-in tokens stay in your system keychain.":
+    "Mots de passe et jetons de connexion restent dans le trousseau du système.",
   "Advanced: use your own Google Cloud client": "Avancé : utiliser ton propre client Google Cloud",
   "Orbit signs in with its own Google client. Use yours only if your organization requires it; accounts then reconnect once.":
     "Orbit se connecte avec son propre client Google. N'utilise le tien que si ton organisation l'exige ; les comptes se reconnectent alors une fois.",
@@ -62,8 +64,58 @@ export const FR_PROVIDERS: Readonly<Record<string, string>> = {
   "Looks up the servers in Thunderbird's public database":
     "Cherche les serveurs dans la base publique de Thunderbird",
   "Your calendars appear in a few seconds.": "Tes calendriers apparaissent en quelques secondes.",
+  "Waiting for Microsoft in your browser…": "En attente de Microsoft dans ton navigateur…",
+  "Outlook sign-in failed.": "La connexion à Outlook a échoué.",
+  "Advanced: use your own Microsoft application":
+    "Avancé : utiliser ta propre application Microsoft",
+  "Register an application in Microsoft Entra, then paste its application (client) ID. Outlook accounts then reconnect once.":
+    "Enregistre une application dans Microsoft Entra, puis colle son ID d'application (client). Les comptes Outlook se reconnectent alors une fois.",
+  "How to register it": "Comment l'enregistrer",
+  "Microsoft application (client) ID": "ID d'application (client) Microsoft",
+  "Outlook address: use + Outlook above.": "Adresse Outlook : utilise + Outlook ci-dessus.",
+  "Outlook emails the guests about every change.":
+    "Outlook prévient les invités par e-mail à chaque changement.",
+  "Outlook tells the guests it is cancelled.": "Outlook prévient les invités de l'annulation.",
+  "Add a Microsoft Teams video call": "Ajouter un appel vidéo Microsoft Teams",
+  "Open in Outlook": "Ouvrir dans Outlook",
+  "Outlook: one click": "Outlook : un clic",
+  '"+ Outlook", sign in to Microsoft, accept: mail and calendar come together. For an outlook.com address, first turn on "Let devices and apps use IMAP" on outlook.com: Settings › Mail › Forwarding and IMAP. A work account may need its administrator\'s approval.':
+    "« + Outlook », connecte-toi à Microsoft, accepte : le mail et le calendrier arrivent ensemble. Pour une adresse outlook.com, active d'abord « Autoriser les appareils et applications à utiliser IMAP » sur outlook.com : Paramètres › Courrier › Transfert et IMAP. Un compte professionnel peut demander l'accord de son administrateur.",
 
   // From Rust.
+  'Outlook refused IMAP: turn on "Let devices and apps use IMAP" in Outlook.com (Settings › Mail › Forwarding and IMAP), or ask your administrator.':
+    "Outlook a refusé IMAP : active « Autoriser les appareils et applications à utiliser IMAP » dans Outlook.com (Paramètres › Courrier › Transfert et IMAP), ou demande à ton administrateur.",
+  "Outgoing mail (SMTP) is turned off for this mailbox: send without Bcc or large files, or ask your administrator to allow Authenticated SMTP.":
+    "L'envoi (SMTP) est désactivé pour cette boîte : envoie sans Cci ni gros fichiers, ou demande à ton administrateur d'autoriser « SMTP authentifié ».",
+  "Microsoft refused to send this message.": "Microsoft a refusé d'envoyer ce message.",
+  "Microsoft didn't answer: look in Sent before sending again.":
+    "Microsoft n'a pas répondu : regarde dans Envoyés avant de renvoyer.",
+  "Microsoft settings unreadable.": "Réglages Microsoft illisibles.",
+  "Outlook sign-in isn't set up: reconnect Outlook in Settings › Apps.":
+    "La connexion Outlook n'est pas configurée : reconnecte Outlook dans Réglages › Apps.",
+  'Outlook sign-in expired: click "Reconnect".':
+    "La connexion Outlook a expiré : clique sur « Reconnecter ».",
+  "Microsoft unreachable, will retry on the next sync.":
+    "Microsoft injoignable, nouvel essai à la prochaine synchronisation.",
+  "Outlook sign-in isn't available in this build: use your own Microsoft application (Advanced).":
+    "La connexion Outlook n'est pas disponible dans cette version : utilise ta propre application Microsoft (Avancé).",
+  "Access denied by Microsoft. A work or school account may need its administrator's approval.":
+    "Accès refusé par Microsoft. Un compte professionnel ou scolaire peut demander l'accord de son administrateur.",
+  "Microsoft didn't grant lasting access: try again.":
+    "Microsoft n'a pas accordé d'accès durable : réessaie.",
+  "The application (client) ID looks like 00000000-0000-0000-0000-000000000000.":
+    "L'ID d'application (client) ressemble à 00000000-0000-0000-0000-000000000000.",
+  "This address is already connected with Outlook.":
+    "Cette adresse est déjà connectée avec Outlook.",
+  "Outlook session expired, will retry soon.": "Session Outlook expirée, nouvel essai bientôt.",
+  "Outlook Calendar unreachable.": "Calendrier Outlook injoignable.",
+  "Outlook Calendar error.": "Erreur du calendrier Outlook.",
+  "The text of a Teams meeting holds its link: change the description in Outlook.":
+    "Le texte d'une réunion Teams contient son lien : change la description dans Outlook.",
+  "Outlook keeps one reminder per event: choose a single one.":
+    "Outlook garde un seul rappel par événement : choisis-en un seul.",
+  "Outlook can't repeat an event this way.":
+    "Outlook ne peut pas répéter un événement de cette façon.",
   "The client ID ends with .apps.googleusercontent.com.":
     "L'identifiant client se termine par .apps.googleusercontent.com.",
   "Address, IMAP server and SMTP server are required.":

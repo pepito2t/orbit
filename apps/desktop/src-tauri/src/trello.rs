@@ -25,9 +25,9 @@ use tokio::net::TcpListener;
 use tokio::sync::Notify;
 
 use crate::error::CommandError;
-use crate::google::{respond, READ_TIMEOUT};
 use crate::mail::secrets::{SecretError, Secrets};
 use crate::mail::MailSecrets;
+use crate::oauth::{respond, READ_TIMEOUT};
 
 /// The single token of versions before several accounts; moved to its account's key once read.
 const LEGACY_TOKEN_KEY: &str = "trello:token";

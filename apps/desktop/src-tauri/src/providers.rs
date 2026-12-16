@@ -21,7 +21,7 @@ use tauri::State;
 use crate::calendar::{Invitation, ToldBy};
 use crate::changes::mark_seen;
 use crate::error::CommandError;
-use crate::mail::credentials::AUTH_PASSWORD;
+use crate::mail::credentials::{AUTH_MICROSOFT, AUTH_PASSWORD};
 use crate::mail::secrets::Secrets;
 use crate::mail::{describe, kick as kick_mail, MailAccountView, MailSecrets, MailSecurity};
 
@@ -201,34 +201,35 @@ fn mail_account(email: &str, username: &str, servers: &Servers, provider: &str) 
     }
 }
 
-/// The account with this address, refused when it signs in with Google: its keychain entry is
-/// a Google token, and its calendars come from Google.
-pub(crate) async fn existing_without_google(
+/// The account with this address, refused when it signs in with Google or Microsoft: its
+/// keychain entry is their token, and its calendars come from them.
+pub(crate) async fn existing_with_password(
     store: &Store,
     email: &str,
 ) -> Result<Option<MailAccount>, CommandError> {
     let existing = store.mail().account_by_email(email).await?;
-    if existing
-        .as_ref()
-        .is_some_and(|account| account.auth == crate::mail::credentials::AUTH_GOOGLE)
-    {
-        return Err(CommandError::invalid(
+    match existing.as_ref().map(|account| account.auth.as_str()) {
+        None | Some(AUTH_PASSWORD) => Ok(existing),
+        Some(AUTH_MICROSOFT) => Err(CommandError::invalid(
+            "This address is already connected with Outlook.",
+        )),
+        Some(_) => Err(CommandError::invalid(
             "This address is already connected with Google.",
-        ));
+        )),
     }
-    Ok(existing)
 }
 
-/// The account with this address that a Google sign-in may take over, refused when its mail
-/// is on another server than Gmail: that server would be sent a Google token.
-pub(crate) async fn existing_for_google(
+/// The account with this address that a Google or Microsoft sign-in may take over, refused when
+/// its mail is on another server than `imap_host`: that server would be sent their token.
+pub(crate) async fn existing_for_sign_in(
     store: &Store,
     email: &str,
+    imap_host: &str,
 ) -> Result<Option<MailAccount>, CommandError> {
     let existing = store.mail().account_by_email(email).await?;
     if existing
         .as_ref()
-        .is_some_and(|account| account.has_mail && account.imap.host != "imap.gmail.com")
+        .is_some_and(|account| account.has_mail && account.imap.host != imap_host)
     {
         return Err(CommandError::invalid(
             "This address is already connected: remove it first.",
@@ -245,7 +246,7 @@ pub(crate) async fn save(
     mut account: MailAccount,
     password: &str,
 ) -> Result<MailAccountView, CommandError> {
-    let existing = existing_without_google(store, &account.email).await?;
+    let existing = existing_with_password(store, &account.email).await?;
     if let Some(existing) = &existing {
         account.id = existing.id;
     }
@@ -579,6 +580,15 @@ pub async fn dav_calendar(
 pub fn own_addresses(account: &MailAccount) -> Vec<String> {
     match &account.caldav {
         Some(link) => me(account, link),
+        // A work Microsoft account can sign in with a name that is another of its addresses.
+        None if account.auth == AUTH_MICROSOFT
+            && !account.username.eq_ignore_ascii_case(&account.email) =>
+        {
+            vec![
+                account.email.to_lowercase(),
+                account.username.to_lowercase(),
+            ]
+        }
         None => vec![account.email.to_lowercase()],
     }
 }
@@ -1481,7 +1491,7 @@ ATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:me@x.com\r\nEND:VEVENT\r\nEND:VCALENDAR\r\
             &autoconfig::known("me@gmail.com").unwrap(),
             IMAP,
         );
-        assert!(existing_without_google(&store, "Me@Gmail.com")
+        assert!(existing_with_password(&store, "Me@Gmail.com")
             .await
             .is_err());
         let refused = save(&store, &secrets, imap, "app-pw").await.unwrap_err();
@@ -1508,7 +1518,7 @@ ATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:me@x.com\r\nEND:VEVENT\r\nEND:VCALENDAR\r\
             IMAP,
         );
         store.mail().add_account(&elsewhere).await.unwrap();
-        let refused = existing_for_google(&store, "me@corp.example")
+        let refused = existing_for_sign_in(&store, "me@corp.example", "imap.gmail.com")
             .await
             .unwrap_err();
         assert!(
@@ -1531,7 +1541,12 @@ ATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:me@x.com\r\nEND:VEVENT\r\nEND:VCALENDAR\r\
         calendar_only.has_mail = false;
         store.mail().add_account(&calendar_only).await.unwrap();
         for email in ["me@gmail.com", "me@family.example", "new@gmail.com"] {
-            assert!(existing_for_google(&store, email).await.is_ok(), "{email}");
+            assert!(
+                existing_for_sign_in(&store, email, "imap.gmail.com")
+                    .await
+                    .is_ok(),
+                "{email}"
+            );
         }
     }
 

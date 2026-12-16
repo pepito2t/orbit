@@ -1,11 +1,12 @@
-//! Calendar: Google and CalDAV calendars (`providers`) and events kept in a moving window,
+//! Calendar: Google, Microsoft and CalDAV calendars (`providers`) and events kept in a moving window,
 //! reminders before events, and creating or changing one's own events (online only: no offline
 //! queue for events).
 
 use std::sync::LazyLock;
 use std::time::Duration;
 
-use orbit_calendar::{itip, CalendarClient, CalendarError, Endpoints, Event, EventInput, When};
+use orbit_calendar::graph::GraphClient;
+use orbit_calendar::{itip, CalendarClient, CalendarError, Event, EventInput, Found, When};
 use orbit_core::{OffsetDateTime, Uuid};
 use orbit_mail::Credential;
 use orbit_store::calendar::{
@@ -23,7 +24,9 @@ use crate::changes::mark_seen;
 use crate::error::CommandError;
 use crate::event_notices;
 use crate::google::CALENDAR_SCOPE;
-use crate::mail::credentials::{credential_for, GoogleState, AUTH_GOOGLE};
+use crate::mail::credentials::{
+    credential_for, graph_token, GoogleState, AUTH_GOOGLE, AUTH_MICROSOFT,
+};
 use crate::mail::secrets::Secrets;
 use crate::mail::MailSecrets;
 use crate::notifications::{self, Notice};
@@ -46,6 +49,7 @@ fn millis(at: OffsetDateTime) -> i64 {
 
 fn has_calendar(account: &MailAccount) -> bool {
     account.caldav.is_some()
+        || account.auth == AUTH_MICROSOFT
         || account.auth == AUTH_GOOGLE
             && account
                 .scopes
@@ -53,9 +57,130 @@ fn has_calendar(account: &MailAccount) -> bool {
                 .any(|scope| scope == CALENDAR_SCOPE)
 }
 
-/// A calendar account of any kind: Google (maybe without the permission yet) or CalDAV.
+/// A calendar account of any kind: Google (maybe without the permission yet), Microsoft or
+/// CalDAV.
 fn is_calendar_account(account: &MailAccount) -> bool {
-    account.auth == AUTH_GOOGLE || account.caldav.is_some()
+    account.auth == AUTH_GOOGLE || has_calendar(account)
+}
+
+/// Teams makes the video calls of work accounts; personal ones send from another server.
+fn has_teams(account: &MailAccount) -> bool {
+    account.auth == AUTH_MICROSOFT && account.smtp.host == crate::microsoft::WORK_SMTP_HOST
+}
+
+/// A calendar server with an API of its own (CalDAV goes through `providers`).
+enum Remote {
+    Google(CalendarClient),
+    Microsoft(GraphClient),
+}
+
+impl Remote {
+    fn of(account: &MailAccount, state: &GoogleState) -> Result<Remote, CalendarError> {
+        if account.auth == AUTH_MICROSOFT {
+            let me = providers::own_addresses(account);
+            GraphClient::new(&state.microsoft.graph, me).map(Remote::Microsoft)
+        } else {
+            CalendarClient::new(&state.calendar).map(Remote::Google)
+        }
+    }
+
+    async fn calendars(&self, token: &str) -> Result<Vec<orbit_calendar::Calendar>, CalendarError> {
+        match self {
+            Remote::Google(client) => client.calendars(token).await,
+            Remote::Microsoft(client) => client.calendars(token).await,
+        }
+    }
+
+    async fn events(
+        &self,
+        token: &str,
+        calendar: &str,
+        from: OffsetDateTime,
+        to: OffsetDateTime,
+    ) -> Result<Vec<Event>, CalendarError> {
+        match self {
+            Remote::Google(client) => client.events(token, calendar, from, to).await,
+            Remote::Microsoft(client) => client.events(token, calendar, from, to).await,
+        }
+    }
+
+    /// `notify` is Google's: Microsoft always emails the guests.
+    async fn create(
+        &self,
+        token: &str,
+        calendar: &str,
+        event: &EventInput,
+        notify: bool,
+    ) -> Result<Event, CalendarError> {
+        match self {
+            Remote::Google(client) => client.create(token, calendar, event, notify).await,
+            Remote::Microsoft(client) => client.create(token, calendar, event).await,
+        }
+    }
+
+    async fn update(
+        &self,
+        token: &str,
+        calendar: &str,
+        id: &str,
+        event: &EventInput,
+        notify: bool,
+    ) -> Result<Event, CalendarError> {
+        match self {
+            Remote::Google(client) => client.update(token, calendar, id, event, notify).await,
+            Remote::Microsoft(client) => client.update(token, id, event).await,
+        }
+    }
+
+    async fn get(&self, token: &str, calendar: &str, id: &str) -> Result<Event, CalendarError> {
+        match self {
+            Remote::Google(client) => client.get(token, calendar, id).await,
+            Remote::Microsoft(client) => client.get(token, id).await,
+        }
+    }
+
+    async fn find_by_uid(
+        &self,
+        token: &str,
+        calendar: &str,
+        uid: &str,
+        occurrence: Option<&str>,
+    ) -> Result<Option<Found>, CalendarError> {
+        match self {
+            Remote::Google(client) => client.find_by_uid(token, calendar, uid, occurrence).await,
+            Remote::Microsoft(client) => client.find_by_uid(token, calendar, uid, occurrence).await,
+        }
+    }
+
+    /// `None`: answered, but the event could not be read back.
+    async fn respond(
+        &self,
+        token: &str,
+        calendar: &str,
+        id: &str,
+        response: &str,
+    ) -> Result<Option<Event>, CalendarError> {
+        match self {
+            Remote::Google(client) => client
+                .respond(token, calendar, id, response)
+                .await
+                .map(Some),
+            Remote::Microsoft(client) => client.respond(token, id, response).await,
+        }
+    }
+
+    async fn delete(
+        &self,
+        token: &str,
+        calendar: &str,
+        id: &str,
+        notify: bool,
+    ) -> Result<(), CalendarError> {
+        match self {
+            Remote::Google(client) => client.delete(token, calendar, id, notify).await,
+            Remote::Microsoft(client) => client.delete(token, id).await,
+        }
+    }
 }
 
 /// Midnight UTC of a date: only orders and filters all-day events, never shown.
@@ -126,6 +251,9 @@ async fn token_for(
     google: &GoogleState,
     account: &MailAccount,
 ) -> Result<String, String> {
+    if account.auth == AUTH_MICROSOFT {
+        return graph_token(store, secrets, google, account).await;
+    }
     match credential_for(store, secrets, google, account).await? {
         Credential::OAuth2(token) => Ok(token),
         Credential::Password(_) => Err("The calendar needs a Google sign-in.".into()),
@@ -140,8 +268,19 @@ async fn sync_account(
     account: &MailAccount,
 ) -> Result<Vec<Notice>, String> {
     let token = token(store, app, account).await?;
-    let client = CalendarClient::new(&Endpoints::google()).map_err(|error| error.to_string())?;
+    let client =
+        Remote::of(account, &app.state::<GoogleState>()).map_err(|error| error.to_string())?;
+    let microsoft = account.auth == AUTH_MICROSOFT;
     let describe = |error: CalendarError| match error {
+        CalendarError::Unauthorized if microsoft => {
+            app.state::<GoogleState>().forget(account.id);
+            "Outlook session expired, will retry soon.".to_owned()
+        }
+        CalendarError::Network(_) if microsoft => "Outlook Calendar unreachable.".to_owned(),
+        error if microsoft => {
+            tracing::warn!(%error, "calendar sync failed");
+            "Outlook Calendar error.".to_owned()
+        }
         CalendarError::MissingScope => "Calendar permission missing: reconnect Google.".to_owned(),
         CalendarError::ApiDisabled => {
             "Enable \"Google Calendar API\" in your Google Cloud project.".to_owned()
@@ -308,9 +447,9 @@ pub struct CalendarAccountView {
     pub name: String,
     pub email: String,
     pub avatar: Option<String>,
-    /// "google", "icloud" or "caldav".
+    /// "google", "microsoft", "icloud" or "caldav".
     pub provider: String,
-    /// Signed in with Google and the calendar permission granted, or a CalDAV calendar linked.
+    /// Signed in with Google and the calendar permission granted, or another kind of calendar.
     pub enabled: bool,
     pub error: Option<String>,
 }
@@ -326,6 +465,10 @@ pub struct CalendarView {
     pub selected: bool,
     /// A Google calendar: Meet links and event colors are available.
     pub google: bool,
+    /// A Microsoft calendar: its server always emails the guests.
+    pub microsoft: bool,
+    /// New events can carry a Teams link.
+    pub teams: bool,
 }
 
 #[derive(Debug, Serialize, specta::Type)]
@@ -364,6 +507,8 @@ pub struct EventView {
     pub repeat: Option<String>,
     /// From a Google calendar: Meet, colors and the Google Calendar link apply.
     pub google: bool,
+    /// From a Microsoft calendar: its server always emails the guests.
+    pub microsoft: bool,
     /// Answering the invitation reaches the organizer (CalDAV servers without scheduling can't).
     pub can_respond: bool,
 }
@@ -421,6 +566,7 @@ impl From<StoredEvent> for EventView {
             private: event.extras.private,
             repeat: None,
             google: true,
+            microsoft: false,
             can_respond: true,
             id: event.remote_id,
             title: event.title,
@@ -444,7 +590,7 @@ pub async fn calendar_accounts(
         .filter(is_calendar_account)
         .map(|account| CalendarAccountView {
             enabled: has_calendar(&account),
-            provider: if account.caldav.is_some() {
+            provider: if account.auth != AUTH_GOOGLE {
                 account.provider.clone()
             } else {
                 providers::GOOGLE.to_owned()
@@ -464,14 +610,16 @@ pub async fn calendars(
     store: State<'_, Store>,
     account: Option<Uuid>,
 ) -> Result<Vec<CalendarView>, CommandError> {
-    let caldav = caldav_accounts(&store).await?;
+    let kinds = kinds(&store).await?;
     Ok(store
         .calendar()
         .calendars(account)
         .await?
         .into_iter()
         .map(|calendar| CalendarView {
-            google: !caldav.contains(&calendar.account_id),
+            google: kinds.is_google(calendar.account_id),
+            microsoft: kinds.microsoft.contains(&calendar.account_id),
+            teams: kinds.teams.contains(&calendar.account_id),
             id: calendar.id,
             account_id: calendar.account_id,
             name: calendar.name,
@@ -483,16 +631,33 @@ pub async fn calendars(
         .collect())
 }
 
-/// Accounts whose calendars come from CalDAV.
-async fn caldav_accounts(store: &Store) -> Result<Vec<Uuid>, CommandError> {
-    Ok(store
-        .mail()
-        .accounts()
-        .await?
-        .into_iter()
-        .filter(|account| account.caldav.is_some())
-        .map(|account| account.id)
-        .collect())
+/// Accounts whose calendars do not come from Google.
+struct Kinds {
+    caldav: Vec<Uuid>,
+    microsoft: Vec<Uuid>,
+    teams: Vec<Uuid>,
+}
+
+impl Kinds {
+    fn is_google(&self, account: Uuid) -> bool {
+        !self.caldav.contains(&account) && !self.microsoft.contains(&account)
+    }
+}
+
+async fn kinds(store: &Store) -> Result<Kinds, CommandError> {
+    let accounts = store.mail().accounts().await?;
+    let only = |wanted: fn(&MailAccount) -> bool| {
+        accounts
+            .iter()
+            .filter(|account| wanted(account))
+            .map(|account| account.id)
+            .collect()
+    };
+    Ok(Kinds {
+        caldav: only(|account| account.caldav.is_some()),
+        microsoft: only(|account| account.auth == AUTH_MICROSOFT),
+        teams: only(has_teams),
+    })
 }
 
 #[tauri::command]
@@ -536,7 +701,7 @@ pub async fn events(
     let parse = |text: &str| {
         OffsetDateTime::parse(text, &Rfc3339).map_err(|_| CommandError::invalid("Invalid date."))
     };
-    let caldav = caldav_accounts(&store).await?;
+    let kinds = kinds(&store).await?;
     Ok(store
         .calendar()
         .events_between(
@@ -548,7 +713,7 @@ pub async fn events(
         )
         .await?
         .into_iter()
-        .map(|stored| view_of(stored, &caldav))
+        .map(|stored| view_of(stored, &kinds))
         .collect())
 }
 
@@ -556,13 +721,13 @@ pub async fn events(
 #[tauri::command]
 #[specta::specta]
 pub async fn pending_invitations(store: State<'_, Store>) -> Result<Vec<EventView>, CommandError> {
-    let caldav = caldav_accounts(&store).await?;
+    let kinds = kinds(&store).await?;
     Ok(store
         .calendar()
         .pending_invitations(millis(OffsetDateTime::now_utc()))
         .await?
         .into_iter()
-        .map(|stored| view_of(stored, &caldav))
+        .map(|stored| view_of(stored, &kinds))
         .collect())
 }
 
@@ -570,7 +735,7 @@ pub async fn pending_invitations(store: State<'_, Store>) -> Result<Vec<EventVie
 #[tauri::command]
 #[specta::specta]
 pub async fn events_starting_soon(store: State<'_, Store>) -> Result<Vec<EventView>, CommandError> {
-    let caldav = caldav_accounts(&store).await?;
+    let kinds = kinds(&store).await?;
     let now = OffsetDateTime::now_utc();
     Ok(store
         .calendar()
@@ -580,16 +745,16 @@ pub async fn events_starting_soon(store: State<'_, Store>) -> Result<Vec<EventVi
         )
         .await?
         .into_iter()
-        .map(|stored| view_of(stored, &caldav))
+        .map(|stored| view_of(stored, &kinds))
         .collect())
 }
 
-fn view_of(stored: StoredEvent, caldav: &[Uuid]) -> EventView {
-    let dav = caldav.contains(&stored.account_id);
+fn view_of(stored: StoredEvent, kinds: &Kinds) -> EventView {
     let account = stored.account_id;
     let mut view = EventView::from(stored);
-    if dav {
-        view.google = false;
+    view.google = kinds.is_google(account);
+    view.microsoft = kinds.microsoft.contains(&account);
+    if kinds.caldav.contains(&account) {
         view.can_respond = providers::can_respond(account);
     }
     view
@@ -602,12 +767,12 @@ pub async fn calendar_event(
     store: State<'_, Store>,
     id: String,
 ) -> Result<Option<EventView>, CommandError> {
-    let caldav = caldav_accounts(&store).await?;
+    let kinds = kinds(&store).await?;
     Ok(store
         .calendar()
         .event_by_id(&id)
         .await?
-        .map(|stored| view_of(stored, &caldav)))
+        .map(|stored| view_of(stored, &kinds)))
 }
 
 #[tauri::command]
@@ -729,12 +894,24 @@ fn offline(error: CalendarError) -> CommandError {
             CommandError::invalid("Enable \"Google Calendar API\" in your Google Cloud project.")
         }
         CalendarError::NotFound => {
-            CommandError::invalid("This event no longer exists in Google Calendar.")
+            CommandError::invalid("This event no longer exists on the server.")
         }
         CalendarError::NotInvited => CommandError::invalid("You aren't invited to this event."),
         CalendarError::PrivateCopy => CommandError::invalid(
             "This calendar server can't send your answer: reply from the invitation email.",
         ),
+        CalendarError::Forbidden => CommandError::invalid("This calendar is read-only."),
+        CalendarError::Protocol(detail) if detail == "online meeting text" => {
+            CommandError::invalid(
+                "The text of a Teams meeting holds its link: change the description in Outlook.",
+            )
+        }
+        CalendarError::Protocol(detail) if detail == "one reminder only" => {
+            CommandError::invalid("Outlook keeps one reminder per event: choose a single one.")
+        }
+        CalendarError::Protocol(detail) if detail.starts_with("repetition not supported") => {
+            CommandError::invalid("Outlook can't repeat an event this way.")
+        }
         CalendarError::Protocol(detail) if detail.starts_with("invalid guest") => {
             CommandError::invalid("A guest address is invalid.")
         }
@@ -749,7 +926,7 @@ async fn calendar_and_token(
     app: &AppHandle,
     store: &Store,
     calendar: Uuid,
-) -> Result<(StoredCalendar, String), CommandError> {
+) -> Result<(StoredCalendar, Remote, String), CommandError> {
     let found = store
         .calendar()
         .calendars(None)
@@ -764,7 +941,9 @@ async fn calendar_and_token(
     let token = token(store, app, &account)
         .await
         .map_err(CommandError::invalid)?;
-    Ok((found, token))
+    let client =
+        Remote::of(&account, &app.state::<GoogleState>()).map_err(CommandError::internal)?;
+    Ok((found, client, token))
 }
 
 /// Stores what Google answered. A series itself is not a row (its occurrences are): the
@@ -788,10 +967,6 @@ async fn dav(
     providers::dav_calendar(store, secrets.as_ref(), calendar).await
 }
 
-fn client() -> Result<CalendarClient, CommandError> {
-    CalendarClient::new(&Endpoints::google()).map_err(CommandError::internal)
-}
-
 #[tauri::command]
 #[specta::specta]
 pub async fn create_event(
@@ -804,8 +979,8 @@ pub async fn create_event(
     if let Some(dav) = dav(&app, &store, calendar).await? {
         return dav.create(&store, &event, draft.notify).await;
     }
-    let (found, token) = calendar_and_token(&app, &store, calendar).await?;
-    let created = client()?
+    let (found, client, token) = calendar_and_token(&app, &store, calendar).await?;
+    let created = client
         .create(
             &token,
             &found.remote_id,
@@ -829,23 +1004,23 @@ pub async fn start_instant_meeting(
     store: State<'_, Store>,
     title: String,
 ) -> Result<String, CommandError> {
-    let caldav = caldav_accounts(&store).await?;
+    let kinds = kinds(&store).await?;
     let primary = store
         .calendar()
         .calendars(None)
         .await?
         .into_iter()
         .find(|calendar| {
-            calendar.is_primary && calendar.writable && !caldav.contains(&calendar.account_id)
+            calendar.is_primary && calendar.writable && kinds.is_google(calendar.account_id)
         })
         .ok_or_else(|| CommandError::invalid("Connect a Google calendar to start a meeting."))?;
-    let (found, token) = calendar_and_token(&app, &store, primary.id).await?;
+    let (found, client, token) = calendar_and_token(&app, &store, primary.id).await?;
     let now = OffsetDateTime::now_utc();
     let mut meeting =
         EventInput::simple(title.trim(), When::At(now), When::At(now + INSTANT_MEETING));
     meeting.add_meet = true;
     meeting.reminders = Some(Vec::new());
-    let created = client()?
+    let created = client
         .create(&token, &found.remote_id, &meeting, false)
         .await
         .map_err(offline)?;
@@ -856,7 +1031,7 @@ pub async fn start_instant_meeting(
     })
 }
 
-/// The Google id a change goes to: the occurrence itself, or its series.
+/// The server's id a change goes to: the occurrence itself, or its series.
 fn target(stored: &StoredEvent, scope: EventScope) -> String {
     match (scope, &stored.event.extras.series_id) {
         (EventScope::Series, Some(series)) => series.clone(),
@@ -901,8 +1076,8 @@ pub async fn event_series(
         view.google = false;
         return Ok(view);
     }
-    let (found, token) = calendar_and_token(&app, &store, calendar).await?;
-    let master = client()?
+    let (found, client, token) = calendar_and_token(&app, &store, calendar).await?;
+    let master = client
         .get(&token, &found.remote_id, &series)
         .await
         .map_err(offline)?;
@@ -916,6 +1091,8 @@ pub async fn event_series(
         ..stored
     });
     view.repeat = repeat;
+    view.microsoft = matches!(client, Remote::Microsoft(_));
+    view.google = !view.microsoft;
     Ok(view)
 }
 
@@ -943,8 +1120,8 @@ pub async fn update_event(
             )
             .await;
     }
-    let (found, token) = calendar_and_token(&app, &store, calendar).await?;
-    let updated = client()?
+    let (found, client, token) = calendar_and_token(&app, &store, calendar).await?;
+    let updated = client
         .update(
             &token,
             &found.remote_id,
@@ -979,8 +1156,8 @@ pub async fn respond_event(
             .respond(&store, &stored, &response, scope == EventScope::Series)
             .await;
     }
-    let (found, token) = calendar_and_token(&app, &store, calendar).await?;
-    let answered = client()?
+    let (found, client, token) = calendar_and_token(&app, &store, calendar).await?;
+    let answered = client
         .respond(&token, &found.remote_id, &target(&stored, scope), &response)
         .await
         .map_err(offline)?;
@@ -989,7 +1166,14 @@ pub async fn respond_event(
         mark_seen(&store).await;
         return Ok(());
     }
-    keep(&store, found.id, answered).await
+    match answered {
+        Some(event) => keep(&store, found.id, event).await,
+        None => {
+            kick();
+            mark_seen(&store).await;
+            Ok(())
+        }
+    }
 }
 
 /// The invitation a mail carries, as the calendars need it.
@@ -1012,14 +1196,14 @@ pub(crate) enum ToldBy {
     MailThenCopy,
 }
 
-/// The account's own Google calendar, and what it takes to write there. Not the ones shared with
+/// The account's own Google or Microsoft calendar, and what it takes to write there. Not the ones shared with
 /// the account: the guest there is someone else.
-async fn own_google_calendar(
+async fn own_calendar(
     store: &Store,
     secrets: &dyn Secrets,
     google: &GoogleState,
     account: &MailAccount,
-) -> Result<Option<(CalendarClient, String, StoredCalendar)>, CommandError> {
+) -> Result<Option<(Remote, String, StoredCalendar)>, CommandError> {
     if !has_calendar(account) {
         return Ok(None);
     }
@@ -1035,7 +1219,7 @@ async fn own_google_calendar(
     let token = token_for(store, secrets, google, account)
         .await
         .map_err(CommandError::invalid)?;
-    let client = CalendarClient::new(&google.calendar).map_err(CommandError::internal)?;
+    let client = Remote::of(account, google).map_err(CommandError::internal)?;
     Ok(Some((client, token, primary)))
 }
 
@@ -1052,8 +1236,7 @@ pub(crate) async fn answer_by_uid(
     if account.caldav.is_some() {
         return providers::answer_by_uid(store, secrets, account, invitation, response).await;
     }
-    let Some((client, token, primary)) =
-        own_google_calendar(store, secrets, google, account).await?
+    let Some((client, token, primary)) = own_calendar(store, secrets, google, account).await?
     else {
         return Ok(ToldBy::Mail);
     };
@@ -1067,6 +1250,8 @@ pub(crate) async fn answer_by_uid(
         .await;
     let id = match found {
         Ok(Some(found)) if !found.private_copy => found.id,
+        // Exchange puts the invitations it receives in the calendar itself: no copy to make.
+        Ok(_) if account.auth == AUTH_MICROSOFT => return Ok(ToldBy::Mail),
         Ok(_) => return Ok(ToldBy::MailThenCopy),
         Err(CalendarError::MissingScope | CalendarError::ApiDisabled) => return Ok(ToldBy::Mail),
         Err(error) => return Err(offline(error)),
@@ -1079,7 +1264,12 @@ pub(crate) async fn answer_by_uid(
         Err(CalendarError::NotInvited | CalendarError::NotFound) => return Ok(ToldBy::Mail),
         Err(error) => return Err(offline(error)),
     };
-    show_answer(store, account, &primary, answered, invitation.uid, response).await;
+    match answered {
+        Some(event) => {
+            show_answer(store, account, &primary, event, invitation.uid, response).await;
+        }
+        None => kick(),
+    }
     Ok(ToldBy::Calendar)
 }
 
@@ -1119,8 +1309,8 @@ pub(crate) async fn keep_copy(
     if account.caldav.is_some() {
         return providers::keep_copy(store, secrets, account, invitation, response).await;
     }
-    let Some((client, token, primary)) =
-        own_google_calendar(store, secrets, google, account).await?
+    let Some((Remote::Google(client), token, primary)) =
+        own_calendar(store, secrets, google, account).await?
     else {
         return Ok(());
     };
@@ -1242,9 +1432,9 @@ pub async fn delete_event(
             .delete(&store, &stored, scope == EventScope::Series)
             .await;
     }
-    let (found, token) = calendar_and_token(&app, &store, calendar).await?;
+    let (found, client, token) = calendar_and_token(&app, &store, calendar).await?;
     let notify = notify && !stored.event.extras.attendees.is_empty();
-    match client()?
+    match client
         .delete(&token, &found.remote_id, &target(&stored, scope), notify)
         .await
     {

@@ -698,6 +698,7 @@ mod tests {
             "Token refused: replace it in Settings.",
             "Token not found: reconnect the account.",
             "Calendar permission missing: reconnect Google.",
+            "Outlook sign-in expired: click \"Reconnect\".",
             "The calendar server refused the password.",
         ] {
             assert_eq!(trouble(message), Trouble::Reconnect, "{message}");
@@ -706,6 +707,8 @@ mod tests {
             "Server unreachable (imap.x.ch:993).",
             "Google unreachable, will retry on the next sync.",
             "Google session expired, will retry soon.",
+            "Microsoft unreachable, will retry on the next sync.",
+            "Outlook Calendar unreachable.",
             "Sync took too long, will retry later.",
             "Rate limit reached, will retry later.",
         ] {

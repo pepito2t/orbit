@@ -56,7 +56,7 @@ export const APPS: AppEntry[] = [
   {
     id: "mail",
     name: "Mail",
-    tagline: "Gmail, iCloud or any IMAP server",
+    tagline: "Gmail, Outlook, iCloud or any IMAP server",
     icon: Mail,
     tint: "mail",
     method: "OAuth · IMAP",
@@ -64,7 +64,7 @@ export const APPS: AppEntry[] = [
   {
     id: "calendar",
     name: "Calendar",
-    tagline: "Google, iCloud or any CalDAV server",
+    tagline: "Google, Outlook, iCloud or any CalDAV server",
     icon: Calendar,
     tint: "mail",
     method: "OAuth · CalDAV",

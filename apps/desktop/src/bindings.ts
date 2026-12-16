@@ -352,6 +352,17 @@ export const commands = {
 	 *  Also how an account turned on before uploads existed gets the wider permission.
 	 */
 	turnOnDrive: (accountId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("turn_on_drive", { accountId }, options),
+	microsoftClientSettings: (options?: InvokeOptions) => __TAURI_INVOKE<MicrosoftClientView>("microsoft_client_settings", undefined, options),
+	/**
+	 *  Uses the user's own Microsoft application; empty goes back to Orbit's. Accounts signed in
+	 *  with the other one ask to reconnect.
+	 */
+	setMicrosoftClient: (clientId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_microsoft_client", { clientId }, options),
+	/**
+	 *  Opens Microsoft's sign-in page in the browser and waits for the answer: one consent covers
+	 *  mail and the calendar. Creates the account, or reconnects the one with this address.
+	 */
+	connectMicrosoft: (loginHint: string | null, options?: InvokeOptions) => __TAURI_INVOKE<MailAccountView_Serialize>("connect_microsoft", { loginHint }, options),
 	driveAccounts: (options?: InvokeOptions) => __TAURI_INVOKE<DriveAccountView_Serialize[]>("drive_accounts", undefined, options),
 	/**  `account`: one account, or every account with Drive. */
 	driveFiles: (account: string | null, section: DriveSection, query: string | null, options?: InvokeOptions) => __TAURI_INVOKE<DriveListing_Serialize>("drive_files", { account, section, query }, options),
@@ -932,9 +943,9 @@ export type CalendarAccountView_Deserialize = {
 	name: string,
 	email: string,
 	avatar?: string | null,
-	/**  "google", "icloud" or "caldav". */
+	/**  "google", "microsoft", "icloud" or "caldav". */
 	provider: string,
-	/**  Signed in with Google and the calendar permission granted, or a CalDAV calendar linked. */
+	/**  Signed in with Google and the calendar permission granted, or another kind of calendar. */
 	enabled: boolean,
 	error?: string | null,
 };
@@ -944,9 +955,9 @@ export type CalendarAccountView_Serialize = {
 	name: string,
 	email: string,
 	avatar: string | null,
-	/**  "google", "icloud" or "caldav". */
+	/**  "google", "microsoft", "icloud" or "caldav". */
 	provider: string,
-	/**  Signed in with Google and the calendar permission granted, or a CalDAV calendar linked. */
+	/**  Signed in with Google and the calendar permission granted, or another kind of calendar. */
 	enabled: boolean,
 	error: string | null,
 };
@@ -963,6 +974,10 @@ export type CalendarView_Deserialize = {
 	selected: boolean,
 	/**  A Google calendar: Meet links and event colors are available. */
 	google: boolean,
+	/**  A Microsoft calendar: its server always emails the guests. */
+	microsoft: boolean,
+	/**  New events can carry a Teams link. */
+	teams: boolean,
 };
 
 export type CalendarView_Serialize = {
@@ -975,6 +990,10 @@ export type CalendarView_Serialize = {
 	selected: boolean,
 	/**  A Google calendar: Meet links and event colors are available. */
 	google: boolean,
+	/**  A Microsoft calendar: its server always emails the guests. */
+	microsoft: boolean,
+	/**  New events can carry a Teams link. */
+	teams: boolean,
 };
 
 export type ChatEntry = ChatEntry_Serialize | ChatEntry_Deserialize;
@@ -1587,6 +1606,8 @@ export type EventView_Deserialize = {
 	repeat?: string | null,
 	/**  From a Google calendar: Meet, colors and the Google Calendar link apply. */
 	google: boolean,
+	/**  From a Microsoft calendar: its server always emails the guests. */
+	microsoft: boolean,
 	/**  Answering the invitation reaches the organizer (CalDAV servers without scheduling can't). */
 	can_respond: boolean,
 };
@@ -1626,6 +1647,8 @@ export type EventView_Serialize = {
 	repeat: string | null,
 	/**  From a Google calendar: Meet, colors and the Google Calendar link apply. */
 	google: boolean,
+	/**  From a Microsoft calendar: its server always emails the guests. */
+	microsoft: boolean,
 	/**  Answering the invitation reaches the organizer (CalDAV servers without scheduling can't). */
 	can_respond: boolean,
 };
@@ -2251,7 +2274,7 @@ export type MailAccountView_Deserialize = {
 	email: string,
 	/**  Signed in with Google (OAuth) rather than an app password. */
 	google: boolean,
-	/**  "google", "icloud", "imap" or "caldav". */
+	/**  "google", "microsoft", "icloud", "imap" or "caldav". */
 	provider: string,
 	/**  False for a calendar-only account. */
 	has_mail: boolean,
@@ -2267,7 +2290,7 @@ export type MailAccountView_Serialize = {
 	email: string,
 	/**  Signed in with Google (OAuth) rather than an app password. */
 	google: boolean,
-	/**  "google", "icloud", "imap" or "caldav". */
+	/**  "google", "microsoft", "icloud", "imap" or "caldav". */
 	provider: string,
 	/**  False for a calendar-only account. */
 	has_mail: boolean,
@@ -2533,6 +2556,14 @@ export type MessageMedia_Serialize = {
 	mime: string,
 	/**  A `data:` URL, unless the file is too large to show. */
 	url: string | null,
+};
+
+export type MicrosoftClientView = {
+	/**  The user's own application; empty for Orbit's. */
+	client_id: string,
+	/**  Outlook can be offered: this build carries Orbit's client, or the user set one. */
+	available: boolean,
+	builtin: boolean,
 };
 
 /**  How much the agent may do without asking, chosen per session. */

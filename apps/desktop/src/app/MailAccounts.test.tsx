@@ -306,6 +306,55 @@ describe("MailAccounts", () => {
     expect(google.compareDocumentPosition(icloud) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
+  it("offers Outlook only when a Microsoft application is there", async () => {
+    let client = { client_id: "", available: false, builtin: false };
+    const calls: string[] = [];
+    mockIPC((command, args) => {
+      if (command === "mail_accounts") return [];
+      if (command === "google_client_settings") return BUILTIN;
+      if (command === "microsoft_client_settings") return client;
+      if (command === "set_microsoft_client") {
+        const { clientId } = args as { clientId: string };
+        client = { client_id: clientId, available: true, builtin: false };
+      }
+      if (command === "connect_microsoft") {
+        calls.push(command);
+        return { ...connected, provider: "microsoft" };
+      }
+      return null;
+    });
+    render(() => <MailAccounts />);
+    const soon = await screen.findByRole("button", { name: /Outlook\s*Soon/ });
+    expect((soon as HTMLButtonElement).disabled).toBe(true);
+
+    const advanced = await screen.findByText("Advanced: use your own Microsoft application");
+    const details = advanced.parentElement as HTMLDetailsElement;
+    const id = "11111111-2222-3333-4444-555555555555";
+    fireEvent.input(screen.getByLabelText("Microsoft application (client) ID"), {
+      target: { value: id },
+    });
+    fireEvent.submit(details.querySelector("form") as HTMLFormElement);
+    fireEvent.click(await screen.findByRole("button", { name: "+ Outlook" }));
+    await waitFor(() => expect(calls).toEqual(["connect_microsoft"]));
+    expect(client.client_id).toBe(id);
+  });
+
+  it("offers to reconnect an Outlook account in trouble", async () => {
+    const hints: unknown[] = [];
+    mockIPC((command, args) => {
+      if (command === "mail_accounts")
+        return [{ ...connected, email: "me@hotmail.fr", provider: "microsoft", last_error: "x" }];
+      if (command === "google_client_settings") return BUILTIN;
+      if (command === "microsoft_client_settings")
+        return { client_id: "", available: true, builtin: true };
+      if (command === "connect_microsoft") hints.push(args);
+      return null;
+    });
+    render(() => <MailAccounts />);
+    fireEvent.click(await screen.findByRole("button", { name: "Reconnect" }));
+    await waitFor(() => expect(hints).toEqual([{ loginHint: "me@hotmail.fr" }]));
+  });
+
   it("signs in with Orbit's Google client in one click, own client tucked away", async () => {
     const calls: unknown[] = [];
     mockIPC((command) => {
