@@ -4534,7 +4534,7 @@ checksum = "5698f600b1e6ade6b0122e8de6f94c30cb2d15cd74df2e0e34ebaeca3c6ba7f7"
 
 [[package]]
 name = "orbit-ai"
-version = "0.9.12"
+version = "0.9.13"
 dependencies = [
  "axum",
  "futures",
@@ -4548,7 +4548,7 @@ dependencies = [
 
 [[package]]
 name = "orbit-calendar"
-version = "0.9.12"
+version = "0.9.13"
 dependencies = [
  "axum",
  "chrono",
@@ -4566,7 +4566,7 @@ dependencies = [
 
 [[package]]
 name = "orbit-code"
-version = "0.9.12"
+version = "0.9.13"
 dependencies = [
  "axum",
  "futures",
@@ -4585,7 +4585,7 @@ dependencies = [
 
 [[package]]
 name = "orbit-core"
-version = "0.9.12"
+version = "0.9.13"
 dependencies = [
  "serde",
  "serde_json",
@@ -4597,7 +4597,7 @@ dependencies = [
 
 [[package]]
 name = "orbit-desktop"
-version = "0.9.12"
+version = "0.9.13"
 dependencies = [
  "anyhow",
  "aws-lc-rs",
@@ -4653,7 +4653,7 @@ dependencies = [
 
 [[package]]
 name = "orbit-docs"
-version = "0.9.12"
+version = "0.9.13"
 dependencies = [
  "dom_query",
  "orbit-core",
@@ -4662,7 +4662,7 @@ dependencies = [
 
 [[package]]
 name = "orbit-drive"
-version = "0.9.12"
+version = "0.9.13"
 dependencies = [
  "axum",
  "reqwest",
@@ -4674,7 +4674,7 @@ dependencies = [
 
 [[package]]
 name = "orbit-forge"
-version = "0.9.12"
+version = "0.9.13"
 dependencies = [
  "axum",
  "orbit-ai",
@@ -4690,14 +4690,14 @@ dependencies = [
 
 [[package]]
 name = "orbit-git"
-version = "0.9.12"
+version = "0.9.13"
 dependencies = [
  "thiserror 2.0.21",
 ]
 
 [[package]]
 name = "orbit-mail"
-version = "0.9.12"
+version = "0.9.13"
 dependencies = [
  "async-imap",
  "base64 0.22.1",
@@ -4714,7 +4714,7 @@ dependencies = [
 
 [[package]]
 name = "orbit-mcp"
-version = "0.9.12"
+version = "0.9.13"
 dependencies = [
  "orbit-core",
  "orbit-docs",
@@ -4731,7 +4731,7 @@ dependencies = [
 
 [[package]]
 name = "orbit-search"
-version = "0.9.12"
+version = "0.9.13"
 dependencies = [
  "orbit-core",
  "tantivy",
@@ -4740,7 +4740,7 @@ dependencies = [
 
 [[package]]
 name = "orbit-server"
-version = "0.9.12"
+version = "0.9.13"
 dependencies = [
  "anyhow",
  "aws-lc-rs",
@@ -4763,7 +4763,7 @@ dependencies = [
 
 [[package]]
 name = "orbit-store"
-version = "0.9.12"
+version = "0.9.13"
 dependencies = [
  "base64 0.22.1",
  "loro",
@@ -4780,7 +4780,7 @@ dependencies = [
 
 [[package]]
 name = "orbit-sync"
-version = "0.9.12"
+version = "0.9.13"
 dependencies = [
  "aws-lc-rs",
  "axum",
@@ -4801,7 +4801,7 @@ dependencies = [
 
 [[package]]
 name = "orbit-telegram"
-version = "0.9.12"
+version = "0.9.13"
 dependencies = [
  "grammers-client",
  "grammers-session",
@@ -4815,7 +4815,7 @@ dependencies = [
 
 [[package]]
 name = "orbit-trello"
-version = "0.9.12"
+version = "0.9.13"
 dependencies = [
  "axum",
  "orbit-core",
@@ -4829,7 +4829,7 @@ dependencies = [
 
 [[package]]
 name = "orbit-whatsapp"
-version = "0.9.12"
+version = "0.9.13"
 dependencies = [
  "base64 0.22.1",
  "qrcode",
