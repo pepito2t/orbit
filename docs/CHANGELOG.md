@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **More contrast in every theme.** Secondary text is easier to read, in dark and light, and selected rows and borders stand out more. Each theme keeps its hue.
+- **Home uses the space of a large window.** The left column is wider, and Due today and Drive show more rows when there is room below them.
 - **Messages are easier to tell apart.** In WhatsApp and Telegram, there is more space between bubbles, and the ones you receive stand out more from the background.
 - **Archive WhatsApp chats from Orbit.** Right-click a chat or group in the list, or open its "…" menu, then Archive (or Unarchive). It is archived on your account, so on your phone too, and can be undone. Offline, nothing changes and Orbit says so. As in WhatsApp, archiving a pinned chat unpins it.
 - **A repo's pull requests and issues, in its tab.** The repo's sidebar has a "Pull requests & issues" row: every open one of the project on GitHub or GitLab, not only those that concern you, with a filter to show both, pull (merge) requests or issues. The list is read live; checks show for the items already in your inbox.

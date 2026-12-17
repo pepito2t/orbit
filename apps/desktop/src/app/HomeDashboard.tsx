@@ -12,6 +12,8 @@ import {
   createSignal,
   For,
   type JSX,
+  onCleanup,
+  onMount,
   Show,
   useContext,
 } from "solid-js";
@@ -93,9 +95,12 @@ const MAX_PULLS = 6;
 /** The inbox card keeps every unread thread, and tops up with read ones to this many rows. */
 const MIN_INBOX = 4;
 const MAX_MAILS = 12;
-const MAX_FILES = 3;
+const MIN_FILES = 3;
+const MAX_FILES = 12;
 const MAX_NOTES = 5;
-const MAX_DUE = 5;
+const MIN_DUE = 5;
+/** A card row, in rem. */
+const ROW_REM = 2.5;
 /** Events this short say how long they last, even with a place. */
 const SHORT_EVENT_MINUTES = 30;
 
@@ -422,6 +427,30 @@ export function HomeDashboard(props: HomeDashboardProps): JSX.Element {
   /** Due cards, unread mail and reviews asked of you: what the shown cards count as waiting. */
   const needsYou = () =>
     (due()?.length ?? 0) + (mail()?.unread ?? 0) + (forges()?.review.length ?? 0);
+  /** Rows Due today and Drive add to fill the left column when it is taller than its cards. */
+  const [spareRows, setSpareRows] = createSignal(0);
+  const inLeft = (id: CardId) => shown(id) && layout().left.includes(id);
+  const extraDue = () =>
+    inLeft("due") ? Math.min(spareRows(), Math.max(0, (due()?.length ?? 0) - MIN_DUE)) : 0;
+  const extraFiles = () =>
+    inLeft("drive")
+      ? Math.min(spareRows() - extraDue(), Math.max(0, (drive()?.length ?? 0) - MIN_FILES))
+      : 0;
+  let leftColumn!: HTMLDivElement;
+  let leftCards!: HTMLDivElement;
+  onMount(() => {
+    const observer = new ResizeObserver(() => {
+      // The feed already fills whichever column it is in.
+      if (inLeft("activity")) return setSpareRows(0);
+      const rowHeight =
+        ROW_REM * Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+      const spare = Math.floor((leftColumn.clientHeight - leftCards.offsetHeight) / rowHeight);
+      setSpareRows(Math.max(0, spare + extraDue() + extraFiles()));
+    });
+    observer.observe(leftColumn);
+    observer.observe(leftCards);
+    onCleanup(() => observer.disconnect());
+  });
   const nothingConnected = () => agenda() === null && mail() === null;
 
   const go = (module: ModuleId) =>
@@ -442,7 +471,9 @@ export function HomeDashboard(props: HomeDashboardProps): JSX.Element {
     ),
     due: () => (
       <Show when={due()}>
-        {(cards) => <DueTodayCard cards={cards()} onTitle={() => go("tasks")} />}
+        {(cards) => (
+          <DueTodayCard cards={cards()} rows={MIN_DUE + extraDue()} onTitle={() => go("tasks")} />
+        )}
       </Show>
     ),
     mail: () => (
@@ -531,7 +562,7 @@ export function HomeDashboard(props: HomeDashboardProps): JSX.Element {
             quiet={files().length === 0 && t("No files yet.")}
             onTitle={() => go("drive")}
           >
-            <For each={files()}>
+            <For each={files().slice(0, MIN_FILES + extraFiles())}>
               {(file) => (
                 <button
                   type="button"
@@ -709,42 +740,48 @@ export function HomeDashboard(props: HomeDashboardProps): JSX.Element {
           </header>
           <div
             data-home-grid
-            class="flex min-h-0 flex-1 flex-col gap-5 @min-[720px]:grid @min-[720px]:grid-cols-[minmax(0,3fr)_minmax(0,7fr)]"
+            class="flex min-h-0 flex-1 flex-col gap-5 @min-[720px]:grid @min-[720px]:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
           >
-            <div class="flex min-h-0 flex-col gap-3.5 @min-[720px]:overflow-y-auto">
-              {column("left")}
-              <Show when={noCardShown()}>
-                <div class="flex">
-                  <DropdownMenu>
-                    <DropdownMenu.Trigger
-                      class={`${ghostButton} h-7 gap-1.5 px-2 text-meta font-normal`}
-                    >
-                      <Plus size={13} />
-                      {t("Add card")}
-                    </DropdownMenu.Trigger>
-                    <DropdownMenu.Portal>
-                      <DropdownMenu.Content class={menuContent}>
-                        {/* Only shown once every card is hidden, What changed included. */}
-                        <For each={layout().hidden}>
-                          {(id) => (
-                            <DropdownMenu.Item
-                              class={menuItem}
-                              onSelect={() => commit(showCard(layout(), id))}
-                            >
-                              <Dynamic component={cardIcon(id)} size={14} class="text-muted" />
-                              {cardTitle(id)}
-                            </DropdownMenu.Item>
-                          )}
-                        </For>
-                        <DropdownMenu.Separator class="my-1 border-border" />
-                        <DropdownMenu.Item class={menuItem} onSelect={() => commit(null)}>
-                          {t("Reset layout")}
-                        </DropdownMenu.Item>
-                      </DropdownMenu.Content>
-                    </DropdownMenu.Portal>
-                  </DropdownMenu>
-                </div>
-              </Show>
+            <div ref={leftColumn} class="min-h-0 @min-[720px]:overflow-y-auto">
+              <div
+                ref={leftCards}
+                class="flex min-h-0 flex-col gap-3.5"
+                classList={{ "h-full": inLeft("activity") }}
+              >
+                {column("left")}
+                <Show when={noCardShown()}>
+                  <div class="flex">
+                    <DropdownMenu>
+                      <DropdownMenu.Trigger
+                        class={`${ghostButton} h-7 gap-1.5 px-2 text-meta font-normal`}
+                      >
+                        <Plus size={13} />
+                        {t("Add card")}
+                      </DropdownMenu.Trigger>
+                      <DropdownMenu.Portal>
+                        <DropdownMenu.Content class={menuContent}>
+                          {/* Only shown once every card is hidden, What changed included. */}
+                          <For each={layout().hidden}>
+                            {(id) => (
+                              <DropdownMenu.Item
+                                class={menuItem}
+                                onSelect={() => commit(showCard(layout(), id))}
+                              >
+                                <Dynamic component={cardIcon(id)} size={14} class="text-muted" />
+                                {cardTitle(id)}
+                              </DropdownMenu.Item>
+                            )}
+                          </For>
+                          <DropdownMenu.Separator class="my-1 border-border" />
+                          <DropdownMenu.Item class={menuItem} onSelect={() => commit(null)}>
+                            {t("Reset layout")}
+                          </DropdownMenu.Item>
+                        </DropdownMenu.Content>
+                      </DropdownMenu.Portal>
+                    </DropdownMenu>
+                  </div>
+                </Show>
+              </div>
             </div>
             <div class="flex min-h-0 flex-col gap-5 @min-[720px]:overflow-y-auto">
               {column("right")}
@@ -875,7 +912,7 @@ function TodayCard(props: {
   );
 }
 
-function DueTodayCard(props: { cards: DueCard[]; onTitle: () => void }): JSX.Element {
+function DueTodayCard(props: { cards: DueCard[]; rows: number; onTitle: () => void }): JSX.Element {
   /** Cards completed here, gone before Trello confirms. */
   const [completed, setCompleted] = createSignal<ReadonlySet<string>>(new Set());
   const open = () => props.cards.filter(({ card }) => !completed().has(card.id));
@@ -909,7 +946,7 @@ function DueTodayCard(props: { cards: DueCard[]; onTitle: () => void }): JSX.Ele
       quiet={open().length === 0 && t("Nothing due")}
       onTitle={props.onTitle}
     >
-      <For each={open().slice(0, MAX_DUE)}>
+      <For each={open().slice(0, props.rows)}>
         {(entry) => {
           const when = () => formatCardDue(entry.card, clock());
           const label = () => entry.card.labels[0];
@@ -946,9 +983,9 @@ function DueTodayCard(props: { cards: DueCard[]; onTitle: () => void }): JSX.Ele
           );
         }}
       </For>
-      <Show when={open().length > MAX_DUE}>
+      <Show when={open().length > props.rows}>
         <button type="button" class={`${row} text-muted hover:text-text`} onClick={props.onTitle}>
-          {t("{count} more", { count: open().length - MAX_DUE })}
+          {t("{count} more", { count: open().length - props.rows })}
         </button>
       </Show>
     </Card>
