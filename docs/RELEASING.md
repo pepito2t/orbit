@@ -5,7 +5,7 @@ A `vX.Y.Z` tag triggers `.github/workflows/release.yml`:
 | Job | Runner | Produces |
 |---|---|---|
 | `prepare` | `ubuntu-latest` | checks that the tag matches the `tauri.conf.json` version, creates the draft Release |
-| `build (macos)` | `macos-15-intel` | `Orbit_X.Y.Z_universal.dmg` (Apple Silicon + Intel), ad-hoc signed, not notarized |
+| `build (macos-aarch64)`, `build (macos-x86_64)` | `macos-15-intel`, in parallel | `Orbit_X.Y.Z_aarch64.dmg` (Apple Silicon) and `Orbit_X.Y.Z_x64.dmg` (Intel), ad-hoc signed, not notarized |
 | `build (windows)` | `windows-latest` | `Orbit_X.Y.Z_x64-setup.exe` (NSIS) |
 | `build (linux)` | `ubuntu-22.04` | `.AppImage` and `.deb` |
 | `publish` | `ubuntu-latest` | checks that `latest.json` lists the 4 platforms, publishes the Release |
@@ -26,9 +26,9 @@ git tag v0.2.0
 git push origin v0.2.0
 ```
 
-The macOS build restores the dependencies that **Release cache** (`release-cache.yml`) compiled on `main`: a tag can read `main`'s caches, never another tag's. That workflow runs when `Cargo.lock`, the toolchain or the setup action change. To time the macOS release build without publishing anything: Actions → Release cache → Run workflow.
+Each macOS build restores the dependencies that **Release cache** (`release-cache.yml`) compiled on `main`: a tag can read `main`'s caches, never another tag's. That workflow runs when `Cargo.lock`, the toolchain or the setup action change. To time the macOS release build without publishing anything: Actions → Release cache → Run workflow.
 
-To re-run an existing release: Actions → Release → Run workflow, `tag` = `v0.2.0`. If `publish` reports a platform missing from `latest.json` (two builds finished at the same instant), re-run the affected build job, then `publish`.
+To re-run an existing release: Actions → Release → Run workflow, `tag` = `v0.2.0`. If two builds finish at the same instant, one can drop the other's platform from `latest.json`: `publish` puts it back from its uploaded update file. If that file is missing too, re-run the affected build job, then `publish`.
 
 ## One-time setup
 

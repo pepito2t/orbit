@@ -1,8 +1,11 @@
 cask "orbit" do
-  version "0.1.0"
-  sha256 "0000000000000000000000000000000000000000000000000000000000000000"
+  arch arm: "aarch64", intel: "x64"
 
-  url "https://github.com/pepito2t/orbit/releases/download/v#{version}/Orbit_#{version}_universal.dmg"
+  version "0.1.0"
+  sha256 arm:   "0000000000000000000000000000000000000000000000000000000000000000",
+         intel: "0000000000000000000000000000000000000000000000000000000000000000"
+
+  url "https://github.com/pepito2t/orbit/releases/download/v#{version}/Orbit_#{version}_#{arch}.dmg"
   name "Orbit"
   desc "Workspace for mail, docs, tasks and calendar"
   homepage "https://github.com/pepito2t/orbit"

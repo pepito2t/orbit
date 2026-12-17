@@ -1,6 +1,6 @@
 name: Release
 
-# A tag vX.Y.Z builds Orbit for macOS (universal) and Windows (Linux is paused), publishes the GitHub
+# A tag vX.Y.Z builds Orbit for macOS (Apple Silicon and Intel, side by side) and Windows (Linux is paused), publishes the GitHub
 # Release with the in-app updater's latest.json, then updates the Homebrew cask. Never on
 # pull_request: it uses the signing secrets. Last, it retakes the README screenshots
 # (readme-assets release). See docs/RELEASING.md.
@@ -110,12 +110,18 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - platform: macos
-            # Intel: arm64 macOS runners often can't be acquired; the universal build works from either.
+          # One job per Mac architecture, in parallel: a universal build compiled them one after
+          # the other. Intel runners for both: arm64 ones often can't be acquired.
+          - platform: macos-aarch64
             runner: '"macos-15-intel"'
-            rust-targets: aarch64-apple-darwin,x86_64-apple-darwin
-            args: --target universal-apple-darwin --bundles app,dmg
-            cache-key: release-macos
+            rust-targets: aarch64-apple-darwin
+            args: --target aarch64-apple-darwin --bundles app,dmg
+            cache-key: release-macos-aarch64
+          - platform: macos-x86_64
+            runner: '"macos-15-intel"'
+            rust-targets: x86_64-apple-darwin
+            args: --target x86_64-apple-darwin --bundles app,dmg
+            cache-key: release-macos-x86_64
           - platform: windows
             runner: '"windows-latest"'
             rust-targets: ""
@@ -144,7 +150,7 @@ jobs:
       # A stable certificate (self-signed is enough) keeps the same code signature across
       # updates, so a keychain "Always Allow" survives them; ad-hoc signing changes every build.
       - name: macOS signing certificate
-        if: matrix.platform == 'macos'
+        if: runner.os == 'macOS'
         shell: bash
         env:
           CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
@@ -197,19 +203,37 @@ jobs:
     permissions:
       contents: write
     steps:
-      # Each build merges its platform into latest.json; two finishing at once could drop one.
+      # Each build merges its platform into latest.json; two finishing at once can drop one, so
+      # a missing platform is put back from its uploaded update file and signature.
       - name: latest.json lists every platform
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern latest.json --dir /tmp/release
-          for platform in darwin-aarch64 darwin-x86_64 windows-x86_64; do
-            if ! jq -e --arg p "$platform" '.platforms[$p].url' /tmp/release/latest.json > /dev/null; then
-              echo "::error::latest.json has no $platform: re-run the failed build job"
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern latest.json --pattern '*.sig' --dir /tmp/release
+          base="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG"
+          version="${TAG#v}"
+          repaired=false
+          for entry in "darwin-aarch64 Orbit_${version}_aarch64.app.tar.gz" \
+                       "darwin-x86_64 Orbit_${version}_x64.app.tar.gz" \
+                       "windows-x86_64 Orbit_${version}_x64-setup.exe"; do
+            read -r platform file <<< "$entry"
+            if jq -e --arg p "$platform" '.platforms[$p].url' /tmp/release/latest.json > /dev/null; then
+              continue
+            fi
+            if [ ! -f "/tmp/release/$file.sig" ]; then
+              echo "::error::no $platform in latest.json and no $file.sig: re-run its build job"
               exit 1
             fi
+            echo "::warning::latest.json had no $platform: added from $file"
+            jq --arg p "$platform" --arg u "$base/$file" --rawfile s "/tmp/release/$file.sig" \
+              '.platforms[$p] = {signature: $s, url: $u}' /tmp/release/latest.json > /tmp/release/next.json
+            mv /tmp/release/next.json /tmp/release/latest.json
+            repaired=true
           done
+          if [ "$repaired" = true ]; then
+            gh release upload "$TAG" /tmp/release/latest.json --repo "$GITHUB_REPOSITORY" --clobber
+          fi
       - name: Publish
         shell: bash
         env:
@@ -226,19 +250,22 @@ jobs:
           ref: ${{ env.TAG }}
           persist-credentials: false
           sparse-checkout: packaging/homebrew
-      - name: Checksum of the universal disk image
+      - name: Checksums of the disk images
         id: dmg
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "Orbit_${TAG#v}_universal.dmg" --dir /tmp/dmg
-          echo "sha256=$(sha256sum "/tmp/dmg/Orbit_${TAG#v}_universal.dmg" | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+          for arch in aarch64 x64; do
+            gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "Orbit_${TAG#v}_${arch}.dmg" --dir /tmp/dmg
+            echo "$arch=$(sha256sum "/tmp/dmg/Orbit_${TAG#v}_${arch}.dmg" | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+          done
       - name: Update pepito2t/homebrew-tap
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
-          SHA256: ${{ steps.dmg.outputs.sha256 }}
+          SHA256_ARM: ${{ steps.dmg.outputs.aarch64 }}
+          SHA256_INTEL: ${{ steps.dmg.outputs.x64 }}
         run: |
           version="${TAG#v}"
           gh repo clone pepito2t/homebrew-tap /tmp/tap -- --depth 1
@@ -246,7 +273,8 @@ jobs:
           mkdir -p /tmp/tap/Casks
           sed -E \
             -e "s/^  version \".*\"/  version \"$version\"/" \
-            -e "s/^  sha256 \".*\"/  sha256 \"$SHA256\"/" \
+            -e "s/^  sha256 arm:   \".*\",/  sha256 arm:   \"$SHA256_ARM\",/" \
+            -e "s/^         intel: \".*\"/         intel: \"$SHA256_INTEL\"/" \
             packaging/homebrew/orbit.rb > /tmp/tap/Casks/orbit.rb
           cd /tmp/tap
           if git diff --quiet -- Casks/orbit.rb && git ls-files --error-unmatch Casks/orbit.rb > /dev/null 2>&1; then
