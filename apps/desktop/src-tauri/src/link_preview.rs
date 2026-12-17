@@ -115,6 +115,8 @@ fn client(allowed: Allowed) -> Result<Client, PreviewError> {
     Ok(Client::builder()
         .timeout(TIMEOUT)
         .redirect(redirects)
+        // A proxy would resolve names itself, out of reach of the guard.
+        .no_proxy()
         .dns_resolver(Arc::new(GuardedDns(allowed)))
         .user_agent("Mozilla/5.0 (compatible; LinkPreview/1.0)")
         .build()?)
