@@ -288,6 +288,7 @@ mod tests {
             _: &'a str,
             _: &'a str,
             _: Option<&'a Message>,
+            _: Option<crate::LinkPreview>,
         ) -> BoxFuture<'a, Result<Message, WhatsAppError>> {
             Box::pin(async { Err(WhatsAppError::Refused) })
         }

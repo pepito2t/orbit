@@ -3917,10 +3917,16 @@ export type WhatsAppHistoryEnd =
 /**  The phone didn't answer in time. */
 "offline";
 
-/**  The card the sender's phone made for a link: Orbit never fetches the page itself. */
+/**
+ *  A link's card. The sender's app makes it: Orbit does for the links the user sends, and never
+ *  fetches the page of a received one.
+ */
 export type WhatsAppLinkPreview = WhatsAppLinkPreview_Serialize | WhatsAppLinkPreview_Deserialize;
 
-/**  The card the sender's phone made for a link: Orbit never fetches the page itself. */
+/**
+ *  A link's card. The sender's app makes it: Orbit does for the links the user sends, and never
+ *  fetches the page of a received one.
+ */
 export type WhatsAppLinkPreview_Deserialize = {
 	url: string,
 	title?: string | null,
@@ -3929,7 +3935,10 @@ export type WhatsAppLinkPreview_Deserialize = {
 	thumbnail?: string | null,
 };
 
-/**  The card the sender's phone made for a link: Orbit never fetches the page itself. */
+/**
+ *  A link's card. The sender's app makes it: Orbit does for the links the user sends, and never
+ *  fetches the page of a received one.
+ */
 export type WhatsAppLinkPreview_Serialize = {
 	url: string,
 	title: string | null,

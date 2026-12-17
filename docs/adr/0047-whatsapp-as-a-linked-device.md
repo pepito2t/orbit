@@ -31,3 +31,7 @@ Users want their WhatsApp chats in Orbit, like Telegram (ADR 0038). WhatsApp has
 - WhatsApp may restrict or ban the account; Orbit says so before pairing. WhatsApp can also change its protocol at any time and break the library until it is updated.
 - The library qualifies Linux; macOS and Windows are built in CI but less used upstream.
 - Receiving media, sending voice messages and videos, reactions, replies, calls, status updates, channels and several accounts are not built. Messages older than what the phone keeps, or asked while it is offline, stay out of reach.
+
+## Amendment, 2026-12-17: link cards
+
+WhatsApp leaves a link's card to the sender's app; Orbit sent bare text, so its links had no card for anyone. When the user sends a message with a web address, Orbit now reads that page (its first link only, at most 5 s, 1 MB of HTML and a 5 MB image, public addresses only: a private, loopback or Tailscale address, even after a redirect or a DNS answer, is refused) and sends its title, description and a 320 px JPEG with the message, as WhatsApp's apps do. Nothing is fetched while typing, and the page of a received link is never fetched: that would tell any sender's site the user's address. Cards inside disappearing messages are read too. `image` (jpeg, png, webp) and `dom_query` were already built for Tauri and join the app's direct dependencies.

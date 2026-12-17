@@ -854,8 +854,9 @@ async fn send(
         ),
         None => None,
     };
+    let preview = crate::link_preview::of_message(text).await;
     let sent = client
-        .send(chat, text, quoted.as_ref())
+        .send(chat, text, quoted.as_ref(), preview)
         .await
         .map_err(failed)?;
     let event = WhatsAppEvent::Message(sent.clone());
@@ -1353,6 +1354,7 @@ mod tests {
             chat: &'a str,
             text: &'a str,
             reply: Option<&'a Message>,
+            _: Option<orbit_whatsapp::LinkPreview>,
         ) -> BoxFuture<'a, Result<Message, WhatsAppError>> {
             if let Some(quoted) = reply {
                 lock(&self.quoted).push(quoted.id.clone());

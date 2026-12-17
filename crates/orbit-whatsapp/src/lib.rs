@@ -39,7 +39,8 @@ pub enum MediaKind {
     Poll,
 }
 
-/// The card the sender's phone made for a link: Orbit never fetches the page itself.
+/// A link's card. The sender's app makes it: Orbit does for the links the user sends, and never
+/// fetches the page of a received one.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename = "WhatsAppLinkPreview")]
@@ -434,12 +435,13 @@ pub trait WhatsAppApi: Send + Sync {
         &'a self,
         phone: &'a str,
     ) -> BoxFuture<'a, Result<String, WhatsAppError>>;
-    /// Sends `text`, as a reply quoting `reply` when given.
+    /// Sends `text`, as a reply quoting `reply` when given, with the card of a link in it.
     fn send<'a>(
         &'a self,
         chat: &'a str,
         text: &'a str,
         reply: Option<&'a Message>,
+        preview: Option<LinkPreview>,
     ) -> BoxFuture<'a, Result<Message, WhatsAppError>>;
     /// Downloads and decrypts a message's media. WhatsApp's servers drop it after a few weeks;
     /// with `ask_phone`, the user's phone is then asked to upload it again, else that is
