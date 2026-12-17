@@ -33,6 +33,7 @@ const AA_PAIRS: [foreground: string, background: string][] = [
   ["text-muted", "bg"],
   ["text-muted", "bg-elev-1"],
   ["text-muted", "bg-elev-2"],
+  ["text-muted", "bg-selected"],
   ["accent", "bg"],
   ["accent", "bg-elev-2"],
   ["accent", "accent-soft"],
@@ -128,14 +129,9 @@ describe("theme tokens", () => {
     expectContrast(palette, AA_PAIRS, 4.5);
     expectContrast(palette, ICON_PAIRS, 3);
     expectContrast(palette, CONTROL_PAIRS, 3);
+    expectContrast(palette, [["text-muted", "bg"]], 6.9);
+    expectContrast(palette, [["bg-selected", "bg-elev-1"]], 1.3);
   });
-
-  it.each(presets.filter(({ name }) => name.endsWith("(dark)")))(
-    "$name keeps the time readable on a received bubble",
-    ({ palette }) => {
-      expectContrast(palette, [["text-muted", "bg-selected"]], 4.5);
-    },
-  );
 
   it("both themes define the same tokens", () => {
     expect(Object.keys(palettes.light).sort()).toEqual(Object.keys(palettes.dark).sort());
