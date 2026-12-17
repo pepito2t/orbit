@@ -11,6 +11,7 @@
   --bg-elev-2: #221d19;
   --bg-hover: #272119;
   --bg-selected: #2c251e;
+  --bubble: var(--bg-selected);
   --bg-stage: #100d0b;
   --border: #2e2822;
   --border-strong: #3b332c;
@@ -63,6 +64,7 @@
   --bg-elev-2: #fffdfa;
   --bg-hover: #efeae1;
   --bg-selected: #e9e2d5;
+  --bubble: var(--bg-elev-2);
   --bg-stage: #e9e3d8;
   --border: #e4ddd2;
   --border-strong: #d3c9b9;

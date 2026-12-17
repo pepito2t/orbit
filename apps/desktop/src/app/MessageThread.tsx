@@ -302,8 +302,8 @@ function Bubble(props: {
         classList={{
           "justify-end pl-10": mine(),
           "pr-10": !mine(),
-          "mt-3": props.item.first,
-          "mt-0.5": !props.item.first,
+          "mt-4": props.item.first,
+          "mt-1.5": !props.item.first,
         }}
       >
         <Show when={theirsInGroup()}>
