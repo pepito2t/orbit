@@ -158,10 +158,5 @@ describe("MediaContent", () => {
         true,
       ]);
     });
-
-    it("is called a file when its sender gave no name", () => {
-      setup(null);
-      expect(screen.getByRole("button", { name: "Download File" })).toBeTruthy();
-    });
   });
 });

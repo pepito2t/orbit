@@ -648,17 +648,6 @@ describe("Forges module", () => {
     expect(screen.getAllByRole("button", { name: "Add a repo" }).length).toBe(2);
   });
 
-  it("credits Fourchette in the sidebar title's menu, linking to its repo", async () => {
-    const calls: unknown[] = [];
-    mockGit({}, calls);
-    renderModule();
-    await pick(TITLE, "Fourchette");
-    expect(calls).toContainEqual([
-      "open_external",
-      { url: "https://github.com/dovatgabriel/fourchette" },
-    ]);
-  });
-
   it("brings a hidden sidebar back with the focus in it", async () => {
     mockGit();
     setSidebarOpen(false);

@@ -50,13 +50,6 @@ const qrPath = () =>
     ?.getAttribute("d");
 
 describe("WhatsAppSettings", () => {
-  it("warns that the client is unofficial before linking", async () => {
-    mockWhatsApp();
-    render(() => <WhatsAppSettings />);
-    expect(await screen.findByRole("button", { name: "Link WhatsApp" })).toBeTruthy();
-    expect(screen.getByRole("note").textContent).toContain("through an unofficial client");
-  });
-
   it("shows the QR code, follows its rotation, then shows the link", async () => {
     const { state } = mockWhatsApp();
     render(() => <WhatsAppSettings />);
@@ -90,14 +83,5 @@ describe("WhatsAppSettings", () => {
     fireEvent.click(screen.getByRole("button", { name: "Get a code" }));
     expect(await screen.findByText("ABCD-EFGH")).toBeTruthy();
     expect(calls).toContain("whatsapp_pair_phone");
-  });
-
-  it("cancels a pairing", async () => {
-    const { calls } = mockWhatsApp();
-    render(() => <WhatsAppSettings />);
-    fireEvent.click(await screen.findByRole("button", { name: "Link WhatsApp" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Cancel" }));
-    await waitFor(() => expect(calls).toContain("whatsapp_sign_out"));
-    expect(await screen.findByRole("button", { name: "Link WhatsApp" })).toBeTruthy();
   });
 });

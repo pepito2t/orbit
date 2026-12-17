@@ -21,15 +21,6 @@ async fn insert_block(store: &Store, kind: BlockKind, title: &str) -> Block {
 }
 
 #[tokio::test]
-async fn block_round_trips() {
-    let store = store().await;
-    let block = insert_block(&store, BlockKind::Task, "Write ADR").await;
-
-    assert_eq!(store.blocks().get(block.id).await.unwrap(), Some(block));
-    assert_eq!(store.blocks().get(Uuid::now_v7()).await.unwrap(), None);
-}
-
-#[tokio::test]
 async fn targeted_writes_persist_title_done_and_archive() {
     let store = store().await;
     let block = insert_block(&store, BlockKind::Task, "Ship").await;

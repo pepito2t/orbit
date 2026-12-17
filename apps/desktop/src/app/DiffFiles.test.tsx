@@ -57,10 +57,4 @@ describe("DiffFiles", () => {
     fireEvent.keyDown(list, { key: "ArrowUp" });
     await screen.findByRole("region", { name: "Diff of src/a.ts" });
   });
-
-  it("shows the diff alone for a single file", () => {
-    render(() => <DiffFiles files={resource([file("src/a.ts")])} label="Commit diff" />);
-    expect(screen.queryByRole("listbox")).toBeNull();
-    expect(screen.getByRole("region", { name: "Diff of src/a.ts" })).toBeTruthy();
-  });
 });

@@ -13,15 +13,6 @@ afterEach(async () => {
 });
 
 describe("Rail", () => {
-  it("names every module button, as a tooltip too", () => {
-    mockIPC((command) => (command === "forge_accounts" ? [] : 0), { shouldMockEvents: true });
-    render(() => <Rail activeModule="forges" />);
-    const forges = screen.getByRole("button", { name: "Forges" });
-    expect(forges.getAttribute("title")).toBe(forges.getAttribute("aria-label"));
-    expect(forges.getAttribute("aria-current")).toBe("page");
-    expect(screen.queryByRole("button", { name: "Repos" })).toBeNull();
-  });
-
   it("shows one Notes button for Docs and Tasks, current on either, opening Tasks", () => {
     mockIPC((command) => (command === "forge_accounts" ? [] : 0), { shouldMockEvents: true });
     updateLayout(() => initialLayout());

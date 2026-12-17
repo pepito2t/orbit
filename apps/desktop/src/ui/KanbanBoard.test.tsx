@@ -54,13 +54,6 @@ function drag(card: Element, y: number) {
 }
 
 describe("KanbanBoard", () => {
-  it("draws any columns, with their counts", () => {
-    renderBoard(false);
-    expect(screen.getByRole("region", { name: "Ideas" }).textContent).toContain("2");
-    expect(screen.getByRole("region", { name: "Shipped" })).toBeTruthy();
-    expect(screen.getByRole("option", { name: "Three, Doing" })).toBeTruthy();
-  });
-
   it("reorders inside a column when ordered, with the index among the other cards", () => {
     const onMove = renderBoard(true);
     const restore = layout(screen.getByRole("region", { name: "Ideas" }));

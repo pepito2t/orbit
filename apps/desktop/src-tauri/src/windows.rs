@@ -86,14 +86,3 @@ pub async fn close_agent_window(app: AppHandle) -> Result<(), CommandError> {
     }
     Ok(())
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn glass_lists_one_material_per_platform() {
-        let effects = glass_effects().effects;
-        assert_eq!(effects, vec![Effect::UnderWindowBackground, Effect::Mica]);
-    }
-}

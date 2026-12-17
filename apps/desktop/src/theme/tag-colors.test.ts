@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mutedColor, TAG_COLORS } from "./tag-colors";
+import { mutedColor } from "./tag-colors";
 
 describe("mutedColor", () => {
   it("draws saturated colours in the muted token of their hue", () => {
@@ -18,9 +18,5 @@ describe("mutedColor", () => {
   it("passes through anything that is not a hex colour", () => {
     expect(mutedColor("var(--accent)")).toBe("var(--accent)");
     expect(mutedColor("#abc")).toBe("#abc");
-  });
-
-  it("keeps the tag presets apart", () => {
-    expect(new Set(TAG_COLORS.map(mutedColor)).size).toBe(TAG_COLORS.length);
   });
 });

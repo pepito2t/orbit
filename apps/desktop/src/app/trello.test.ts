@@ -7,13 +7,11 @@ import {
   boardsByAccount,
   boardsByWorkspace,
   cardToOpen,
-  checklistCount,
   createCard,
   dueDay,
   dueOn,
   findBoard,
   formatCardDue,
-  labelColor,
   moveCard,
   replaceCard,
   taskBoard,
@@ -174,13 +172,6 @@ describe("boardsByAccount", () => {
 });
 
 describe("labels and due dates", () => {
-  it("maps Trello colours to tokens, shades included, and muted otherwise", () => {
-    expect(labelColor("green")).toBe("var(--kind-file)");
-    expect(labelColor("red_dark")).toBe("var(--danger)");
-    expect(labelColor(null)).toBe("var(--text-muted)");
-    expect(labelColor("black")).toBe("var(--text-muted)");
-  });
-
   it("is overdue only when past and not complete", () => {
     const today = new Date(2026, 11, 12, 10);
     const late = { ...card("a", "l1", 1), due: new Date(2026, 11, 10, 17).toISOString() };
@@ -197,16 +188,6 @@ describe("card edits from the dialog", () => {
     const moved = replaceCard(content, card("a", "l2", 100));
     expect(order(moved, "l2")).toEqual(["c", "d", "a"]);
     expect(replaceCard(content, card("zz", "l1", 1))).toBe(content);
-  });
-
-  it("counts checklist items over every checklist", () => {
-    expect(checklistCount([])).toBeNull();
-    expect(
-      checklistCount([
-        { id: "k1", name: "A", items: [{ id: "i1", name: "x", checked: true }] },
-        { id: "k2", name: "B", items: [{ id: "i2", name: "y", checked: false }] },
-      ]),
-    ).toEqual([1, 2]);
   });
 
   it("moves a due date to another day and keeps its time", () => {

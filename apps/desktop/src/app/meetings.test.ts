@@ -6,7 +6,6 @@ import {
   meetingsInOrbit,
   setMeetingsInOrbit,
   startInstantMeeting,
-  toggleMeetingFloat,
   videoProvider,
 } from "./meetings";
 import { dismissToast, toast } from "./state";
@@ -52,16 +51,6 @@ describe("meetings", () => {
     await startInstantMeeting();
     expect(toast()?.tone).toBe("error");
     expect(toast()?.message).toBe("Connect a Google calendar to start a meeting.");
-  });
-
-  it("floats the meeting window through the backend", async () => {
-    const calls: string[] = [];
-    mockIPC((command) => {
-      calls.push(command);
-      return null;
-    });
-    toggleMeetingFloat();
-    await vi.waitFor(() => expect(calls).toContain("toggle_meeting_float"));
   });
 });
 

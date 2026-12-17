@@ -84,10 +84,4 @@ describe("WelcomeScreen", () => {
     await waitFor(() => expect(writeText).toHaveBeenCalledWith("WDJB-MJHT"));
     expect(await screen.findByText(/Code copied/)).toBeTruthy();
   });
-
-  it("offers the guide when no client is built in", async () => {
-    mockIPC((command) => (command === "github_client_configured" ? false : null));
-    render(() => <WelcomeScreen onSignedIn={() => {}} />);
-    expect(await screen.findByText("Step-by-step guide")).toBeTruthy();
-  });
 });

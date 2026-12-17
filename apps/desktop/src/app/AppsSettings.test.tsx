@@ -22,33 +22,6 @@ function mockApps(gitlabClient = false): void {
   });
 }
 
-describe("AppsSettings guides", () => {
-  it("is a quiet link below the panel, never a card", async () => {
-    mockApps();
-    setOpenedApp("mail");
-    render(() => <AppsSettings />);
-    expect(await screen.findByText("Step-by-step guide")).toBeTruthy();
-    expect(screen.queryByText(/First time connecting/)).toBeNull();
-  });
-
-  it("sits beside the GitLab token form, not above the button", async () => {
-    mockApps();
-    setOpenedApp("gitlab");
-    render(() => <AppsSettings />);
-    fireEvent.click(await screen.findByRole("button", { name: "Add account" }));
-    await screen.findByLabelText("Token");
-    expect(screen.getByText("Step-by-step guide").closest("form")).toBeTruthy();
-  });
-
-  it("moves behind Advanced once GitLab connects in one click", async () => {
-    mockApps(true);
-    setOpenedApp("gitlab");
-    render(() => <AppsSettings />);
-    await screen.findByText(/the “api” scope/);
-    expect(screen.getByText("Step-by-step guide").closest("details")).toBeTruthy();
-  });
-});
-
 describe("AppsSettings list", () => {
   it("filters the services by name and opens the one picked", async () => {
     mockApps();

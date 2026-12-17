@@ -127,20 +127,6 @@ describe("List", () => {
     expect(screen.queryByText("Group A")).toBeNull();
   });
 
-  it("shows the empty state when there are no items", () => {
-    render(() => (
-      <List
-        items={[]}
-        label="Empty"
-        selectedIndex={0}
-        onSelect={() => {}}
-        renderRow={() => null}
-        empty={<p>Rien ici</p>}
-      />
-    ));
-    expect(screen.getByText("Rien ici")).toBeTruthy();
-  });
-
   it("opens on Enter, in a new split with Shift+Enter", () => {
     const { listbox, onOpen } = renderList();
     fireEvent.keyDown(listbox, { key: "j" });

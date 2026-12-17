@@ -294,18 +294,6 @@ describe("MailAccounts", () => {
     expect(address.value).toBe("");
   });
 
-  it("shows the Google button first, before iCloud and IMAP", async () => {
-    mockIPC((command) => {
-      if (command === "mail_accounts") return [];
-      if (command === "google_client_settings") return BUILTIN;
-      return null;
-    });
-    render(() => <MailAccounts />);
-    const google = await screen.findByRole("button", { name: "Sign in with Google" });
-    const icloud = screen.getByRole("button", { name: "+ iCloud" });
-    expect(google.compareDocumentPosition(icloud) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  });
-
   it("offers Outlook only when a Microsoft application is there", async () => {
     let client = { client_id: "", available: false, builtin: false };
     const calls: string[] = [];

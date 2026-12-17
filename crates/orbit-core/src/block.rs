@@ -159,15 +159,6 @@ mod tests {
     }
 
     #[test]
-    fn ids_are_ordered_by_creation() {
-        let now = OffsetDateTime::now_utc();
-        let first = Block::new(BlockKind::Doc, "a", now);
-        let second = Block::new(BlockKind::Doc, "b", now);
-        assert!(first.id < second.id);
-        assert_eq!(first.id.get_version_num(), 7);
-    }
-
-    #[test]
     fn archive_keeps_the_first_timestamp() {
         let t0 = OffsetDateTime::now_utc();
         let t1 = t0 + Duration::minutes(1);

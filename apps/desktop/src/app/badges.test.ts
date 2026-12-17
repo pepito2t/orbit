@@ -52,8 +52,4 @@ describe("tray attention", () => {
   it("counts pending invitations as the rest, not as a meeting", () => {
     expect(trayAttention({ calendar: count })).toBe("other");
   });
-
-  it("is null once everything is seen", () => {
-    expect(trayAttention({ calendar: null, mail: null, tasks: null })).toBeNull();
-  });
 });

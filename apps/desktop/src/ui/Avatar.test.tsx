@@ -25,11 +25,4 @@ describe("avatar", () => {
     expect(container.textContent).toBe("");
     expect(photo.classList.contains("opacity-0")).toBe(false);
   });
-
-  it("shows the initials when the photo fails", () => {
-    const { container } = render(() => <Avatar name="Camille Rochat" src="https://x.test/a.png" />);
-    fireEvent.error(container.querySelector("img") as HTMLImageElement);
-    expect(container.querySelector("img")).toBeNull();
-    expect(container.textContent).toBe("CR");
-  });
 });

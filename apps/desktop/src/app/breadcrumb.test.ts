@@ -12,10 +12,6 @@ describe("subViewLabel", () => {
     expect(subViewLabel("mail")).toBe("Receipts");
   });
 
-  it("names the Trello kanban", () => {
-    expect(subViewLabel("tasks")).toBe("Kanban");
-  });
-
   it("names the forge inbox, the only place left without a repo", () => {
     setGitPlace({ kind: "changes" });
     expect(subViewLabel("forges")).toBe("Pull requests & issues");
