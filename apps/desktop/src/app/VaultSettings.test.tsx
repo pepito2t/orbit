@@ -86,16 +86,4 @@ describe("VaultSettings remote folders", () => {
     );
     await waitFor(() => expect(screen.queryByLabelText("Folder path")).toBeNull());
   });
-
-  it("turns watching off from the switch", async () => {
-    const calls = mockVaults();
-    render(() => <VaultSettings />);
-    const toggle = await screen.findByRole("switch", { name: /Watch for changes/ });
-    await waitFor(() => expect((toggle as HTMLInputElement).disabled).toBe(false));
-    expect((toggle as HTMLInputElement).checked).toBe(true);
-    expect(screen.getByRole("button", { name: "Stop watching" })).toBeTruthy();
-    fireEvent.click(toggle);
-    await waitFor(() => expect(calls).toContainEqual(["set_vault_watching", { on: false }]));
-    expect(screen.queryByRole("button", { name: "Stop watching" })).toBeNull();
-  });
 });

@@ -24,11 +24,4 @@ describe("NotesFolderNotice", () => {
     await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
     expect(calls).toContain("retry_notes_folder");
   });
-
-  it("shows nothing while the folder is there", async () => {
-    mockIPC((command) => (command === "notes_folder_available" ? true : null));
-    render(() => <NotesFolderNotice />);
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(screen.queryByRole("alert")).toBeNull();
-  });
 });

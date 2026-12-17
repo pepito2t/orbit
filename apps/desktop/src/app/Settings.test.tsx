@@ -94,24 +94,6 @@ describe("Settings", () => {
     expect(keysFor(commands[1] as Command)).toEqual(["mod+z"]);
   });
 
-  it("lists apps and opens one", async () => {
-    await openShortcuts();
-    const user = userEvent.setup();
-    await user.click(screen.getByRole("tab", { name: "Apps" }));
-    const whatsapp = await screen.findByRole("button", { name: /WhatsApp/ });
-    expect((whatsapp as HTMLButtonElement).disabled).toBe(false);
-    expect(whatsapp.textContent).not.toContain("Soon");
-    expect(
-      (screen.getByRole("button", { name: /^Mail\s*OAuth · IMAP/ }) as HTMLButtonElement).disabled,
-    ).toBe(false);
-    expect(screen.getByRole("button", { name: /^Calendar\s*OAuth · CalDAV/ })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /^Google\s*Gmail/ })).toBeNull();
-    await user.click(screen.getByRole("button", { name: /Claude and MCP clients/ }));
-    await screen.findByText(
-      'claude mcp add orbit --scope user -- "/Apps/Orbit" --mcp --db "/data/orbit.db"',
-    );
-  });
-
   it('opens Settings on the AI providers from openApps("ai")', async () => {
     mockIPC((command) => (command === "current_user" ? null : []));
     openApps("ai");

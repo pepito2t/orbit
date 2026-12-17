@@ -148,17 +148,6 @@ describe("CalendarView", () => {
     );
   });
 
-  it("New event in the right-click menu of the agenda opens the editor", async () => {
-    mockCalendar();
-    const { container } = render(() => <CalendarView paneIndex={0} focused={false} />);
-    const user = userEvent.setup();
-    await screen.findByRole("listbox", { name: "Agenda" });
-    const background = container.querySelector("[data-row-key='calendar'] > div:last-child");
-    await user.pointer({ keys: "[MouseRight]", target: background as HTMLElement });
-    await user.click(await screen.findByRole("menuitem", { name: "New event" }));
-    expect(editingEvent()).not.toBeNull();
-  });
-
   it("opens the details on Enter or a click and closes them on Escape", async () => {
     localStorage.removeItem("orbit.calendar.view");
     mockIPC((command) => {

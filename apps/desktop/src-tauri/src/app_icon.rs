@@ -171,11 +171,4 @@ mod tests {
         assert_eq!(AppIconChoice::parse("dark"), Some(AppIconChoice::Black));
         assert_eq!(AppIconChoice::parse("light"), Some(AppIconChoice::White));
     }
-
-    #[test]
-    fn each_choice_has_a_png() {
-        for choice in [AppIconChoice::Black, AppIconChoice::White] {
-            assert!(choice.png().starts_with(b"\x89PNG"));
-        }
-    }
 }

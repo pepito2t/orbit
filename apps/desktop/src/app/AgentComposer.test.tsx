@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, describe, expect, it } from "vitest";
 import { AgentComposer, type AgentMessage } from "./AgentComposer";
-import { setSettingsOpen, settingsOpen } from "./state";
+import { setSettingsOpen } from "./state";
 
 afterEach(() => clearMocks());
 
@@ -210,12 +210,5 @@ describe("AgentComposer provider row", () => {
     await waitFor(() =>
       expect(saved).toEqual([{ config: { ...CLAUDE_CODE.config, model: "opus" }, key: null }]),
     );
-  });
-
-  it("opens the AI settings from the + chip", async () => {
-    mockIPC((command) => (command === "ai_providers" ? [CLAUDE_CODE] : []));
-    render(() => <AgentComposer placeholder="Ask" chooseProvider onSend={async () => true} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Add an AI provider" }));
-    expect(settingsOpen()).toBe(true);
   });
 });

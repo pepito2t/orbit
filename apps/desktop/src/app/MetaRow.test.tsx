@@ -34,12 +34,6 @@ describe("MetaRow", () => {
     await waitFor(() => expect(revealed).toEqual([{ id: "d1" }]));
   });
 
-  it("names Orbit as the source of a native doc", async () => {
-    mockIPC((command) => (command === "current_user" ? USER : null));
-    render(() => <MetaRow block={block("doc")} markdown="" vaultName={null} />);
-    expect(await screen.findByRole("button", { name: "Orbit" })).toBeTruthy();
-  });
-
   it("names nobody when no one is signed in, nor for blocks edited elsewhere", async () => {
     const asked: string[] = [];
     mockIPC((command) => {

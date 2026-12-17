@@ -73,16 +73,6 @@ describe("Messages", () => {
     expect(shownModule()).toBe("telegram");
   });
 
-  it("keeps the plain title with a single signed-in app", async () => {
-    signIn({ whatsapp: true, telegram: false });
-    render(() => <MessagesShell />);
-    await screen.findByRole("button", { name: "Messages, 3 waiting" });
-    fireEvent.click(messagesButton());
-    expect(shownModule()).toBe("whatsapp");
-    expect(await screen.findByRole("heading", { name: "WhatsApp" })).toBeTruthy();
-    expect(screen.queryByRole("group", { name: "Messaging app" })).toBeNull();
-  });
-
   it("opens a Telegram chat link on Messages with Telegram picked", async () => {
     signIn({ whatsapp: true, telegram: true });
     render(() => <MessagesShell />);

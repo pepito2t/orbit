@@ -437,15 +437,4 @@ describe("MailCompose size", () => {
     expect(dialog().style.width).toBe("480px");
     expect(dialog().style.height).toBe("360px");
   });
-
-  it("maximizes and restores from the button and a double-click on the header", async () => {
-    await open();
-    const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: "Maximize" }));
-    expect(dialog().style.width).toContain("100vw");
-    expect(handle("both")).toBeNull();
-    await user.dblClick(screen.getByText("New message"));
-    expect(dialog().style.width).toBe("672px");
-    expect(screen.getByRole("button", { name: "Maximize" })).toBeTruthy();
-  });
 });

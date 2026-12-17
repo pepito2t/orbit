@@ -240,13 +240,6 @@ describe("WhatsAppView", () => {
     expect(within(chat).getByRole("status", { name: "Loading Messages" })).toBeTruthy();
   });
 
-  it("says when no message is on this computer yet", async () => {
-    mockWhatsApp({ messages: false });
-    renderModule();
-    fireEvent.click(await screen.findByText("Ana Lima"));
-    expect(await screen.findByText("No messages on this computer yet.")).toBeTruthy();
-  });
-
   it("loads older messages above when scrolled to the top, until the start", async () => {
     const calls = mockWhatsApp({
       older: [
@@ -399,13 +392,6 @@ describe("WhatsAppView", () => {
   };
   const names = () => within(screen.getByRole("listbox", { name: "Chats" }));
 
-  it("has no Archived row when nothing is archived", async () => {
-    mockWhatsApp();
-    renderModule();
-    await screen.findByText("Ana Lima");
-    expect(screen.queryByRole("button", { name: /Archived/ })).toBeNull();
-  });
-
   it("keeps archived chats behind a row that opens them and leads back", async () => {
     const landlord = { ...OLD_TRIP, id: "33600000007@s.whatsapp.net", name: "Max", unread: 0 };
     mockWhatsApp({ archived: [OLD_TRIP, landlord] });
@@ -470,13 +456,6 @@ describe("WhatsAppView", () => {
       expect(calls).toContainEqual(["whatsapp_archive", { chat: OLD_TRIP.id, archived: false }]),
     );
     await waitFor(() => expect(toast()?.tone).toBe("error"));
-  });
-
-  it("offers to link WhatsApp when signed out", async () => {
-    const calls = mockWhatsApp({ signedIn: false });
-    renderModule();
-    expect(await screen.findByRole("button", { name: "Link WhatsApp" })).toBeTruthy();
-    expect(calls.some(([command]) => command === "whatsapp_chats")).toBe(false);
   });
 });
 

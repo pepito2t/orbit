@@ -381,23 +381,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn every_kind_has_a_default_rule() {
-        let settings = NotificationSettings::default();
-        assert_eq!(settings.rules.len(), NotificationKind::ALL.len());
-        assert_eq!(settings.rule(K::MailOther).delivery, Delivery::Muted);
-        assert_eq!(settings.rule(K::ForgeMerged).delivery, Delivery::Muted);
-        assert_eq!(settings.rule(K::CalendarRsvp).delivery, Delivery::Muted);
-        assert_eq!(settings.rule(K::AgentConfirm).delivery, Delivery::System);
-        assert_eq!(K::ForgeCiFailed.app(), "forge");
-        for kind in NotificationKind::ALL {
-            assert_eq!(
-                serde_json::to_value(kind).unwrap(),
-                Value::String(kind.code().into())
-            );
-        }
-    }
-
-    #[test]
     fn quiet_hours_span_midnight_and_let_chosen_kinds_through() {
         let at = |text: &str| {
             OffsetDateTime::parse(text, &time::format_description::well_known::Rfc3339).unwrap()

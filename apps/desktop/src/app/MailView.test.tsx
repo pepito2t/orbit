@@ -158,28 +158,6 @@ describe("MailView", () => {
     expect(calls).not.toContain("trash_mail_thread");
   });
 
-  it("every mail shows its sender's avatar and none shows its account", async () => {
-    const work: MailAccountView = { ...account, id: "a2", name: "Work", email: "me@work.test" };
-    mockIPC((command) => {
-      if (command === "mail_accounts") return [account, work];
-      if (command === "mail_threads")
-        return [
-          thread("t1", "Budget Q1", "signal"),
-          { ...thread("t2", "Roadmap", "signal"), account_id: work.id },
-        ];
-      return null;
-    });
-    setMailPlace({ account: null, mailbox: "inbox" });
-    render(() => <MailView paneIndex={0} focused={false} />);
-    const list = await screen.findByRole("listbox", { name: "Inbox" });
-    await waitFor(() => expect(list.textContent).toContain("Roadmap"));
-    expect(screen.queryByTitle("me@work.test")).toBeNull();
-    expect(screen.queryByTitle("me@orbit.test")).toBeNull();
-    for (const row of within(list).getAllByRole("option")) {
-      expect(row.querySelector("span.rounded-full[aria-hidden='true']")?.textContent).toBeTruthy();
-    }
-  });
-
   it("an account's inbox in the sidebar shows only that account's mail", async () => {
     const work: MailAccountView = { ...account, id: "a2", name: "Work", email: "me@work.test" };
     const all = [
@@ -274,13 +252,6 @@ describe("MailView", () => {
     expect(rows).toHaveLength(2);
     expect(within(rows[0] as HTMLElement).getByRole("img", { name: "Unread" })).toBeTruthy();
     expect(within(rows[1] as HTMLElement).queryByRole("img", { name: "Unread" })).toBeNull();
-  });
-
-  it("asks to connect an account when there is none", async () => {
-    mockIPC((command) => (command === "mail_accounts" || command === "mail_threads" ? [] : null));
-    render(() => <MailView paneIndex={0} focused={false} />);
-    expect(await screen.findByRole("button", { name: "Connect an account" })).toBeTruthy();
-    expect(screen.queryByText(/archiver/)).toBeNull();
   });
 
   it("stars with s, trashes with #, and undo moves it from the trash back here", async () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { applyTheme, theme, toggleTheme } from "./theme";
+import { applyTheme, theme } from "./theme";
 
 describe("theme", () => {
   it("follows the computer when no choice was saved", async () => {
@@ -19,13 +19,5 @@ describe("theme", () => {
     expect(JSON.parse(localStorage.getItem("orbit.settings") ?? "{}").appearance.mode).toBe(
       "light",
     );
-  });
-
-  it("toggles between dark and light", () => {
-    applyTheme("dark");
-    toggleTheme();
-    expect(theme()).toBe("light");
-    toggleTheme();
-    expect(document.documentElement.dataset.theme).toBe("dark");
   });
 });

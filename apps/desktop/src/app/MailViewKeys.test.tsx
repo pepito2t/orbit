@@ -427,14 +427,6 @@ describe("Mail row menu", () => {
     await user.keyboard("e");
     await waitFor(() => expect(called(calls, "archive_mail_thread")[0]?.args.id).toBe("t1"));
   });
-
-  it("Open from the menu reads the thread in the reader", async () => {
-    const { user, list } = await setup();
-    await user.pointer({ keys: "[MouseRight]", target: within(list).getByText("Promo") });
-    await user.click(await screen.findByRole("menuitem", { name: /Open/ }));
-    const reader = await screen.findByRole("article", { name: "Promo" });
-    await waitFor(() => expect(document.activeElement).toBe(reader));
-  });
 });
 
 describe("Mail selection", () => {

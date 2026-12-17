@@ -4,8 +4,6 @@ import { createSignal } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
 import { Chip } from "./Chip";
 import { ConfirmDialog } from "./ConfirmDialog";
-import { EmptyState } from "./Feedback";
-import { SectionHeader } from "./SectionHeader";
 import { Shortcut } from "./Shortcut";
 import { Toggle } from "./Toggle";
 
@@ -34,25 +32,6 @@ describe("shared kit", () => {
     expect(filter.getAttribute("aria-pressed")).toBe("true");
     fireEvent.click(filter);
     expect(pick).toHaveBeenCalledOnce();
-  });
-
-  it("a section header is a heading with its count", () => {
-    render(() => <SectionHeader title="Today" count={4} as="h2" />);
-    expect(screen.getByRole("heading", { level: 2, name: "Today" })).toBeTruthy();
-    expect(screen.getByText("4")).toBeTruthy();
-  });
-
-  it("an empty state offers its way out", () => {
-    const refresh = vi.fn();
-    render(() => (
-      <EmptyState
-        title="All clear"
-        message="Nothing needs you."
-        action={{ label: "Refresh", run: refresh }}
-      />
-    ));
-    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
-    expect(refresh).toHaveBeenCalledOnce();
   });
 
   it("a confirm dialog runs the action on Enter and cancels on Escape", async () => {

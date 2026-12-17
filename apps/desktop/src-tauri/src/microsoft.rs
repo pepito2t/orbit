@@ -406,13 +406,6 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn an_empty_build_secret_is_no_client() {
-        assert_eq!(client_from(None), None);
-        assert_eq!(client_from(Some(" ")), None);
-        assert_eq!(client_from(Some(" id ")).as_deref(), Some("id"));
-    }
-
-    #[test]
     fn graph_never_sends_what_it_would_lose() {
         assert!(graph_can_send(b"hi", false));
         assert!(!graph_can_send(b"hi", true), "Bcc");

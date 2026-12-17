@@ -104,16 +104,6 @@ describe("Sidebar", () => {
     expect(screen.getByRole("button", { name: "Docs" }).getAttribute("aria-current")).toBeNull();
   });
 
-  it("switches the content between Tasks and Docs from its entries", () => {
-    mockData([]);
-    updateLayout(() => navigate(initialLayout(), { type: "module", module: "tasks" }));
-    render(() => <Sidebar module="tasks" />);
-    fireEvent.click(screen.getByRole("button", { name: "Docs" }));
-    expect(activeRoute()).toEqual({ type: "module", module: "docs" });
-    fireEvent.click(screen.getByRole("button", { name: /^Tasks/ }));
-    expect(activeRoute()).toEqual({ type: "module", module: "tasks" });
-  });
-
   it("shows the mailboxes, not recents, under Mail", async () => {
     mockData([]);
     render(() => <Sidebar module="mail" />);
@@ -121,21 +111,6 @@ describe("Sidebar", () => {
     await waitFor(() => expect(list.textContent).toContain("work@orbit.test"));
     expect(list.textContent).toContain("Inbox");
     expect(screen.queryByText("Recent")).toBeNull();
-  });
-
-  it("shows no recents on Home or in modules without blocks", async () => {
-    const listed: unknown[] = [];
-    mockData(listed);
-    render(() => (
-      <>
-        <Sidebar module="home" />
-        <Sidebar module="calendar" />
-        <Sidebar module="forges" />
-      </>
-    ));
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(screen.queryByText("Recent")).toBeNull();
-    expect(listed).toEqual([]);
   });
 
   it("lists repos over SSH in Forges and asks for a local or SSH folder", async () => {

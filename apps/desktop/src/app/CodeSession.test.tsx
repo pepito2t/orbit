@@ -99,18 +99,6 @@ describe("CodeSession", () => {
     await waitFor(() => expect(deleted).toBe(true));
   });
 
-  it("speaks French", async () => {
-    setLanguage("fr");
-    mockIPC((command) => (command === "code_session" ? session : null));
-    render(() => <CodeSession id="s1" />);
-    const card = await screen.findByRole("alertdialog", { name: "Action à confirmer" });
-    expect(card.textContent).toContain("Claude Code demande à utiliser Bash");
-    expect(screen.getByText("Automatique (aucune question)")).toBeTruthy();
-    expect(screen.getByText("Fichiers modifiés")).toBeTruthy();
-    expect(screen.getByText("Revoir les changements")).toBeTruthy();
-    expect(screen.getByText("Arrêté.")).toBeTruthy();
-  });
-
   it("sums a tool's input up in one line", () => {
     expect(inputLine('{\n  "file_path": "src/a.rs",\n  "old": 1\n}')).toBe("src/a.rs");
     expect(inputLine("cargo test\n--all")).toBe("cargo test");

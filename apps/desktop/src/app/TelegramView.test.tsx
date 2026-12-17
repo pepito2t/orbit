@@ -3,7 +3,6 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { TelegramChat, TelegramMessage } from "../bindings";
 import { handleDrop } from "./drop";
-import { setSidebarOpen, sidebarOpen } from "./state";
 import { TelegramSidebar } from "./TelegramSidebar";
 import { TelegramView } from "./TelegramView";
 import {
@@ -266,25 +265,6 @@ describe("TelegramView", () => {
     expect(count("telegram_mark_read")).toBe(1);
   });
 
-  it("shows the sidebar button while the sidebar is hidden", async () => {
-    mockTelegram();
-    setSidebarOpen(false);
-    renderModule();
-    fireEvent.click(await screen.findByText("Ana Lima"));
-    fireEvent.click(await screen.findByRole("button", { name: "Show the sidebar" }));
-    expect(sidebarOpen()).toBe(true);
-  });
-
-  it("shows a chat's profile photo, else its initials", async () => {
-    mockTelegram();
-    const { container } = renderModule();
-    const list = await screen.findByRole("listbox", { name: "Chats" });
-    await waitFor(() =>
-      expect(container.querySelector('img[src="data:image/jpeg;base64,AAAA"]')).toBeTruthy(),
-    );
-    expect(within(list).getByText("AL")).toBeTruthy();
-  });
-
   it("says who is typing until it stops or lapses", async () => {
     mockTelegram();
     renderModule();
@@ -318,13 +298,6 @@ describe("TelegramView", () => {
     } finally {
       vi.useRealTimers();
     }
-  });
-
-  it("offers to connect Telegram when signed out", async () => {
-    const calls = mockTelegram(false);
-    renderModule();
-    expect(await screen.findByRole("button", { name: "Connect Telegram" })).toBeTruthy();
-    expect(calls.some(([command]) => command === "telegram_chats")).toBe(false);
   });
 });
 

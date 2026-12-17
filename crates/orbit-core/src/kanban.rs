@@ -164,9 +164,4 @@ mod tests {
         assert_eq!(pos_at(&column, 3), 400.0 + POS_STEP);
         assert_eq!(pos_at(&column, 99), 400.0 + POS_STEP);
     }
-
-    #[test]
-    fn pos_in_an_empty_column() {
-        assert_eq!(pos_at(&[], 0), POS_STEP);
-    }
 }

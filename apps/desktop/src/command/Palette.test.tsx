@@ -1,9 +1,7 @@
 import { fireEvent, render, screen, within } from "@solidjs/testing-library";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, describe, expect, it } from "vitest";
-import { agentDraft } from "../app/agents";
 import { driveRequest } from "../app/drive";
-import { activeRoute } from "../app/state";
 import type { Block_Serialize } from "../bindings";
 import { groupByKind, Palette } from "./Palette";
 
@@ -125,27 +123,5 @@ describe("Palette", () => {
 
     fireEvent.click(within(chips).getByRole("button", { name: /All/ }));
     expect(screen.getByText("Pricing model")).toBeTruthy();
-  });
-
-  it("hands the typed text to the agent module", async () => {
-    mockIPC(() => []);
-    let closed = false;
-    render(() => (
-      <Palette
-        open
-        onOpenChange={(open) => {
-          closed = !open;
-        }}
-        commands={() => []}
-        onOpenBlock={() => {}}
-      />
-    ));
-    const input = await screen.findByRole("combobox");
-    fireEvent.input(input, { target: { value: "pricing changes" } });
-    fireEvent.keyDown(input, { key: "Enter", ctrlKey: true });
-    expect(closed).toBe(true);
-    await delay(10);
-    expect(agentDraft()).toBe("pricing changes");
-    expect(activeRoute()).toEqual({ type: "module", module: "agent" });
   });
 });

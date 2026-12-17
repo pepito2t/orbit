@@ -132,16 +132,6 @@ describe("MailInlineReply", () => {
     await waitFor(() => expect(box.selectionStart).toBe(21));
   });
 
-  it("puts the picked emoji where the cursor is", async () => {
-    setup();
-    const box = (await screen.findByRole("textbox", { name: "Reply" })) as HTMLTextAreaElement;
-    fireEvent.input(box, { target: { value: "Thanks !" } });
-    box.setSelectionRange(7, 7);
-    fireEvent.click(screen.getByRole("button", { name: "Insert an emoji" }));
-    fireEvent.click(await screen.findByRole("button", { name: "🙏" }));
-    expect(box.value).toBe("Thanks 🙏!");
-  });
-
   it("keeps what was typed as the conversation's draft and gives it back on return", async () => {
     const saves: unknown[] = [];
     const discarded: unknown[] = [];

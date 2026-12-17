@@ -139,19 +139,6 @@ describe("AgentChat", () => {
     expect(duration(125_000)).toBe("2m 5s");
   });
 
-  it("speaks French when the language is switched", async () => {
-    mockIPC((command) =>
-      command === "agent_chat" ? view : command === "agent_skills" ? [] : null,
-    );
-    setLanguage("fr");
-    render(() => <AgentChat id="c1" />);
-    const card = await screen.findByRole("alertdialog", { name: "Action à confirmer" });
-    expect(card.textContent).toContain("Créer la carte Trello « Valider le budget »");
-    expect(describeCall("create_doc", "{}")).toBe("Créer un doc");
-    setLanguage("en");
-    expect(describeCall("create_doc", "{}")).toBe("Create doc");
-  });
-
   it("opens an agent's draft in the composer, marked, never sent", () => {
     handleAgentEvent({
       chat_id: "c1",

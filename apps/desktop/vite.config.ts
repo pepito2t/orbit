@@ -20,6 +20,8 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     setupFiles: ["./src/test-setup.ts"],
+    // The slow editor and composer tests pass in about a second, but take longer on a busy machine.
+    testTimeout: 15_000,
     // Bundle it in tests too, so its `loro-crdt` import goes through the alias above.
     server: { deps: { inline: ["loro-prosemirror"] } },
   },

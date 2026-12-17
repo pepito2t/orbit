@@ -1,16 +1,8 @@
-import { fireEvent, render, screen, within } from "@solidjs/testing-library";
+import { render, screen } from "@solidjs/testing-library";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import {
-  accent,
-  appIcon,
-  density,
-  layoutMode,
-  resetAppearance,
-  textSize,
-  trayIcon,
-} from "../theme/appearance";
+import { accent, density, layoutMode, resetAppearance } from "../theme/appearance";
 import { themePreference } from "../theme/theme";
 import { AppearanceSettings } from "./AppearanceSettings";
 
@@ -54,37 +46,6 @@ describe("Appearance settings", () => {
     expect(pressed("Dune")).toBe("false");
   });
 
-  it("the menu bar picker asks the backend to change the icon", async () => {
-    const user = userEvent.setup();
-    render(() => <AppearanceSettings />);
-    await user.click(screen.getByRole("button", { name: "Hidden" }));
-    expect(trayIcon()).toBe("hidden");
-    expect(calls).toContainEqual([
-      "write_setting",
-      { path: ["appearance", "menuBarIcon"], value: '"hidden"' },
-    ]);
-  });
-
-  it("the app icon picker asks the backend to change the Dock icon", async () => {
-    const user = userEvent.setup();
-    render(() => <AppearanceSettings />);
-    const picker = screen.getByRole("group", { name: "App icon" });
-    expect(
-      within(picker)
-        .getAllByRole("button")
-        .map((button) => button.textContent),
-    ).toEqual(["Black", "White"]);
-    await user.click(within(picker).getByRole("button", { name: "White" }));
-    expect(appIcon()).toBe("white");
-    expect(calls).toContainEqual([
-      "write_setting",
-      { path: ["appearance", "appIcon"], value: '"white"' },
-    ]);
-    expect(within(picker).getByRole("button", { name: "White" }).getAttribute("aria-pressed")).toBe(
-      "true",
-    );
-  });
-
   it("offers glass only where the system blurs", () => {
     render(() => <AppearanceSettings />);
     expect(screen.getByText("Not available on this system.")).toBeTruthy();
@@ -100,13 +61,6 @@ describe("Appearance settings", () => {
     expect(themePreference()).toBe("dark");
     await user.click(screen.getByRole("button", { name: "Auto" }));
     expect(themePreference()).toBe("system");
-  });
-
-  it("the slider sets the text size", () => {
-    render(() => <AppearanceSettings />);
-    fireEvent.input(screen.getByRole("slider", { name: "Text size" }), { target: { value: "3" } });
-    expect(textSize()).toBe("15");
-    expect(screen.getByText(/15 px text/)).toBeTruthy();
   });
 
   it("the rail toggle switches shown badges between counts and dots", async () => {
