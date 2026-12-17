@@ -130,6 +130,13 @@ describe("theme tokens", () => {
     expectContrast(palette, CONTROL_PAIRS, 3);
   });
 
+  it.each(presets.filter(({ name }) => name.endsWith("(dark)")))(
+    "$name keeps the time readable on a received bubble",
+    ({ palette }) => {
+      expectContrast(palette, [["text-muted", "bg-selected"]], 4.5);
+    },
+  );
+
   it("both themes define the same tokens", () => {
     expect(Object.keys(palettes.light).sort()).toEqual(Object.keys(palettes.dark).sort());
   });

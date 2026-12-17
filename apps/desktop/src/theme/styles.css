@@ -72,6 +72,7 @@
   --color-diff-added: var(--diff-added);
   --color-hover: var(--bg-hover);
   --color-selected: var(--bg-selected);
+  --color-bubble: var(--bubble);
   --color-stage: var(--bg-stage);
   --color-border-strong: var(--border-strong);
   --color-faint: var(--text-faint);

@@ -32,7 +32,7 @@ export function MessageBubble(props: {
         class="flex max-w-full flex-col gap-1 rounded-card px-3 py-2 text-body"
         classList={{
           "bg-accent text-accent-contrast": props.mine,
-          "border border-border bg-elev-2 text-text": !props.mine,
+          "border border-border-strong bg-bubble text-text": !props.mine,
           "rounded-tr-dot": props.mine && !first(),
           "rounded-br-dot": props.mine && last(),
           "rounded-br-key": props.mine && !last(),
