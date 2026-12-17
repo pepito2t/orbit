@@ -21,3 +21,7 @@ Links in HTML mails opened nothing on macOS (#320). The mail frame is sandboxed 
 
 - Mail links work on macOS without giving the mail frame scripts or popups.
 - On Windows the guard does not see iframe navigations (WebView2 reports them as `FrameNavigationStarting`); the click listener covers the mail there.
+
+## Amendment, 2026-12-17
+
+The guard alone never saw mail links on macOS: WebKit checks the app's CSP for the frame (`PolicyChecker::checkNavigationPolicy`) before it asks the app, and `default-src 'self'` refused every web page there. `tauri.macos.conf.json` now adds `frame-src 'self' http: https: mailto:`, so the request reaches the guard, which cancels it and opens the browser. It is macOS only: on Windows the guard does not see frames, so the CSP stays the barrier there. Checked in WebKit 27.2 with the mail's frame: refused before, requested after.
