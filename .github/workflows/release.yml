@@ -115,10 +115,12 @@ jobs:
             runner: '"macos-15-intel"'
             rust-targets: aarch64-apple-darwin,x86_64-apple-darwin
             args: --target universal-apple-darwin --bundles app,dmg
+            cache-key: release-macos
           - platform: windows
             runner: '"windows-latest"'
             rust-targets: ""
             args: --bundles nsis
+            cache-key: ""
           # shortcut: Linux paused until macOS is stable; to resume, uncomment it and add
           # linux-x86_64 back to the latest.json check in publish.
           # - platform: linux
@@ -136,6 +138,9 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           rust-targets: ${{ matrix.rust-targets }}
+          cache-key: ${{ matrix.cache-key }}
+          # A tag can read main's caches but no other tag's: saving here only costs minutes.
+          cache-save: "false"
       # A stable certificate (self-signed is enough) keeps the same code signature across
       # updates, so a keychain "Always Allow" survives them; ad-hoc signing changes every build.
       - name: macOS signing certificate
