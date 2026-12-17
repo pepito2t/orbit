@@ -18,3 +18,7 @@ Home was a snap grid (#61): cards moved by their header, resized by their corner
 
 - A user's grid order and sizes are lost once; the cards they kept are still on screen.
 - A Forges, Agents or Recent docs card shown before, on an unsaved default grid, now waits in "Add card".
+
+## Amendment, 2026-12-17
+
+On a large window the left column cut its titles and left half its height empty. The columns are now 2/5 and 3/5 of the width, and Due today then Drive show more rows (up to every due card and 12 files) while the left column has free height.

@@ -526,6 +526,62 @@ describe("Home dashboard", () => {
     expect(within(due).queryByText("Draft press kit")).toBeNull();
   });
 
+  it("shows more tasks and files when the window is tall, and fewer when it shrinks", async () => {
+    let height = 1000;
+    const callbacks: (() => void)[] = [];
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(callback: () => void) {
+          callbacks.push(callback);
+        }
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    const rows = (name: string) =>
+      screen.getByRole("region", { name }).querySelectorAll('[class*="h-10 "],[class*="h-9.5"]')
+        .length;
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(() => height);
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(
+      () => 200 + 40 * (rows("Due today") + rows("Drive")),
+    );
+    document.documentElement.style.fontSize = "16px";
+    const shownRows = () => [
+      screen.getAllByRole("button", { name: /^Complete Task/ }).length,
+      screen.getAllByText(/^File \d+$/).length,
+    ];
+    const resize = (to: number) => {
+      height = to;
+      for (let pass = 0; pass < 3; pass++) for (const callback of callbacks) callback();
+    };
+    try {
+      mockWorld({
+        connected: true,
+        files: Array.from({ length: 20 }, (_, index) => `File ${index}`),
+        trello: Array.from({ length: 8 }, (_, index) =>
+          trelloCard(`c${index}`, `Task ${index}`, at(-60 * 48)),
+        ),
+      });
+      render(() => <HomeView paneIndex={0} focused={false} />);
+      await screen.findByText("Task 0");
+      await screen.findByText("File 0");
+      expect(shownRows()).toEqual([5, 3]);
+
+      resize(1000);
+      expect(shownRows()).toEqual([8, 12]);
+      resize(600);
+      expect(shownRows()).toEqual([6, 3]);
+      resize(300);
+      expect(shownRows()).toEqual([5, 3]);
+    } finally {
+      document.documentElement.style.fontSize = "";
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("leaves Due today out while Trello isn't connected or nothing is due", async () => {
     mockWorld({ connected: true, files: ["Roadmap"] });
     const { unmount } = render(() => <HomeView paneIndex={0} focused={false} />);
