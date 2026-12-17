@@ -1,0 +1,46 @@
+name: Release cache
+
+# Runs the macOS release build on main, unpublished, so a release tag restores the compiled
+# dependencies instead of building them again: a tag can read main's caches, never another
+# tag's. Run it by hand to time that build without publishing anything (docs/RELEASING.md).
+on:
+  push:
+    branches: [main]
+    paths:
+      - Cargo.lock
+      - rust-toolchain.toml
+      - .github/actions/setup/**
+      - .github/workflows/release-cache.yml
+  workflow_dispatch:
+
+concurrency:
+  group: release-cache
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    runs-on: macos-15-intel
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          rust-targets: aarch64-apple-darwin,x86_64-apple-darwin
+          cache-key: release-macos
+      # A throwaway updater key: the build stays the release one (a --config override would
+      # rebuild the Tauri plugins on the tag), and the real key never leaves release.yml.
+      - name: Throwaway updater key
+        shell: bash
+        run: |
+          pnpm tauri signer generate --ci -p "" -w "$RUNNER_TEMP/updater.key"
+          {
+            echo "TAURI_SIGNING_PRIVATE_KEY=$RUNNER_TEMP/updater.key"
+            echo "TAURI_SIGNING_PRIVATE_KEY_PASSWORD="
+          } >> "$GITHUB_ENV"
+      - name: Release build
+        run: pnpm tauri build --target universal-apple-darwin --bundles app,dmg

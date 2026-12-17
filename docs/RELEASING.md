@@ -26,6 +26,8 @@ git tag v0.2.0
 git push origin v0.2.0
 ```
 
+The macOS build restores the dependencies that **Release cache** (`release-cache.yml`) compiled on `main`: a tag can read `main`'s caches, never another tag's. That workflow runs when `Cargo.lock`, the toolchain or the setup action change. To time the macOS release build without publishing anything: Actions → Release cache → Run workflow.
+
 To re-run an existing release: Actions → Release → Run workflow, `tag` = `v0.2.0`. If `publish` reports a platform missing from `latest.json` (two builds finished at the same instant), re-run the affected build job, then `publish`.
 
 ## One-time setup
