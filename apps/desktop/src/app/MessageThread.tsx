@@ -316,7 +316,7 @@ function Bubble(props: {
         <Show when={mine()}>{actions()}</Show>
         <div
           class="flex min-w-0 max-w-[min(25rem,100%)] flex-col"
-          classList={{ "items-end": mine(), "w-full": !mine() && !message().media }}
+          classList={{ "items-end": mine() }}
         >
           <Show when={theirsInGroup() && props.item.first && sender()}>
             <span class="mb-0.5 truncate px-1 text-meta font-semibold text-kind-person">
