@@ -29,6 +29,7 @@ mod forge_token;
 mod git;
 mod google;
 mod indexer;
+mod link_preview;
 mod links;
 mod logs;
 mod mail;

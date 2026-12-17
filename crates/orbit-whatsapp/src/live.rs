@@ -997,8 +997,22 @@ fn quoted_copy(quoted: &Message) -> wa::Message {
     copy
 }
 
+fn add_preview(extended: &mut wa::message::ExtendedTextMessage, preview: &LinkPreview) {
+    extended.matched_text = Some(preview.url.clone());
+    extended.title.clone_from(&preview.title);
+    extended.description.clone_from(&preview.description);
+    extended.jpeg_thumbnail = preview
+        .thumbnail
+        .as_deref()
+        .and_then(|jpeg| decode(jpeg).ok());
+}
+
 fn link_preview(content: &wa::Message) -> Option<Box<LinkPreview>> {
-    let extended = content.extended_text_message.as_option()?;
+    // Disappearing messages carry theirs in a wrapper.
+    let extended = content
+        .get_base_message()
+        .extended_text_message
+        .as_option()?;
     let url = extended
         .matched_text
         .clone()
@@ -1089,24 +1103,28 @@ impl WhatsAppApi for LiveWhatsApp {
         chat: &'a str,
         text: &'a str,
         reply: Option<&'a Message>,
+        preview: Option<LinkPreview>,
     ) -> BoxFuture<'a, Result<Message, WhatsAppError>> {
         Box::pin(async move {
             let jid = Self::jid(chat)?;
-            let sent = match reply {
-                None => self.client.send_text(jid, text).await,
-                Some(quoted) => {
-                    let author = quoted.author(&self.own_id()?);
-                    let mut extended = wa::message::ExtendedTextMessage::default();
-                    extended.text = Some(text.to_owned());
+            let sent = if reply.is_none() && preview.is_none() {
+                self.client.send_text(jid, text).await
+            } else {
+                let mut extended = wa::message::ExtendedTextMessage::default();
+                extended.text = Some(text.to_owned());
+                if let Some(quoted) = reply {
                     extended.context_info = MessageField::some(build_quote_context(
                         quoted.id.clone(),
-                        author,
+                        quoted.author(&self.own_id()?),
                         &quoted_copy(quoted),
                     ));
-                    let mut content = wa::Message::default();
-                    content.extended_text_message = MessageField::some(extended);
-                    self.client.send_message(jid, content).await
                 }
+                if let Some(preview) = &preview {
+                    add_preview(&mut extended, preview);
+                }
+                let mut content = wa::Message::default();
+                content.extended_text_message = MessageField::some(extended);
+                self.client.send_message(jid, content).await
             }
             .map_err(|error| {
                 tracing::warn!(%error, "WhatsApp message not sent");
@@ -1121,7 +1139,7 @@ impl WhatsAppApi for LiveWhatsApp {
                 mentioned: false,
                 text: text.to_owned(),
                 media: None,
-                preview: None,
+                preview: preview.map(Box::new),
                 thumbnail: None,
                 media_ref: None,
                 reply: reply.map(|quoted| {
@@ -1587,6 +1605,28 @@ mod tests {
             .preview,
             None
         );
+    }
+
+    #[test]
+    fn a_sent_link_card_reads_back_the_same_even_in_a_disappearing_message() {
+        let card = LinkPreview {
+            url: "https://example.org/a".into(),
+            title: Some("Example".into()),
+            description: None,
+            thumbnail: Some("AQID".into()),
+        };
+        let mut extended = wa::message::ExtendedTextMessage::default();
+        extended.text = Some("https://example.org/a".into());
+        add_preview(&mut extended, &card);
+        let mut content = wa::Message::default();
+        content.extended_text_message = MessageField::some(extended);
+        assert_eq!(link_preview(&content).as_deref(), Some(&card));
+
+        let mut wrapper = wa::message::FutureProofMessage::default();
+        wrapper.message = MessageField::some(content);
+        let mut disappearing = wa::Message::default();
+        disappearing.ephemeral_message = MessageField::some(wrapper);
+        assert_eq!(link_preview(&disappearing).as_deref(), Some(&card));
     }
 
     #[test]

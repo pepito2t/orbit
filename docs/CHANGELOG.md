@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Fix: in WhatsApp and Telegram, a message you receive is as wide as its text, like yours, instead of taking the whole width.
+- **Link cards on WhatsApp.** A message you send with a web address now carries the page's card (title, text and picture), for you and the person you write to, as WhatsApp does. Orbit reads the page only when you send, never for links you receive. Cards in disappearing messages show too.
 - **More contrast in every theme.** Secondary text is easier to read, in dark and light, and selected rows and borders stand out more. Each theme keeps its hue.
 - **Home uses the space of a large window.** The left column is wider, and Due today and Drive show more rows when there is room below them.
 - **Messages are easier to tell apart.** In WhatsApp and Telegram, there is more space between bubbles, and the ones you receive stand out more from the background.
