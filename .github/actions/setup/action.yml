@@ -2,7 +2,7 @@ name: Setup
 description: Toolchains, caches, Linux system deps, JS deps and frontend build (needed by generate_context!)
 inputs:
   rust-targets:
-    description: Extra Rust targets, comma-separated (the macOS universal build needs both Apple ones)
+    description: Extra Rust targets, comma-separated (a macOS build for the other architecture needs its target)
     required: false
     default: ""
   rust:

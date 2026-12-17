@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Two Mac downloads.** Each release now has one `.dmg` for Apple Silicon (`aarch64`) and one for Intel (`x64`) instead of a single universal one, each about half the size. Homebrew and the in-app updater pick the right one by themselves.
 - Fix: in WhatsApp and Telegram, a message you receive is as wide as its text, like yours, instead of taking the whole width.
 - **Link cards on WhatsApp.** A message you send with a web address now carries the page's card (title, text and picture), for you and the person you write to, as WhatsApp does. Orbit reads the page only when you send, never for links you receive. Cards in disappearing messages show too.
 - **More contrast in every theme.** Secondary text is easier to read, in dark and light, and selected rows and borders stand out more. Each theme keeps its hue.
