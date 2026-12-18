@@ -111,14 +111,14 @@ jobs:
       matrix:
         include:
           # One job per Mac architecture, in parallel: a universal build compiled them one after
-          # the other. Each on its own architecture: cross-compiling Apple Silicon on Intel took 20 min.
+          # the other. Both on Apple Silicon: its runners compile about twice as fast as the Intel ones.
           - platform: macos-aarch64
             runner: '"macos-15"'
             rust-targets: aarch64-apple-darwin
             args: --target aarch64-apple-darwin --bundles app,dmg
             cache-key: release-macos-aarch64
           - platform: macos-x86_64
-            runner: '"macos-15-intel"'
+            runner: '"macos-15"'
             rust-targets: x86_64-apple-darwin
             args: --target x86_64-apple-darwin --bundles app,dmg
             cache-key: release-macos-x86_64
