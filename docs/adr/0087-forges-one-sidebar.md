@@ -20,7 +20,7 @@ The handoff mockups draw two sidebars, one for Forges and one for Git. The user 
   - the inbox: To review, Assigned to me, Mentioned, My pull requests;
   - with several accounts, each account and its forge repos;
   - Repositories: Orbit's repos, local and over SSH, then the forge repos Orbit has no folder of, then "Add a local folder…" and "Add a remote folder (SSH)…";
-  - Mentioned in.
+  - Mentioned in, with one linked account, as before.
 
   A forge repo Orbit has a folder of shows once, as that folder. The sidebar title is always "Forges".
 - **The open repo shows its places under its row**: Changes, History, Branches (folds open, then lists the local branches), and Pull requests & issues and CI/CD when it has a forge remote.

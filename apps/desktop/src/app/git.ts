@@ -126,8 +126,14 @@ export const repoHome = (path: string): GitPlace =>
 
 export function setGitRepo(path: string | null, pane: number = layout.focused): void {
   const before = gitRepoIn(pane);
-  if (path === before) return;
-  setRepos((current) => ({ last: path, byPane: { ...current.byPane, [paneId(pane)]: path } }));
+  const id = paneId(pane);
+  if (path === before) {
+    // A split that only followed the others keeps this repo from now on.
+    if (!(id in repos().byPane))
+      setRepos((current) => ({ ...current, byPane: { ...current.byPane, [id]: path } }));
+    return;
+  }
+  setRepos((current) => ({ last: path, byPane: { ...current.byPane, [id]: path } }));
   if (path) localStorage.setItem(REPO_KEY, path);
   // The inbox and its items stay; anything else belonged to the previous repo.
   if (path && before && inRepo(gitPlaceIn(pane))) setGitPlace(repoHome(path), pane);

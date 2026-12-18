@@ -11,7 +11,17 @@ import Plus from "lucide-solid/icons/plus";
 import History from "lucide-solid/icons/rotate-ccw-clock";
 import Server from "lucide-solid/icons/server";
 import Workflow from "lucide-solid/icons/workflow";
-import { createMemo, createResource, createSignal, type JSX, Match, Show, Switch } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createResource,
+  createSignal,
+  type JSX,
+  Match,
+  on,
+  Show,
+  Switch,
+} from "solid-js";
 import { Dynamic } from "solid-js/web";
 import {
   type BranchView,
@@ -107,6 +117,10 @@ function placeKey(place: GitPlace): string {
   }
 }
 
+/** The place key a row stands for: a forge repo's, whichever account lists it. */
+const keyOfPlace = (entry: Entry): string =>
+  entry.kind === "forgeRepo" ? `forge-repo:${entry.repo}` : entry.key;
+
 function placeOf(entry: Exclude<Entry, ActionEntry>): GitPlace {
   switch (entry.kind) {
     case "inbox":
@@ -173,24 +187,35 @@ export function GitSidebar(): JSX.Element {
       ).then((pairs) => new Map(pairs)),
   );
   /** The forge repos (lower case) Orbit has a folder of: each shows once, as that folder. */
+  // Keyed by the paths alone: remotes rarely change, refs are not read again after each action.
   const [cloned] = createResource(
-    () => ({ known: local() }),
-    ({ known }) =>
+    () =>
+      local()
+        .map((repo) => repo.path)
+        .join("\n"),
+    (paths) =>
       Promise.all(
-        known.map((repo) =>
-          commands.gitRefs(repo.path).then(
-            (found) => found.forge_repos.map((name) => name.toLowerCase()),
-            (failure: unknown) => {
-              console.warn("git refs failed for the sidebar", failure);
-              return [];
-            },
+        paths
+          .split("\n")
+          .filter(Boolean)
+          .map((path) =>
+            commands.gitRefs(path).then(
+              (found) => found.forge_repos.map((name) => name.toLowerCase()),
+              (failure: unknown) => {
+                console.warn("git refs failed for the sidebar", failure);
+                return [];
+              },
+            ),
           ),
-        ),
       ).then((names) => new Set(names.flat())),
   );
   const current = () =>
     ready(refs)?.branches.find((branch) => branch.current && !branch.remote) ?? null;
-  const notCloned = (repo: string) => !ready(cloned)?.has(repo.toLowerCase());
+  /** Hidden until Orbit knows which forge repos it has a folder of: none shows twice. */
+  const notCloned = (repo: string) => {
+    const known = ready(cloned);
+    return known ? !known.has(repo.toLowerCase()) : false;
+  };
   const activeAccount = () => activeForgeAccount(switchableForges(ready(accounts) ?? []));
 
   /** The open repo's places, under its row. */
@@ -271,7 +296,7 @@ export function GitSidebar(): JSX.Element {
       if (!open) continue;
       for (const { repo, count } of shown)
         list.push({
-          key: `forge-repo:${repo}`,
+          key: `forge-repo:${account.id}:${repo}`,
           section,
           kind: "forgeRepo",
           account: account.id,
@@ -296,7 +321,7 @@ export function GitSidebar(): JSX.Element {
     return {
       repos: repos.map(
         ({ repo, count }): Entry => ({
-          key: `forge-repo:${repo}`,
+          key: `forge-repo:${account}:${repo}`,
           section,
           kind: "forgeRepo",
           account,
@@ -347,16 +372,17 @@ export function GitSidebar(): JSX.Element {
 
   // A repo, a fold or an add row is no place of its own: the cursor rests on it.
   const [cursor, setCursor] = createSignal<string | null>(null);
+  // Another view or repo picked elsewhere (keys, a split, an item): the row of that place again.
+  createEffect(on([shownPlace, gitRepo], () => setCursor(null), { defer: true }));
   const selected = () => {
+    const at = (key: string) => entries().findIndex((entry) => keyOfPlace(entry) === key);
     const resting = entries().findIndex((entry) => entry.key === cursor());
     if (resting >= 0) return resting;
-    const at = entries().findIndex((entry) => entry.key === placeKey(shownPlace()));
-    if (at >= 0) return at;
     // A branch folded away or deleted: its repo's history, else the inbox.
-    const fallback = entries().findIndex(
-      (entry) => entry.key === "history" || entry.key === placeKey(INBOX_HOME),
-    );
-    return Math.max(0, fallback);
+    const found = [placeKey(shownPlace()), "history", placeKey(INBOX_HOME)]
+      .map(at)
+      .find((index) => index >= 0);
+    return found ?? 0;
   };
 
   const act = (entry: ActionEntry) => {
@@ -423,8 +449,19 @@ export function GitSidebar(): JSX.Element {
     // biome-ignore lint/a11y/noStaticElementInteractions: keys and double clicks bubble up from the list inside
     <div
       class="-mx-2 min-h-0 flex-1"
+      ref={(element) =>
+        // The second click of a double click lands on whatever row the first one moved there.
+        element.addEventListener(
+          "click",
+          (event) => {
+            if (event.detail > 1) event.stopPropagation();
+          },
+          true,
+        )
+      }
       onKeyDown={(event) => {
         if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
+        if (event.target instanceof HTMLElement && event.target.closest("button")) return;
         if (event.key === "a") showMenu(selected());
         else if (event.key === "Enter") enter(selected());
         else return;
