@@ -111,9 +111,9 @@ jobs:
       matrix:
         include:
           # One job per Mac architecture, in parallel: a universal build compiled them one after
-          # the other. Intel runners for both: arm64 ones often can't be acquired.
+          # the other. Each on its own architecture: cross-compiling Apple Silicon on Intel took 20 min.
           - platform: macos-aarch64
-            runner: '"macos-15-intel"'
+            runner: '"macos-15"'
             rust-targets: aarch64-apple-darwin
             args: --target aarch64-apple-darwin --bundles app,dmg
             cache-key: release-macos-aarch64
@@ -126,7 +126,7 @@ jobs:
             runner: '"windows-latest"'
             rust-targets: ""
             args: --bundles nsis
-            cache-key: ""
+            cache-key: release-windows
           # shortcut: Linux paused until macOS is stable; to resume, uncomment it and add
           # linux-x86_64 back to the latest.json check in publish.
           # - platform: linux

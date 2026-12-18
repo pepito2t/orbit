@@ -1,6 +1,6 @@
 name: Release cache
 
-# Runs the macOS release builds on main, unpublished, so a release tag restores the compiled
+# Runs the macOS and Windows release builds on main, unpublished, so a release tag restores the compiled
 # dependencies instead of building them again: a tag can read main's caches, never another
 # tag's. Run it by hand to time that build without publishing anything (docs/RELEASING.md).
 on:
@@ -21,17 +21,26 @@ permissions:
   contents: read
 
 jobs:
-  macos:
+  # Same runners, targets, arguments and keys as the build matrix of release.yml.
+  build:
     strategy:
       fail-fast: false
       matrix:
         include:
-          - arch: aarch64
-            target: aarch64-apple-darwin
-          - arch: x86_64
-            target: x86_64-apple-darwin
-    name: macos (${{ matrix.arch }})
-    runs-on: macos-15-intel
+          - platform: macos-aarch64
+            runner: macos-15
+            rust-targets: aarch64-apple-darwin
+            args: --target aarch64-apple-darwin --bundles app,dmg
+          - platform: macos-x86_64
+            runner: macos-15-intel
+            rust-targets: x86_64-apple-darwin
+            args: --target x86_64-apple-darwin --bundles app,dmg
+          - platform: windows
+            runner: windows-latest
+            rust-targets: ""
+            args: --bundles nsis
+    name: build (${{ matrix.platform }})
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 150
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -39,8 +48,8 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup
         with:
-          rust-targets: ${{ matrix.target }}
-          cache-key: release-macos-${{ matrix.arch }}
+          rust-targets: ${{ matrix.rust-targets }}
+          cache-key: release-${{ matrix.platform }}
       # A throwaway updater key: the build stays the release one (a --config override would
       # rebuild the Tauri plugins on the tag), and the real key never leaves release.yml.
       - name: Throwaway updater key
@@ -52,4 +61,5 @@ jobs:
             echo "TAURI_SIGNING_PRIVATE_KEY_PASSWORD="
           } >> "$GITHUB_ENV"
       - name: Release build
-        run: pnpm tauri build --target ${{ matrix.target }} --bundles app,dmg
+        shell: bash
+        run: pnpm tauri build ${{ matrix.args }}
