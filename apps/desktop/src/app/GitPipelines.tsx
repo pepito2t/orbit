@@ -234,10 +234,11 @@ export function GitPipelines(props: { path: string }): JSX.Element {
             rowHeight={44}
             selectedIndex={index()}
             onSelect={setIndex}
-            onOpen={(at) => {
-              const url = pipelines()[at]?.url;
-              if (url) openExternal(url);
-            }}
+            onOpen={() =>
+              document
+                .querySelector<HTMLElement>(`[role="listbox"][aria-label="${t(JOBS_LABEL)}"]`)
+                ?.focus()
+            }
             empty={
               <p tabIndex={-1} data-autofocus class="p-4 text-sm text-muted outline-none">
                 {t("No pipelines yet.")}

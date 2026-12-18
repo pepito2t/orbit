@@ -8,6 +8,7 @@ export const FR_FORGE_ACTIONS: Readonly<Record<string, string>> = {
     "{name} retiré : le dossier reste sur ton disque.",
   "Couldn't remove the repo.": "Impossible de retirer le dépôt.",
   "Git client inspired by Fourchette": "Client Git inspiré de Fourchette",
+  "grouped by account": "groupés par compte",
   "Delete on {remote}…": "Supprimer sur {remote}…",
   "Delete on {remote}": "Suppression sur {remote}",
   "Delete {name} on {remote}?": "Supprimer {name} sur {remote} ?",
