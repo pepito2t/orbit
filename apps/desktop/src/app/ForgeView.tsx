@@ -58,7 +58,7 @@ import {
   setKindFilter,
   switchableForges,
 } from "./forges";
-import { SidebarButton } from "./GitHeader";
+import { RepoMenu, SidebarButton } from "./GitHeader";
 import { openItem, openReview } from "./git";
 import { closeFocused, focusPane } from "./layout";
 import { openExternal } from "./links";
@@ -602,6 +602,7 @@ function InboxHeader(props: {
               >
                 {t("Updated")}
               </button>
+              <Show when={props.filter.repo}>{(path) => <RepoMenu path={path()} />}</Show>
             </>
           }
         >

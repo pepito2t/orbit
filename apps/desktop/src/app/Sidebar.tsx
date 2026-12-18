@@ -18,7 +18,7 @@ import { AgentSidebar } from "./AgentView";
 import { dataVersion, displayTitle, ready } from "./blocks";
 import { CalendarSidebar } from "./CalendarSidebar";
 import { DriveSidebar } from "./DriveSidebar";
-import { GitSidebar, GitSidebarTitle, gitSidebarTitle } from "./GitSidebar";
+import { GitSidebar } from "./GitSidebar";
 import { type ModuleId, navigate } from "./layout";
 import { MailSidebar } from "./MailSidebar";
 import { MessagesTitle } from "./MessagesTitle";
@@ -62,12 +62,7 @@ function loadRecents(module: ModuleId): Promise<RecentItem[]> {
 
 export function Sidebar(props: { module: ModuleId }): JSX.Element {
   const meta = () => moduleMeta(props.module);
-  const title = () =>
-    isNotes(props.module)
-      ? t("Notes")
-      : props.module === "forges"
-        ? gitSidebarTitle()
-        : meta().label;
+  const title = () => (isNotes(props.module) ? t("Notes") : meta().label);
   const [moduleWidth, setModuleWidth] = createColumnWidth("sidebar", SIDEBAR_WIDTH);
   const [chatWidth, setChatWidth] = createColumnWidth("sidebar.chats", CHAT_SIDEBAR_WIDTH);
   const width = () => (isMessages(props.module) ? chatWidth() : moduleWidth());
@@ -93,15 +88,8 @@ export function Sidebar(props: { module: ModuleId }): JSX.Element {
           "-mx-2 -mt-3 h-11 shrink-0 border-b border-border px-3": Boolean(chatModule()),
         }}
       >
-        <Show
-          when={props.module === "forges"}
-          fallback={
-            <Show when={chatModule()} fallback={<h2 class="text-body font-semibold">{title()}</h2>}>
-              {(messenger) => <MessagesTitle current={messenger()} />}
-            </Show>
-          }
-        >
-          <GitSidebarTitle />
+        <Show when={chatModule()} fallback={<h2 class="text-body font-semibold">{title()}</h2>}>
+          {(messenger) => <MessagesTitle current={messenger()} />}
         </Show>
         <span class="flex items-center gap-1">
           <button

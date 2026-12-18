@@ -21,7 +21,7 @@ import { errorMessage } from "./errors";
 import { GitBlame } from "./GitBlame";
 import { GitDiff } from "./GitDiff";
 import { GraphCell } from "./GitGraph";
-import { PaneHeader, SidebarButton } from "./GitHeader";
+import { PaneHeader, RepoMenu, SidebarButton } from "./GitHeader";
 import { commitActions, gitPlace, gitVersion, showActions } from "./git";
 import { focusPaneIfIdle } from "./state";
 import { shortTime } from "./time-groups";
@@ -258,6 +258,7 @@ export function GitHistory(props: {
               <X size={13} />
             </button>
           </Show>
+          <RepoMenu path={props.path} status={props.status} />
         </PaneHeader>
         <Show when={searchOpen()}>
           <form
