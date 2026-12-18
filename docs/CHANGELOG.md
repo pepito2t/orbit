@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **One way to look at a pull request.**
+  - The Preview side panel is gone: a click opens the full page, as before.
+  - The detail buttons now read "Open in browser" and "Create Trello card", as in the right-click menu.
+  - A pull request page has a visible refresh button.
+  - A double click on a pipeline moves to its jobs instead of opening the browser.
+  - With every account shown, the list says it is "grouped by account".
+
 - **Forges has one sidebar that stays put.**
   - It holds the inbox (To review, Assigned, Mentioned, My pull requests), then every repo (local, over SSH, or on GitHub/GitLab only), then "Mentioned in". The open repo shows Changes, History, Branches, Pull requests & issues and CI/CD under it.
   - A click shows, a double click or Enter moves into the view, and a right click or `a` lists the actions.
