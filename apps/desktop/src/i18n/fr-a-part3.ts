@@ -254,16 +254,10 @@ export const PART3: Readonly<Record<string, string>> = {
   "The changes not staged are lost; a new file is deleted. This can't be undone.":
     "Les modifications non indexées sont perdues ; un nouveau fichier est supprimé. Impossible de revenir en arrière.",
   Discard: "Annuler les modifications",
-  "{name} closed: the folder stays on your disk.":
-    "{name} fermé : le dossier reste sur ton disque.",
-  "Couldn't close the repo.": "Impossible de fermer le dépôt.",
   "Abort?": "Abandonner ?",
   "Everything goes back to how it was before; conflicts already resolved are lost.":
     "Tout revient comme avant ; les conflits déjà résolus sont perdus.",
   Abort: "Abandonner",
-  "Close {name}": "Fermer {name}",
-  "Close: Orbit forgets the repo, the folder stays":
-    "Fermer : Orbit oublie le dépôt, le dossier reste",
   "Conflicted files: {count}. Fix them, stage them, then continue.":
     "Fichiers en conflit : {count}. Corrige-les, indexe-les, puis continue.",
   "No conflicts left: continue.": "Plus de conflit : continue.",
@@ -440,7 +434,6 @@ export const PART3: Readonly<Record<string, string>> = {
   "Export as Markdown": "Exporter en Markdown",
   "Toggle light / dark theme": "Basculer thème clair / sombre",
   "Create demo data": "Créer des données de démo",
-  "Inspired by Fourchette: open its repo": "Inspiré de Fourchette : ouvrir son repo",
   "Local folder…": "Dossier local…",
   "Remote over SSH…": "Distant en SSH…",
   "Remote repo over SSH": "Dépôt distant en SSH",
@@ -451,5 +444,4 @@ export const PART3: Readonly<Record<string, string>> = {
   "Path on that host": "Chemin sur cette machine",
   "Path on that host (~/src/project)": "Chemin sur cette machine (~/src/projet)",
   "Connecting…": "Connexion…",
-  Remote: "Distant",
 };

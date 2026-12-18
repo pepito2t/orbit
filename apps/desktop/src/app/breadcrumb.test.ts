@@ -12,18 +12,19 @@ describe("subViewLabel", () => {
     expect(subViewLabel("mail")).toBe("Receipts");
   });
 
-  it("names the forge inbox, the only place left without a repo", () => {
+  it("falls back to the forge inbox while no repo is open", () => {
+    setGitRepo(null);
     setGitPlace({ kind: "changes" });
-    expect(subViewLabel("forges")).toBe("Pull requests & issues");
+    expect(subViewLabel("forges")).toBe("To review");
   });
 
-  it("reads Git over a local repo's views, Forges over the inbox and a repo over SSH", () => {
+  it("reads Forges everywhere, with the open repo before its view", () => {
     showRepo("/code/orbit");
-    setGitPlace({ kind: "changes" });
-    expect(moduleTitle("forges")).toBe("Git");
-    expect(subViewLabel("forges")).toBe("Changes");
-    setGitPlace({ kind: "inbox", involvement: "review_requested" });
     expect(moduleTitle("forges")).toBe("Forges");
+    expect(subViewLabel("forges")).toBe("orbit / Changes");
+    setGitPlace({ kind: "inbox", repo: "/code/orbit" });
+    expect(subViewLabel("forges")).toBe("orbit / Pull requests & issues");
+    setGitPlace({ kind: "inbox", involvement: "review_requested" });
     expect(subViewLabel("forges")).toBe("To review");
     setGitPlace({
       kind: "review",
@@ -33,7 +34,6 @@ describe("subViewLabel", () => {
     });
     expect(subViewLabel("forges")).toBe("To review");
     showRepo("ssh://dev@lumen-server/srv/orbit-dayz");
-    expect(moduleTitle("forges")).toBe("Forges");
     expect(subViewLabel("forges")).toBe("orbit-dayz");
     setGitRepo(null);
   });

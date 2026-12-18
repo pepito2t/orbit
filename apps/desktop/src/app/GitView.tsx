@@ -1,22 +1,15 @@
-import { DropdownMenu } from "@kobalte/core/dropdown-menu";
-import Inbox from "lucide-solid/icons/inbox";
-import Plus from "lucide-solid/icons/plus";
-import Server from "lucide-solid/icons/server";
-import X from "lucide-solid/icons/x";
 import {
   createEffect,
   createResource,
   createSignal,
-  For,
   type JSX,
   Match,
   on,
   Show,
   Switch,
 } from "solid-js";
-import { commands, type RepoEntry, type StatusView } from "../bindings";
+import { commands, type StatusView } from "../bindings";
 import { t } from "../i18n";
-import { iconButton, menuContent, menuItem } from "../ui/inputs";
 import { ready } from "./blocks";
 import { dropHover, dropZone } from "./drop";
 import { errorMessage } from "./errors";
@@ -31,12 +24,10 @@ import { GitRemoteDialog } from "./GitRemoteDialog";
 import { GitSshOverview } from "./GitSshOverview";
 import { GitStash } from "./GitStash";
 import {
-  closeRepo,
   type GitPlace,
-  gitRepo,
+  gitRepoIn,
   gitVersion,
-  inRepoTab,
-  remoteHost,
+  INBOX_HOME,
   repoAddRequest,
   requestRepoAdd,
   runOperation,
@@ -63,10 +54,11 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
   );
   const active = () => {
     const known = ready(repos) ?? [];
-    return known.find((entry) => entry.path === gitRepo())?.path ?? known[0]?.path ?? null;
+    const own = gitRepoIn(props.paneIndex);
+    return known.find((entry) => entry.path === own)?.path ?? known[0]?.path ?? null;
   };
   createEffect(() => {
-    if (repos.state === "ready") setGitRepo(active());
+    if (repos.state === "ready") setGitRepo(active(), props.paneIndex);
   });
 
   const [status, { refetch: refetchStatus }] = createResource(
@@ -102,7 +94,7 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
       const added = await commands.addGitRepo(path);
       if (added) {
         await refetchRepos();
-        setGitRepo(added.path);
+        showRepo(added.path, props.paneIndex);
       }
     } catch (failure) {
       showToast(errorMessage(failure, t("This folder isn't a Git repo.")), "error");
@@ -120,7 +112,7 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
     const known = ready(repos) ?? [];
     const at = known.findIndex((entry) => entry.path === active());
     const next = known[(at + step + known.length) % known.length];
-    if (next) showRepo(next.path);
+    if (next) showRepo(next.path, props.paneIndex);
   };
   const abort = (path: string) =>
     setGitAsk({
@@ -138,8 +130,8 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
     if (target.closest('textarea, input, [role="dialog"]')) return;
     if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
     const always: Record<string, () => void> = {
-      "1": () => setGitPlace({ kind: "changes" }),
-      "2": () => setGitPlace({ kind: "history" }),
+      "1": () => setGitPlace({ kind: "changes" }, props.paneIndex),
+      "2": () => setGitPlace({ kind: "history" }, props.paneIndex),
       b: focusGitSidebar,
     };
     // In the inbox, `[` and `]` switch accounts (handled by the inbox itself).
@@ -171,12 +163,6 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
       classList={{ "ring-2 ring-inset ring-accent": dropHover() !== null && dropHover() === zone }}
       onKeyDown={onKeyDown}
     >
-      <RepoTabs
-        repos={ready(repos) ?? []}
-        active={active()}
-        inRepo={inRepoTab(place()) || place().kind === "overview"}
-        onInbox={() => setGitPlace({ kind: "inbox" }, props.paneIndex)}
-      />
       <Show when={inboxPlace()}>
         {(place) => (
           <div class="min-h-0 flex-1">
@@ -212,7 +198,7 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
                     id={id}
                     tab={place().tab}
                     onTab={(tab) => setGitPlace({ ...place(), tab }, props.paneIndex)}
-                    onLeave={() => setGitPlace(place().from ?? { kind: "inbox" }, props.paneIndex)}
+                    onLeave={() => setGitPlace(place().from ?? INBOX_HOME, props.paneIndex)}
                   />
                 </div>
               )}
@@ -308,90 +294,10 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
         onAdded={async (entry) => {
           setRemoteOpen(false);
           await refetchRepos();
-          setGitRepo(entry.path);
+          showRepo(entry.path, props.paneIndex);
         }}
       />
     </section>
-  );
-}
-
-/** The inbox and one tab per open repo, then a `+` to add one. */
-function RepoTabs(props: {
-  repos: readonly RepoEntry[];
-  active: string | null;
-  inRepo: boolean;
-  onInbox: () => void;
-}): JSX.Element {
-  const shown = (path: string) => props.inRepo && path === props.active;
-  const tab = (selected: boolean) => ({
-    "border-transparent bg-selected text-text": selected,
-    "border-border text-muted hover:bg-hover hover:text-text": !selected,
-  });
-  return (
-    <div class="flex h-10 shrink-0 items-center gap-1.5 overflow-x-auto border-b border-border px-3 [scrollbar-width:none]">
-      <div role="tablist" aria-label={t("Repos")} class="flex shrink-0 items-center gap-1.5">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={!props.inRepo}
-          onClick={() => props.onInbox()}
-          class="flex h-6.5 items-center gap-1.5 rounded-full border px-2.5 text-meta"
-          classList={tab(!props.inRepo)}
-        >
-          <Inbox size={12} /> {t("Inbox")}
-        </button>
-        <For each={props.repos}>
-          {(entry) => (
-            <span
-              class="flex h-6.5 shrink-0 items-center rounded-full border text-meta"
-              classList={tab(shown(entry.path))}
-            >
-              <button
-                type="button"
-                role="tab"
-                aria-selected={shown(entry.path)}
-                title={entry.path}
-                onClick={() => showRepo(entry.path)}
-                class="flex h-full items-center gap-1 pr-1 pl-2.5"
-              >
-                <Show when={remoteHost(entry.path)}>
-                  <Server size={11} aria-label={t("Remote")} />
-                </Show>
-                {entry.name}
-              </button>
-              <button
-                type="button"
-                aria-label={t("Close {name}", { name: entry.name })}
-                title={t("Close: Orbit forgets the repo, the folder stays")}
-                onClick={() => void closeRepo(entry)}
-                class="mr-1 flex size-4 items-center justify-center rounded-full hover:bg-hover"
-              >
-                <X size={11} />
-              </button>
-            </span>
-          )}
-        </For>
-      </div>
-      <DropdownMenu>
-        <DropdownMenu.Trigger
-          aria-label={t("Add a repo")}
-          title={t("Add a repo")}
-          class={`${iconButton} size-6 shrink-0`}
-        >
-          <Plus size={13} />
-        </DropdownMenu.Trigger>
-        <DropdownMenu.Portal>
-          <DropdownMenu.Content class={menuContent}>
-            <DropdownMenu.Item class={menuItem} onSelect={() => requestRepoAdd("local")}>
-              {t("Add a local folder…")}
-            </DropdownMenu.Item>
-            <DropdownMenu.Item class={menuItem} onSelect={() => requestRepoAdd("ssh")}>
-              {t("Add a remote folder (SSH)…")}
-            </DropdownMenu.Item>
-          </DropdownMenu.Content>
-        </DropdownMenu.Portal>
-      </DropdownMenu>
-    </div>
   );
 }
 

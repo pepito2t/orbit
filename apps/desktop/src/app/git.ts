@@ -13,10 +13,10 @@ import { errorMessage } from "./errors";
 import { navigate } from "./layout";
 import { layout, showToast, updateLayout } from "./state";
 
-/** What the Forges module shows, picked in its sidebar, its tabs or with 1 / 2. */
+/** What the Forges module shows, picked in its sidebar or with 1 / 2. */
 export type GitPlace =
-  /** The forge inbox, or with `repo` (its path) every open PR and issue of a repo tab. */
-  /** `forgeRepo`: one repo's items, picked under its account (the inbox's, not a repo tab). */
+  /** The forge inbox, or with `repo` (its path) every open PR and issue of an open repo. */
+  /** `forgeRepo`: one forge repo's items in the inbox, for a repo Orbit has no folder of. */
   | { kind: "inbox"; involvement?: string; repo?: string; forgeRepo?: string }
   | { kind: "changes" }
   /** `ref`: the sidebar entry (branch, tag) that led to `commit`. */
@@ -34,11 +34,11 @@ export type ItemTab = "conversation" | "files" | "checks";
 
 export type InboxPlace = Extract<GitPlace, { kind: "inbox" }>;
 
-/** Whether a place belongs to the open repo's tab rather than the whole inbox. */
-export function inRepoTab(place: GitPlace): boolean {
+/** Whether a place belongs to the open repo rather than the forge inbox. */
+export function inRepo(place: GitPlace): boolean {
   if (place.kind === "review") return Boolean(place.from?.repo);
   if (place.kind === "inbox") return Boolean(place.repo);
-  return place.kind !== "overview";
+  return true;
 }
 
 export interface GitAction {
@@ -62,16 +62,28 @@ export interface GitAsk {
 
 const REPO_KEY = "orbit.git.repo";
 
-const [repo, setRepoSignal] = createSignal<string | null>(localStorage.getItem(REPO_KEY));
-export const gitRepo = repo;
-/** Each split keeps its own place; a split never set shows the last place picked anywhere. The
- * sidebar and the keys act on the focused split. A repo opens on its graph. */
-const [places, setPlaces] = createSignal<{ last: GitPlace; byPane: Record<string, GitPlace> }>({
-  last: repo()?.startsWith("ssh://") ? { kind: "overview" } : { kind: "history" },
-  byPane: {},
-});
+/** Where the module opens and where "Inbox" leads, from anywhere. */
+export const INBOX_HOME: GitPlace = { kind: "inbox", involvement: "review_requested" };
+
 // Keyed by the pane's id, not its index: closing a split shifts the indexes after it.
 const paneId = (index: number) => layout.panes[index]?.id ?? "";
+
+/** Each split keeps its own repo and place; a split never set shows the last ones picked
+ * anywhere. The sidebar and the keys act on the focused split. */
+const [repos, setRepos] = createSignal<{
+  last: string | null;
+  byPane: Record<string, string | null>;
+}>({ last: localStorage.getItem(REPO_KEY), byPane: {} });
+export const gitRepoIn = (pane: number): string | null => {
+  const { last, byPane } = repos();
+  const id = paneId(pane);
+  return id in byPane ? (byPane[id] ?? null) : last;
+};
+export const gitRepo = (): string | null => gitRepoIn(layout.focused);
+const [places, setPlaces] = createSignal<{ last: GitPlace; byPane: Record<string, GitPlace> }>({
+  last: INBOX_HOME,
+  byPane: {},
+});
 const gitPlaceIn = (pane: number): GitPlace => places().byPane[paneId(pane)] ?? places().last;
 export const gitPlace = (): GitPlace => gitPlaceIn(layout.focused);
 export function setGitPlace(place: GitPlace, pane: number = layout.focused): void {
@@ -80,7 +92,7 @@ export function setGitPlace(place: GitPlace, pane: number = layout.focused): voi
 /** With no repo open, only the inbox is left to show. */
 export const shownPlaceIn = (pane: number): GitPlace => {
   const place = gitPlaceIn(pane);
-  return repo() || place.kind === "review" ? place : { kind: "inbox" };
+  return gitRepoIn(pane) || !inRepo(place) ? place : INBOX_HOME;
 };
 export const shownPlace = (): GitPlace => shownPlaceIn(layout.focused);
 export const [gitVersion, setGitVersion] = createSignal(0);
@@ -108,22 +120,23 @@ export function showActions(title: string, actions: GitAction[]): void {
   if (actions.length > 0) setGitActions({ title, actions });
 }
 
-export function setGitRepo(path: string | null): void {
-  if (path === repo()) return;
-  setRepoSignal(path);
+/** Where a repo opens: its changes, or over SSH its overview. */
+export const repoHome = (path: string): GitPlace =>
+  remoteHost(path) ? { kind: "overview" } : { kind: "changes" };
+
+export function setGitRepo(path: string | null, pane: number = layout.focused): void {
+  const before = gitRepoIn(pane);
+  if (path === before) return;
+  setRepos((current) => ({ last: path, byPane: { ...current.byPane, [paneId(pane)]: path } }));
   if (path) localStorage.setItem(REPO_KEY, path);
-  const place = gitPlace();
-  // The whole inbox and a review stay; anything else belonged to the previous repo.
-  const stays = place.kind === "review" || (place.kind === "inbox" && !place.repo);
-  if (!stays) setGitPlace(path && remoteHost(path) ? { kind: "overview" } : { kind: "history" });
+  // The inbox and its items stay; anything else belonged to the previous repo.
+  if (path && before && inRepo(gitPlaceIn(pane))) setGitPlace(repoHome(path), pane);
 }
 
-/** The repo's graph rather than the inbox; a repo over SSH opens on its overview. */
-export function showRepo(path: string | null): void {
-  setGitRepo(path);
-  if (path && remoteHost(path)) setGitPlace({ kind: "overview" });
-  else if (gitPlace().kind === "inbox" || gitPlace().kind === "overview")
-    setGitPlace({ kind: "history" });
+/** Opens a repo where it starts: its changes, or over SSH its overview. */
+export function showRepo(path: string, pane: number = layout.focused): void {
+  setGitRepo(path, pane);
+  setGitPlace(repoHome(path), pane);
 }
 
 /** Opens Forges on an issue or pull request (its block id), keeping the list it came from. */
@@ -170,15 +183,23 @@ export async function runGit(
   }
 }
 
-/** Orbit forgets the repo (its tab and sidebar row); the folder stays on disk. */
-export async function closeRepo(entry: RepoEntry): Promise<void> {
-  try {
-    await commands.removeGitRepo(entry.path);
-    refreshGit();
-    showToast(t("{name} closed: the folder stays on your disk.", { name: entry.name }));
-  } catch (failure) {
-    showToast(errorMessage(failure, t("Couldn't close the repo.")), "error");
-  }
+/** Orbit forgets the repo once the user says so; the folder stays on disk. */
+export function removeRepo(entry: RepoEntry): void {
+  setGitAsk({
+    title: t("Remove {name} from Orbit?", { name: entry.name }),
+    body: t("The folder stays on your disk: add it again any time."),
+    confirm: t("Remove"),
+    danger: true,
+    run: () =>
+      void commands.removeGitRepo(entry.path).then(
+        () => {
+          refreshGit();
+          showToast(t("{name} removed: the folder stays on your disk.", { name: entry.name }));
+        },
+        (failure: unknown) =>
+          showToast(errorMessage(failure, t("Couldn't remove the repo.")), "error"),
+      ),
+  });
 }
 
 /** Merge, rebase, cherry-pick, revert, continue: they may stop on conflicts. */

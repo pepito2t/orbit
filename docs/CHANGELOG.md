@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **Forges has one sidebar that stays put.**
+  - It holds the inbox (To review, Assigned, Mentioned, My pull requests), then every repo (local, over SSH, or on GitHub/GitLab only), then "Mentioned in". The open repo shows Changes, History, Branches, Pull requests & issues and CI/CD under it.
+  - A click shows, a double click or Enter moves into the view, and a right click or `a` lists the actions.
+  - The browser opens only from "Open in browser".
+  - The repo tabs are gone. Removing a repo from Orbit now asks first.
+  - Forges opens on To review.
+  - The sidebar counts follow the account picked in the list.
+  - Each split keeps its own repo.
+  - Fetch, Pull and Push are also in the `⋯` menu of History and of a repo's pull requests.
+  - The Fourchette credit moved to Settings › About (ADR 0087).
+
 - **Two Mac downloads.** Each release now has one `.dmg` for Apple Silicon (`aarch64`) and one for Intel (`x64`) instead of a single universal one, each about half the size. Homebrew and the in-app updater pick the right one by themselves.
 - Fix: in WhatsApp and Telegram, a message you receive is as wide as its text, like yours, instead of taking the whole width.
 - **Link cards on WhatsApp.** A message you send with a web address now carries the page's card (title, text and picture), for you and the person you write to, as WhatsApp does. Orbit reads the page only when you send, never for links you receive. Cards in disappearing messages show too.

@@ -2,6 +2,7 @@ import ArrowUpRight from "lucide-solid/icons/arrow-up-right";
 import ChevronRight from "lucide-solid/icons/chevron-right";
 import FileText from "lucide-solid/icons/file-text";
 import FolderGit2 from "lucide-solid/icons/folder-git-2";
+import GitBranch from "lucide-solid/icons/git-branch";
 import Sparkles from "lucide-solid/icons/sparkles";
 import Users from "lucide-solid/icons/users";
 import {
@@ -53,6 +54,12 @@ const links = (version: string) =>
       detail: "github.com/pepito2t/orbit",
       url: REPOSITORY,
       icon: FolderGit2,
+    },
+    {
+      label: t("Git client inspired by Fourchette"),
+      detail: "github.com/dovatgabriel/fourchette",
+      url: "https://github.com/dovatgabriel/fourchette",
+      icon: GitBranch,
     },
   ] as const;
 
