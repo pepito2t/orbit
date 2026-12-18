@@ -5,7 +5,7 @@ A `vX.Y.Z` tag triggers `.github/workflows/release.yml`:
 | Job | Runner | Produces |
 |---|---|---|
 | `prepare` | `ubuntu-latest` | checks that the tag matches the `tauri.conf.json` version, creates the draft Release |
-| `build (macos-aarch64)`, `build (macos-x86_64)` | `macos-15` (Apple Silicon) and `macos-15-intel`, in parallel | `Orbit_X.Y.Z_aarch64.dmg` (Apple Silicon) and `Orbit_X.Y.Z_x64.dmg` (Intel), ad-hoc signed, not notarized |
+| `build (macos-aarch64)`, `build (macos-x86_64)` | `macos-15` (Apple Silicon), in parallel; the Intel build is cross-compiled | `Orbit_X.Y.Z_aarch64.dmg` (Apple Silicon) and `Orbit_X.Y.Z_x64.dmg` (Intel), ad-hoc signed, not notarized |
 | `build (windows)` | `windows-latest` | `Orbit_X.Y.Z_x64-setup.exe` (NSIS) |
 | `build (linux)` | `ubuntu-22.04` | `.AppImage` and `.deb` |
 | `publish` | `ubuntu-latest` | checks that `latest.json` lists the 4 platforms, publishes the Release |
