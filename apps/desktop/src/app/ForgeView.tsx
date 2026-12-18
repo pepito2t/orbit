@@ -30,7 +30,6 @@ import { t } from "../i18n";
 import { cycleAccount, type SwitchableAccount } from "../ui/AccountSwitcher";
 import { Avatar } from "../ui/Avatar";
 import { Chip } from "../ui/Chip";
-import { closeOnEscape, DetailPane } from "../ui/DetailPane";
 import { EmptyState } from "../ui/Feedback";
 import { iconButton, menuContent, menuItem, primaryButton, secondaryButton } from "../ui/inputs";
 import { List } from "../ui/List";
@@ -203,7 +202,6 @@ export function ForgeView(props: {
     return index === -1 ? 0 : index;
   });
   const current = () => items()[selected()];
-  const [shown, setShown] = createSignal(false);
   reportSelection(
     () => props.focused,
     () => {
@@ -238,7 +236,6 @@ export function ForgeView(props: {
     if (!item) return [];
     setSelectedId(id);
     return [
-      [{ label: t("Preview"), run: () => setShown(true) }],
       [
         ...(item.kind === "pull_request"
           ? [{ label: t("Review"), run: () => withBlock(item, openReview) }]
@@ -264,17 +261,11 @@ export function ForgeView(props: {
   };
 
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: Esc bubbles up from the list and the pane
-    <div
-      data-detail-root
-      class="flex h-full min-h-0"
-      onKeyDown={(event) => closeOnEscape(event, shown(), () => setShown(false))}
-    >
+    <div class="flex h-full min-h-0">
       <section
         aria-label={t(INBOX_LABEL)}
         onKeyDown={onKeyDown}
         class="relative flex min-w-72 flex-1 flex-col"
-        classList={{ "border-r border-border": shown() }}
       >
         <InboxHeader
           filter={props.filter ?? {}}
@@ -395,18 +386,6 @@ export function ForgeView(props: {
           />
         </RowMenu>
       </section>
-      <Show when={shown() && current()}>
-        {(item) => (
-          <DetailPane
-            widthKey="detail-forge"
-            label={t("Preview")}
-            title={t(item().kind === "pull_request" ? "Pull request" : "Issue")}
-            onClose={() => setShown(false)}
-          >
-            <ForgeDetails item={item()} gitlab={isGitlab(item().account_id)} />
-          </DetailPane>
-        )}
-      </Show>
     </div>
   );
 }
@@ -596,6 +575,7 @@ function InboxHeader(props: {
               <span class="font-mono text-mono text-muted tabular-nums">{count()}</span>
               <button
                 type="button"
+                aria-label={t("Sync now")}
                 title={t("Newest update first. Click to sync now.")}
                 onClick={() => props.onSync()}
                 class="ml-auto h-6 shrink-0 rounded-full border border-border px-2.5 text-meta text-muted hover:bg-hover hover:text-text"
@@ -640,11 +620,16 @@ function InboxHeader(props: {
         when={split()}
         fallback={
           <Show when={!props.repoItems && props.accounts.length > 1}>
-            <AccountScope
-              accounts={props.accounts}
-              logins={props.logins}
-              selected={props.activeAccount}
-            />
+            <div class="flex items-center gap-2">
+              <AccountScope
+                accounts={props.accounts}
+                logins={props.logins}
+                selected={props.activeAccount}
+              />
+              <Show when={props.activeAccount === null}>
+                <span class="text-meta text-muted">{t("grouped by account")}</span>
+              </Show>
+            </div>
           </Show>
         }
       >
@@ -796,10 +781,10 @@ export function ForgeDetails(props: {
           </button>
         </Show>
         <button type="button" onClick={() => openExternal(props.item.url)} class={secondaryButton}>
-          <ExternalLink size={12} /> {t("Open")}
+          <ExternalLink size={12} /> {t("Open in browser")}
         </button>
         <button type="button" onClick={() => void itemToCard(props.item)} class={secondaryButton}>
-          {t("Card")}
+          {t("Create Trello card")}
         </button>
       </div>
       {props.actions}

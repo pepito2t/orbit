@@ -4,7 +4,6 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import type { ForgeItemView } from "../bindings";
 import { writeSetting } from "../settings/settings-file";
-import { expectResizable } from "../ui/expect-resizable";
 import { ForgeView } from "./ForgeView";
 import { type GitPlace, gitPlace, setGitPlace } from "./git";
 
@@ -94,19 +93,11 @@ describe("ForgeView", () => {
       keys: "[MouseRight]",
       target: within(list).getByText("Sync des coffres"),
     });
-    await user.click(await screen.findByRole("menuitem", { name: /Preview/ }));
-    expectResizable(await screen.findByRole("complementary", { name: "Preview" }));
-
-    await user.pointer({
-      keys: "[MouseRight]",
-      target: within(list).getByText("Sync des coffres"),
-    });
     const menu = await screen.findByRole("menu");
     expect(within(menu).getByRole("menuitem", { name: /Review/ })).toBeTruthy();
+    expect(within(menu).queryByRole("menuitem", { name: /Preview/ })).toBeNull();
     await user.keyboard("{Escape}");
     await waitFor(() => expect(menu.isConnected).toBe(false));
-    // Esc closed the menu only, not the preview behind it.
-    expect(screen.getByRole("complementary", { name: "Preview", hidden: true })).toBeTruthy();
 
     await user.pointer({
       keys: "[MouseRight]",
@@ -130,7 +121,6 @@ describe("ForgeView", () => {
 
     fireEvent.keyDown(list, { key: "Enter" });
     expect(gitPlace()).toEqual({ kind: "review", id: "b12", tab: "conversation", from });
-    expect(screen.queryByRole("complementary", { name: "Preview" })).toBeNull();
 
     setGitPlace(from as GitPlace);
     fireEvent.click(within(list).getByText("Sync des coffres"));

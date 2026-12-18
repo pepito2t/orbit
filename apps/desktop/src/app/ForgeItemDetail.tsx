@@ -1,4 +1,5 @@
 import ArrowLeft from "lucide-solid/icons/arrow-left";
+import RefreshCw from "lucide-solid/icons/refresh-cw";
 import {
   createEffect,
   createResource,
@@ -152,7 +153,7 @@ export function ForgeItemDetail(props: {
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: Esc bubbles up from the conversation
     <div class="flex h-full min-h-0 flex-col" onKeyDown={onKeyDown}>
-      {/* Right-click the header to refresh now; it also refreshes on open and on focus. */}
+      {/* It also refreshes on open and on focus. */}
       <RowMenu class="shrink-0" itemsFor={() => [[{ label: t("Refresh"), run: refresh }]]}>
         <header data-row-key={props.id} class="flex flex-col gap-2.5 px-5 pt-3 pb-3.5">
           <div class="flex min-h-9 items-center gap-2">
@@ -173,8 +174,16 @@ export function ForgeItemDetail(props: {
             <h1 class="min-w-0 flex-1 truncate text-title font-semibold text-text select-text">
               {ready(detail)?.title ?? ready(item)?.title}
             </h1>
-            <Show when={detail.loading}>
-              <Spinner size={12} label={t("Refreshing…")} />
+            <Show when={!detail.loading} fallback={<Spinner size={12} label={t("Refreshing…")} />}>
+              <button
+                type="button"
+                aria-label={t("Refresh")}
+                title={t("Refresh")}
+                onClick={refresh}
+                class={`${iconButton} size-6 shrink-0`}
+              >
+                <RefreshCw size={13} />
+              </button>
             </Show>
             <Show when={ready(detail)?.state ?? ready(item)?.state}>
               {(state) => (
