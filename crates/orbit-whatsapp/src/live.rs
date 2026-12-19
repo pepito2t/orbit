@@ -385,10 +385,19 @@ impl LiveWhatsApp {
             Event::MarkChatAsReadUpdate(update) => vec![WhatsAppEvent::Read {
                 chat: self.canonical(&update.jid).await,
                 read: update.action.read.unwrap_or(true),
+                messages: Vec::new(),
             }],
             Event::Receipt(receipt) if receipt.r#type == ReceiptType::ReadSelf => {
                 match self.chat_of(&receipt.source).await {
-                    Some(chat) => vec![WhatsAppEvent::Read { chat, read: true }],
+                    Some(chat) => vec![WhatsAppEvent::Read {
+                        chat,
+                        read: true,
+                        messages: receipt
+                            .message_ids
+                            .iter()
+                            .map(ToString::to_string)
+                            .collect(),
+                    }],
                     None => Vec::new(),
                 }
             }
