@@ -257,9 +257,7 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
     });
   };
   const waitingInvitations = () => ready(counts)?.invitations ?? 0;
-  // The bar shows the invitations only while the sidebar is hidden; else the right-click menu has them.
-  const showInvitationsChip = () =>
-    !sidebarOpen() && !invitationsOnly() && waitingInvitations() > 0;
+  const showInvitationsChip = () => !invitationsOnly() && waitingInvitations() > 0;
   const needsPermission = () => (ready(accounts) ?? []).length > 0 && enabled().length === 0;
   const errors = () => (ready(accounts) ?? []).filter((entry) => entry.enabled && entry.error);
 

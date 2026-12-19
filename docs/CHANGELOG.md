@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fix: the invitations counted on the Calendar icon are always in sight: "Invitations waiting" now shows above the calendar also when its sidebar is open, not only in the right-click menu.
 - **One way to look at a pull request.**
   - The Preview side panel is gone: a click opens the full page, as before.
   - The detail buttons now read "Open in browser" and "Create Trello card", as in the right-click menu.
