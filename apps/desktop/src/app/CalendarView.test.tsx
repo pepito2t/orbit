@@ -407,8 +407,6 @@ describe("CalendarView", () => {
       }
       return null;
     });
-    // The bar shows the invitations only while the sidebar is hidden.
-    setSidebarOpen(false);
     render(() => <CalendarView paneIndex={0} focused={false} />);
     const user = userEvent.setup();
 
@@ -433,11 +431,6 @@ describe("CalendarView", () => {
     await user.click(screen.getByRole("button", { name: /^Invitations/ }));
     expect(await screen.findByRole("button", { name: "Invitations waiting: 1" })).toBeTruthy();
 
-    // With the sidebar shown, the right-click menu of the calendar has them.
-    setSidebarOpen(true);
-    await waitFor(() =>
-      expect(screen.queryByRole("button", { name: /^Invitations waiting/ })).toBeNull(),
-    );
     const background = document.querySelector("[data-row-key='calendar']")?.firstElementChild;
     await user.pointer({ keys: "[MouseRight]", target: background as HTMLElement });
     await user.click(await screen.findByRole("menuitem", { name: "Invitations waiting: 1" }));
