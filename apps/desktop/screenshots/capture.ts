@@ -79,7 +79,9 @@ const openRepo = async (page: Page) => {
 };
 const forgesSidebar = (page: Page) => page.getByRole("listbox", { name: "Forges and repos" });
 const openInbox = async (page: Page) => {
-  await forgesSidebar(page).getByRole("option", { name: /^To review/ }).click();
+  await forgesSidebar(page)
+    .getByRole("option", { name: /^To review/ })
+    .click();
   await visible(forgesSidebar(page).getByRole("option", { name: /^To review/, selected: true }));
 };
 /** Focuses the split, then shows one forge repo's pull requests there. */
