@@ -24,6 +24,7 @@ pub const MESSAGE_LIMIT: usize = 200;
 pub const NOTIFY_WINDOW: i64 = 120;
 /// The most a fast local clock is forgiven: beyond it, a message is late whatever the clock says.
 const MAX_CLOCK_AHEAD: i64 = 300;
+const READ_ELSEWHERE_LIMIT: usize = 500;
 
 /// What the chat list file keeps of a chat: no message.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -147,6 +148,9 @@ pub struct Inbox {
     members: HashMap<String, u32>,
     /// Seconds the local clock seems ahead of WhatsApp's, once a message was seen.
     clock_ahead: Option<i64>,
+    /// Messages read on another device, newest last: back online, the receipts come before
+    /// the messages they name. Not saved.
+    read_elsewhere: VecDeque<String>,
 }
 
 impl Inbox {
@@ -185,6 +189,7 @@ impl Inbox {
             push_names,
             members: HashMap::new(),
             clock_ahead: None,
+            read_elsewhere: VecDeque::new(),
         })
     }
 
@@ -281,13 +286,25 @@ impl Inbox {
                     Update::Nothing
                 }
             }
-            WhatsAppEvent::Read { chat, read } => match self.chats.get_mut(&chat) {
-                Some(entry) => {
-                    entry.saved.unread = if read { 0 } else { entry.saved.unread.max(1) };
-                    Update::Changed(None)
+            WhatsAppEvent::Read {
+                chat,
+                read,
+                messages,
+            } => {
+                self.read_elsewhere.extend(messages);
+                let extra = self
+                    .read_elsewhere
+                    .len()
+                    .saturating_sub(READ_ELSEWHERE_LIMIT);
+                self.read_elsewhere.drain(..extra);
+                match self.chats.get_mut(&chat) {
+                    Some(entry) => {
+                        entry.saved.unread = if read { 0 } else { entry.saved.unread.max(1) };
+                        Update::Changed(None)
+                    }
+                    None => Update::Nothing,
                 }
-                None => Update::Nothing,
-            },
+            }
             WhatsAppEvent::Reaction {
                 chat,
                 message,
@@ -446,6 +463,10 @@ impl Inbox {
                 .is_some_and(|since| notice.at > *since)
         {
             self.archived.remove(&chat);
+        }
+        if let Some(at) = self.read_elsewhere.iter().position(|id| *id == notice.id) {
+            self.read_elsewhere.remove(at);
+            return Update::Changed(Some(chat));
         }
         if outgoing {
             return Update::Changed(Some(chat));
@@ -994,10 +1015,29 @@ mod tests {
         let read = |read| WhatsAppEvent::Read {
             chat: ANA.into(),
             read,
+            messages: Vec::new(),
         };
         inbox.apply(read(true), NOW);
         assert_eq!(inbox.unread(NOW), 0);
         inbox.apply(read(false), NOW);
+        assert_eq!(inbox.unread(NOW), 1);
+    }
+
+    #[test]
+    fn a_message_read_on_the_phone_before_it_arrives_here_stays_read() {
+        let mut inbox = inbox();
+        inbox.apply(
+            WhatsAppEvent::Read {
+                chat: ANA.into(),
+                read: true,
+                messages: vec!["a9".into()],
+            },
+            NOW,
+        );
+        let read = inbox.apply(WhatsAppEvent::Message(message(ANA, "a9", NOW, false)), NOW);
+        assert!(!matches!(read, Update::Notify(_)));
+        assert_eq!(inbox.unread(NOW), 0);
+        inbox.apply(WhatsAppEvent::Message(message(ANA, "a10", NOW, false)), NOW);
         assert_eq!(inbox.unread(NOW), 1);
     }
 

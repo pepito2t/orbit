@@ -331,6 +331,8 @@ pub enum WhatsAppEvent {
     Read {
         chat: String,
         read: bool,
+        /// The messages a read receipt names: back online, they may come after it.
+        messages: Vec<String>,
     },
     /// Muted until then (unix seconds), `-1` for always, `0` unmuted.
     Muted {
