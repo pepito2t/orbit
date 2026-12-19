@@ -71,28 +71,20 @@ const portfolioDir = path.join(outRoot, "portfolio");
 
 const visible = (locator: Locator) =>
   locator.first().waitFor({ state: "visible", timeout: 15_000 });
-// Forges opens on the repo's graph; `1` switches to its changes, as a user would.
+// `1` switches to the repo's changes, as a user would.
 const openRepo = async (page: Page) => {
   const forges = page.getByRole("region", { name: "Forges" });
   await visible(forges);
   await forges.press("1");
 };
 const forgesSidebar = (page: Page) => page.getByRole("listbox", { name: "Forges and repos" });
-/** The sidebar's title menu switches from a repo's Git to the forge inbox, on To review. */
 const openInbox = async (page: Page) => {
-  await page.getByTitle("Switch between Forges and Git").click();
-  await page.getByRole("menuitem", { name: "Forges inbox" }).click();
+  await forgesSidebar(page).getByRole("option", { name: /^To review/ }).click();
   await visible(forgesSidebar(page).getByRole("option", { name: /^To review/, selected: true }));
 };
 /** Focuses the split, then shows one forge repo's pull requests there. */
 const showForgeRepo = async (page: Page, split: number, repo: string) => {
   await page.getByRole("region", { name: `Split ${split}` }).click({ position: { x: 8, y: 200 } });
-  if (
-    !(await forgesSidebar(page)
-      .getByRole("option", { name: /^To review/ })
-      .count())
-  )
-    await openInbox(page);
   await forgesSidebar(page)
     .getByRole("option", { name: new RegExp(`^${repo}(\\s*\\d+)?$`) })
     .click();
