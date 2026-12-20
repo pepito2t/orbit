@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fix: a list could stay blank while its header counted items, as Forges › My pull requests did: rows now show as soon as the list is on screen.
 - Fix: the invitations counted on the Calendar icon are always in sight: "Invitations waiting" now shows above the calendar also when its sidebar is open, not only in the right-click menu.
 - Fix: WhatsApp messages you read on your phone while Orbit was closed or asleep no longer come back unread when Orbit reconnects.
 - **One way to look at a pull request.**
