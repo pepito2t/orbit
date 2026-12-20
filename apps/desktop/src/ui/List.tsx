@@ -9,6 +9,7 @@ import {
   Match,
   on,
   onCleanup,
+  onMount,
   Show,
   Switch,
 } from "solid-js";
@@ -151,7 +152,23 @@ function ListBody<T>(props: ListProps<T>): JSX.Element {
     return { rows, rowOfItem };
   });
 
+  // Solid may build the rows in a template's document, which has no window to watch sizes from:
+  // the virtualizer would keep a 0px viewport and draw nothing. It starts once the list is in the page.
+  const [attached, setAttached] = createSignal(false);
+  onMount(() => {
+    let frame = 0;
+    const check = () => {
+      if (scrollElement?.ownerDocument.defaultView) setAttached(true);
+      else frame = requestAnimationFrame(check);
+    };
+    check();
+    onCleanup(() => cancelAnimationFrame(frame));
+  });
+
   const virtualizer = createVirtualizer({
+    get enabled() {
+      return attached();
+    },
     get count() {
       return layout().rows.length;
     },
