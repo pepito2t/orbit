@@ -907,11 +907,10 @@ pub async fn transfer(
 }
 
 /// On Gmail, folders are labels: a message leaving All Mail (the archive) is copied, since
-/// taking it out of All Mail could delete it, and one going to Trash or Spam is copied, which
-/// is what moves it there (Gmail then takes it out of every label itself).
-pub fn gmail_copies(from_role: Option<&str>, to_role: Option<&str>) -> bool {
+/// taking it out of All Mail could delete it. Any other move is a MOVE: a copy into Trash or
+/// Spam leaves the Inbox label, and the mail comes back to the inbox.
+pub fn gmail_copies(from_role: Option<&str>) -> bool {
     from_role == Some(FolderRole::Archive.as_str())
-        || matches!(to_role, Some(role) if role == FolderRole::Trash.as_str() || role == FolderRole::Junk.as_str())
 }
 
 /// Gmail sorts mail into categories; Promotions, Social, Updates and Forums are what Orbit
@@ -1177,37 +1176,38 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn on_gmail_trash_and_unarchive_only_copy() {
+    async fn on_gmail_trash_moves_and_unarchive_only_copies() {
         let (port, log) = fake_gmail_on_port("ya29.good").await;
         let mut session = connect(&google(port, "ya29.good")).await.unwrap();
-        let trash = gmail_copies(Some("inbox"), Some("trash"));
-        transfer(&mut session, "INBOX", 7, "[Gmail]/Trash", trash)
-            .await
-            .unwrap();
-        let unarchive = gmail_copies(Some("archive"), Some("inbox"));
-        transfer(&mut session, "[Gmail]/All Mail", 7, "INBOX", unarchive)
-            .await
-            .unwrap();
-        set_flag(&mut session, "INBOX", 7, MailFlag::Flagged, true)
-            .await
-            .unwrap();
+        transfer(
+            &mut session,
+            "INBOX",
+            7,
+            "[Gmail]/Trash",
+            gmail_copies(Some("inbox")),
+        )
+        .await
+        .unwrap();
+        transfer(
+            &mut session,
+            "[Gmail]/All Mail",
+            8,
+            "INBOX",
+            gmail_copies(Some("archive")),
+        )
+        .await
+        .unwrap();
         let commands = log.lock().unwrap().clone();
-        assert_eq!(
-            commands
-                .iter()
-                .filter(|c| c.starts_with("UID COPY 7"))
-                .count(),
-            2
-        );
         assert!(commands
             .iter()
-            .any(|c| c.starts_with("UID STORE 7 +FLAGS.SILENT (\\Flagged)")));
-        for forbidden in ["MOVE", "EXPUNGE", "Deleted"] {
-            assert!(
-                commands.iter().all(|c| !c.contains(forbidden)),
-                "{forbidden} sent to Gmail: {commands:?}"
-            );
-        }
+            .any(|c| c.starts_with("UID MOVE 7 \"[Gmail]/Trash\"")));
+        assert!(commands
+            .iter()
+            .any(|c| c.starts_with("UID COPY 8 \"INBOX\"")));
+        assert!(
+            commands.iter().all(|c| !c.contains("EXPUNGE")),
+            "{commands:?}"
+        );
     }
 
     #[tokio::test]

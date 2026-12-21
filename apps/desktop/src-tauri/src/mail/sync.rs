@@ -359,7 +359,7 @@ async fn apply(
                     .find(|known| known.name == name)
                     .and_then(|known| known.role.as_deref())
             };
-            let copy = features.gmail && gmail_copies(role_of(folder), role_of(target));
+            let copy = features.gmail && gmail_copies(role_of(folder));
             transfer(session, folder, uid, target, copy).await?;
             let into_bin = matches!(role_of(target), Some(ROLE_TRASH | ROLE_JUNK));
             return Ok(Outcome::Done {

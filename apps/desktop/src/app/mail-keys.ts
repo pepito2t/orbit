@@ -20,7 +20,7 @@ const MAIL_KEYS = [
   ["spam", "Mark as spam / not spam", ["!"]],
   ["card", "Create Trello card", ["t"]],
   ["select", "Select / unselect the thread", ["x"]],
-  ["selectAll", "Select all threads", []],
+  ["selectAll", "Select all threads", ["mod+a"]],
   ["search", "Search mail", ["/"]],
   ["newMail", "New mail", ["c"]],
   ["next", "Next thread", ["j"]],

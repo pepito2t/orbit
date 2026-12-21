@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fix: on Gmail, a deleted mail no longer comes back to the inbox: it is moved to the Trash on the server, not only copied there.
+- A box at the top of the mail list, and ⌘A, select every conversation in it.
 - Fix: a list could stay blank while its header counted items, as Forges › My pull requests did: rows now show as soon as the list is on screen.
 - Fix: the invitations counted on the Calendar icon are always in sight: "Invitations waiting" now shows above the calendar also when its sidebar is open, not only in the right-click menu.
 - Fix: WhatsApp messages you read on your phone while Orbit was closed or asleep no longer come back unread when Orbit reconnects.

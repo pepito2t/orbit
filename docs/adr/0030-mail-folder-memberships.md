@@ -28,7 +28,7 @@ ADR 0029 showed Inbox, Sent, Archived and Trash as views over what Orbit stored,
 
 **Flags.** \Seen (read / unread), \Flagged (star) both ways; \Answered set after replying. A message in several folders takes its flags from one copy: the inbox copy, else the first with a UID. Drafts come from the Drafts folder (or Gmail's \Draft label) and open in the composer; sending one moves the server draft to Trash.
 
-**Moves on the server.** MOVE when advertised, else COPY, \Deleted and UID EXPUNGE of that UID only (UIDPLUS); neither is refused. On Gmail, leaving All Mail and going to Trash or Spam are copies (taking mail out of All Mail could delete it; Gmail empties the labels of trashed mail itself).
+**Moves on the server.** MOVE when advertised, else COPY, \Deleted and UID EXPUNGE of that UID only (UIDPLUS); neither is refused. On Gmail, leaving All Mail is a copy (taking mail out of All Mail could delete it); going to Trash or Spam is a MOVE, since a copy there keeps the Inbox label and the mail comes back.
 
 ## Consequences
 
