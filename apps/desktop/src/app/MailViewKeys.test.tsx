@@ -499,6 +499,17 @@ describe("Mail selection", () => {
     await user.click(await screen.findByRole("menuitem", { name: "Select all" }));
     await waitFor(() => expect(bar()?.textContent).toContain("2 selected"));
   });
+
+  it("selects every thread from the list header box or with mod+A", async () => {
+    const { user } = await setup();
+    await user.click(screen.getByRole("checkbox", { name: "Select all" }));
+    await waitFor(() => expect(bar()?.textContent).toContain("2 selected"));
+    await user.click(
+      within(bar() as HTMLElement).getByRole("button", { name: "Clear the selection" }),
+    );
+    await user.keyboard("{Control>}a{/Control}");
+    await waitFor(() => expect(bar()?.textContent).toContain("2 selected"));
+  });
 });
 
 /** Opens the search box, types `text` and waits for its results. */

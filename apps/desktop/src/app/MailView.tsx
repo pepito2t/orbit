@@ -630,8 +630,9 @@ export function MailView(props: MailViewProps): JSX.Element {
       sidebar: focusSidebar,
       nextBox: () => cycleMailbox(1),
       previousBox: () => cycleMailbox(-1),
-      selectAll: chooseAll,
     };
+    // ⌘A keeps selecting text in a field or in the open mail.
+    if (!inReader && !isEditable(document.activeElement)) handlers.selectAll = chooseAll;
     SIDEBAR_BOXES.forEach((mailbox, at) => {
       handlers[`box${at + 1}`] = () => setMailPlace({ account: null, mailbox });
     });
@@ -811,6 +812,18 @@ export function MailView(props: MailViewProps): JSX.Element {
       }}
     >
       <div class="flex min-w-0 items-center gap-2">
+        <Show when={items().length > 0}>
+          <input
+            type="checkbox"
+            class={checkbox}
+            aria-label={t("Select all")}
+            title={t("Select all")}
+            tabIndex={-1}
+            checked={false}
+            onMouseDown={(event) => event.preventDefault()}
+            onChange={chooseAll}
+          />
+        </Show>
         <Show when={!sidebarOpen()}>
           <button
             type="button"
