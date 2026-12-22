@@ -3504,7 +3504,7 @@ export type TelegramChat_Deserialize = {
 	name: string,
 	last?: TelegramMessage_Deserialize | null,
 	unread: number,
-	/**  Muted in Telegram: no notification, no badge. */
+	/**  Muted in Telegram: no notification, no badge. Set from `mute_until` when the list is read. */
 	muted: boolean,
 	/**
 	 *  The profile photo's id, to fetch it with [`TelegramApi::photo`]. A string: it doesn't fit
@@ -3528,7 +3528,7 @@ export type TelegramChat_Serialize = {
 	name: string,
 	last: TelegramMessage_Serialize | null,
 	unread: number,
-	/**  Muted in Telegram: no notification, no badge. */
+	/**  Muted in Telegram: no notification, no badge. Set from `mute_until` when the list is read. */
 	muted: boolean,
 	/**
 	 *  The profile photo's id, to fetch it with [`TelegramApi::photo`]. A string: it doesn't fit
