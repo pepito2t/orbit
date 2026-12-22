@@ -14,11 +14,11 @@ const MAX_NAME_BYTES: usize = 180;
 
 /// Types the system's app only shows. Anything else (programs, scripts, shortcuts, web pages,
 /// documents with macros, unknown types) is opened after the user confirms.
-const OPENED_DIRECTLY: [&str; 44] = [
-    "aac", "avif", "bmp", "csv", "doc", "docx", "eml", "flac", "gif", "heic", "heif", "ics",
-    "jpeg", "jpg", "json", "key", "log", "m4a", "md", "mkv", "mov", "mp3", "mp4", "numbers", "odp",
-    "ods", "odt", "ogg", "pages", "pdf", "png", "ppt", "pptx", "rtf", "tif", "tiff", "tsv", "txt",
-    "vcf", "wav", "webm", "webp", "xls", "xlsx",
+const OPENED_DIRECTLY: [&str; 40] = [
+    "aac", "avif", "bmp", "csv", "docx", "eml", "flac", "gif", "heic", "heif", "ics", "jpeg",
+    "jpg", "json", "key", "log", "m4a", "md", "mkv", "mov", "mp3", "mp4", "numbers", "odp", "ods",
+    "odt", "ogg", "pages", "pdf", "png", "pptx", "tif", "tiff", "tsv", "txt", "vcf", "wav", "webm",
+    "webp", "xlsx",
 ];
 
 /// The sender's name for a file, made safe to write and to show: no folder, no character Windows
@@ -283,6 +283,10 @@ mod tests {
             "a.html",
             "a.svg",
             "a.docm",
+            "a.doc",
+            "a.xls",
+            "a.ppt",
+            "a.rtf",
             "a.webloc",
             "a.jar",
             "a.iso",
