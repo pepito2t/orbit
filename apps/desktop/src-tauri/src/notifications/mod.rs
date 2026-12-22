@@ -70,6 +70,20 @@ pub(crate) fn tr(locale: Locale, english: &'static str) -> &'static str {
         "Sent now: Orbit was closed at the scheduled time" => {
             "Envoyé maintenant : Orbit était fermé à l'heure prévue"
         }
+        "Event moved" => "Événement déplacé",
+        "Event cancelled" => "Événement annulé",
+        "accepted" => "a accepté",
+        "declined" => "a refusé",
+        "tentative" => "a peut-être accepté",
+        "Review requested" => "Relecture demandée",
+        "CI failed" => "CI en échec",
+        "Mentioned" => "Mention",
+        "Assigned to you" => "Assigné à toi",
+        "Merged" => "Fusionnée",
+        "Video" => "Vidéo",
+        "File" => "Fichier",
+        "Location" => "Position",
+        "Poll" => "Sondage",
         "Float on top or back to a window" => "Flotter au premier plan ou revenir en fenêtre",
         _ => english,
     }
@@ -360,9 +374,6 @@ pub(crate) async fn notify(app: &AppHandle, store: &Store, notices: Vec<Notice>)
                 source: notice.kind.code(),
                 block_id: notice.block_id,
                 dedupe_key: &notice.dedupe_key,
-                title: &notice.title,
-                body: &notice.body,
-                data: None,
             })
             .await;
         match remembered {

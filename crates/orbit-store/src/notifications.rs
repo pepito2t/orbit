@@ -4,15 +4,12 @@ use sqlx::SqlitePool;
 use crate::codec::to_millis;
 use crate::StoreError;
 
-/// A notification to remember; `dedupe_key` makes it unique.
+/// A notification to remember (only its key: the text, often chat messages, is not kept); `dedupe_key` makes it unique.
 #[derive(Debug, Clone, Copy)]
 pub struct NewNotification<'a> {
     pub source: &'a str,
     pub block_id: Option<Uuid>,
     pub dedupe_key: &'a str,
-    pub title: &'a str,
-    pub body: &'a str,
-    pub data: Option<&'a str>,
 }
 
 #[derive(Clone)]
@@ -33,17 +30,14 @@ impl SqliteNotifications {
     ) -> Result<Option<Uuid>, StoreError> {
         let id = Uuid::now_v7();
         let result = sqlx::query(
-            "INSERT INTO notifications (id, source, block_id, dedupe_key, title, body, data, created_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            "INSERT INTO notifications (id, source, block_id, dedupe_key, title, body, created_at)
+             VALUES (?, ?, ?, ?, '', '', ?)
              ON CONFLICT (dedupe_key) DO NOTHING",
         )
         .bind(id.to_string())
         .bind(notification.source)
         .bind(notification.block_id.map(|id| id.to_string()))
         .bind(notification.dedupe_key)
-        .bind(notification.title)
-        .bind(notification.body)
-        .bind(notification.data)
         .bind(to_millis(OffsetDateTime::now_utc()))
         .execute(&self.pool)
         .await?;
@@ -58,5 +52,14 @@ impl SqliteNotifications {
             .execute(&self.pool)
             .await?;
         Ok(result.rows_affected() > 0)
+    }
+
+    /// Drops the notifications made before `cutoff`; only the dedupe keys of recent ones matter.
+    pub async fn prune_before(&self, cutoff: OffsetDateTime) -> Result<u64, StoreError> {
+        let result = sqlx::query("DELETE FROM notifications WHERE created_at < ?")
+            .bind(to_millis(cutoff))
+            .execute(&self.pool)
+            .await?;
+        Ok(result.rows_affected())
     }
 }

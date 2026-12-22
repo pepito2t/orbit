@@ -297,9 +297,6 @@ async fn notifications_are_created_once_until_resolved() {
         source: "task.due",
         block_id: Some(task.id),
         dedupe_key: "task_due:x:2026-12-08",
-        title: "Échéance",
-        body: "Ship",
-        data: None,
     };
     assert!(notifications.create_once(due).await.unwrap().is_some());
     assert!(notifications.create_once(due).await.unwrap().is_none());
@@ -322,6 +319,17 @@ async fn notifications_are_created_once_until_resolved() {
         .await
         .unwrap()
         .is_some());
+
+    let cutoff = OffsetDateTime::now_utc() + time::Duration::seconds(1);
+    assert_eq!(
+        notifications
+            .prune_before(cutoff - time::Duration::days(90))
+            .await
+            .unwrap(),
+        0
+    );
+    assert_eq!(notifications.prune_before(cutoff).await.unwrap(), 2);
+    assert!(notifications.create_once(due).await.unwrap().is_some());
 
     #[derive(serde::Serialize, serde::Deserialize, Default, PartialEq, Debug)]
     struct Rules {
