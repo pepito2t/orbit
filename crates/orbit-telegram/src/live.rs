@@ -452,20 +452,33 @@ impl Downloadable for ProfilePhoto {
     }
 }
 
+fn mute_until(settings: &tl::enums::PeerNotifySettings) -> i64 {
+    let tl::enums::PeerNotifySettings::Settings(settings) = settings;
+    settings.mute_until.map_or(0, i64::from)
+}
+
+/// A chat muted or unmuted; settings for all chats of a kind (not one peer) are left out.
+fn muted_event(update: &tl::enums::Update) -> Option<TelegramEvent> {
+    let tl::enums::Update::NotifySettings(update) = update else {
+        return None;
+    };
+    let tl::enums::NotifyPeer::Peer(notify) = &update.peer else {
+        return None;
+    };
+    Some(TelegramEvent::Muted {
+        chat: PeerId::from(&notify.peer).bot_api_dialog_id_unchecked(),
+        until: mute_until(&update.notify_settings),
+    })
+}
+
 fn chat(dialog: &Dialog, now: i64, photo: Option<i64>) -> Chat {
-    let (unread, muted, read_outbox) = match &dialog.raw {
-        tl::enums::Dialog::Dialog(raw) => {
-            let tl::enums::PeerNotifySettings::Settings(settings) = &raw.notify_settings;
-            let muted = settings
-                .mute_until
-                .is_some_and(|until| i64::from(until) > now);
-            (
-                u32::try_from(raw.unread_count).unwrap_or(0),
-                muted,
-                raw.read_outbox_max_id,
-            )
-        }
-        _ => (0, false, 0),
+    let (unread, mute_until, read_outbox) = match &dialog.raw {
+        tl::enums::Dialog::Dialog(raw) => (
+            u32::try_from(raw.unread_count).unwrap_or(0),
+            mute_until(&raw.notify_settings),
+            raw.read_outbox_max_id,
+        ),
+        _ => (0, 0, 0),
     };
     let presence = person(dialog.peer()).and_then(|user| presence(user.status(), now));
     Chat {
@@ -473,7 +486,8 @@ fn chat(dialog: &Dialog, now: i64, photo: Option<i64>) -> Chat {
         name: peer_name(dialog.peer()),
         last: dialog.last_message.as_ref().map(message),
         unread,
-        muted,
+        muted: mute_until > now,
+        mute_until,
         photo: photo.map(|id| id.to_string()),
         read_outbox,
         presence,
@@ -515,6 +529,7 @@ fn found_chat(peer: &Peer, now: i64, photo: Option<i64>) -> Chat {
         last: None,
         unread: 0,
         muted: false,
+        mute_until: 0,
         photo: photo.map(|id| id.to_string()),
         read_outbox: 0,
         presence,
@@ -915,6 +930,9 @@ impl TelegramApi for LiveTelegram {
                     Update::Raw(raw) => {
                         if let Some(read) = read_event(&raw.raw) {
                             return Ok(read);
+                        }
+                        if let Some(muted) = muted_event(&raw.raw) {
+                            return Ok(muted);
                         }
                         if let Some(reactions) = reactions_event(&raw.raw) {
                             return Ok(reactions);

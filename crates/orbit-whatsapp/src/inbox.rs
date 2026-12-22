@@ -117,6 +117,8 @@ struct SavedList {
     #[serde(default)]
     archived: BTreeMap<String, i64>,
     #[serde(default)]
+    mutes: BTreeMap<String, i64>,
+    #[serde(default)]
     unarchive_on_message: bool,
     #[serde(default)]
     archives_synced: bool,
@@ -137,6 +139,9 @@ pub struct Inbox {
     contacts: HashMap<String, String>,
     /// Archived chats by JID, with when they were (unix seconds).
     archived: HashMap<String, i64>,
+    /// Mute end times of chats not in the list (pruned, or not synced yet), so they stay muted
+    /// when a message brings them back.
+    mutes: HashMap<String, i64>,
     /// WhatsApp keeps chats archived by default.
     unarchive_on_message: bool,
     archives_synced: bool,
@@ -183,6 +188,7 @@ impl Inbox {
             chats,
             contacts: list.contacts.into_iter().collect(),
             archived: list.archived.into_iter().collect(),
+            mutes: list.mutes.into_iter().collect(),
             unarchive_on_message: list.unarchive_on_message,
             archives_synced: list.archives_synced,
             subjects: HashMap::new(),
@@ -215,6 +221,7 @@ impl Inbox {
             chats,
             contacts: self.contacts.clone().into_iter().collect(),
             archived: self.archived.clone().into_iter().collect(),
+            mutes: self.mutes.clone().into_iter().collect(),
             unarchive_on_message: self.unarchive_on_message,
             archives_synced: self.archives_synced,
         })
@@ -350,7 +357,10 @@ impl Inbox {
                     entry.saved.mute_until = until;
                     Update::Changed(None)
                 }
-                None => Update::Nothing,
+                None => {
+                    self.mutes.insert(chat, until);
+                    Update::Remembered
+                }
             },
             WhatsAppEvent::Archived { chat, since } => {
                 let was = self.archived.remove(&chat).is_some();
@@ -407,6 +417,7 @@ impl Inbox {
         }
         entry.saved.unread = chat.unread;
         entry.saved.mute_until = chat.mute_until;
+        self.mutes.remove(&chat.id);
         entry.saved.at = entry.saved.at.max(chat.at);
         for message in chat.messages {
             entry.add(message);
@@ -434,8 +445,15 @@ impl Inbox {
         }
         ages.sort_unstable_by(|a, b| b.cmp(a));
         let oldest_kept = ages[CHAT_LIMIT - 1];
-        self.chats
-            .retain(|id, entry| entry.saved.at >= oldest_kept || self.archived.contains_key(id));
+        let archived = &self.archived;
+        let mutes = &mut self.mutes;
+        self.chats.retain(|id, entry| {
+            let keep = entry.saved.at >= oldest_kept || archived.contains_key(id);
+            if !keep && entry.saved.mute_until != 0 {
+                mutes.insert(id.clone(), entry.saved.mute_until);
+            }
+            keep
+        });
     }
 
     fn record(&mut self, message: Message, now: i64) -> Update {
@@ -447,10 +465,11 @@ impl Inbox {
             }
         }
         let chat = message.chat.clone();
-        let entry = self
-            .chats
-            .entry(chat.clone())
-            .or_insert_with(|| Entry::new(&chat));
+        let entry = self.chats.entry(chat.clone()).or_insert_with(|| {
+            let mut entry = Entry::new(&chat);
+            entry.saved.mute_until = self.mutes.remove(&chat).unwrap_or(0);
+            entry
+        });
         let outgoing = message.outgoing;
         let notice = message.clone();
         if !entry.add(message) {
@@ -809,6 +828,41 @@ mod tests {
         let messages = inbox.messages(ANA);
         let sent = messages.iter().find(|known| known.id == "a1").unwrap();
         assert_eq!(sent.status, Some(Delivery::Delivered));
+    }
+
+    #[test]
+    fn a_muted_chat_stays_muted_after_it_left_the_list() {
+        let mut inbox = inbox();
+        for index in 0..=CHAT_LIMIT {
+            let chat = format!("337{index:08}@s.whatsapp.net");
+            inbox.apply(WhatsAppEvent::Message(message(&chat, "m", NOW, true)), NOW);
+            inbox.apply(
+                WhatsAppEvent::Message(message(&chat, "n", NOW + 1, false)),
+                NOW,
+            );
+        }
+        assert!(!inbox.chat_ids().contains(&CLUB.to_owned()));
+        let mut inbox = Inbox::restore(&inbox.save().unwrap()).unwrap();
+        let update = inbox.apply(
+            WhatsAppEvent::Message(message(CLUB, "c1", NOW + 5, false)),
+            NOW + 5,
+        );
+        assert!(!matches!(update, Update::Notify(_)));
+        assert!(inbox.chats(NOW + 5).iter().any(|c| c.id == CLUB && c.muted));
+
+        let other = "33600000009@s.whatsapp.net";
+        inbox.apply(
+            WhatsAppEvent::Muted {
+                chat: other.into(),
+                until: -1,
+            },
+            NOW,
+        );
+        let update = inbox.apply(
+            WhatsAppEvent::Message(message(other, "o1", NOW + 6, false)),
+            NOW + 6,
+        );
+        assert!(!matches!(update, Update::Notify(_)));
     }
 
     #[test]

@@ -427,6 +427,10 @@ fn open_store(app: &tauri::App) -> anyhow::Result<Store> {
     let db_path = data_dir.join("orbit.db");
     let store = tauri::async_runtime::block_on(Store::open(&db_path))
         .with_context(|| format!("cannot open {}", db_path.display()))?;
+    let cutoff = orbit_core::OffsetDateTime::now_utc() - time::Duration::days(90);
+    if let Err(error) = tauri::async_runtime::block_on(store.notifications().prune_before(cutoff)) {
+        tracing::warn!(%error, "cannot prune old notifications");
+    }
     tracing::info!(path = %db_path.display(), "workspace opened");
     Ok(store)
 }

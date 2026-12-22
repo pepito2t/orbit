@@ -461,13 +461,7 @@ fn media_label(locale: Locale, kind: MediaKind) -> &'static str {
         MediaKind::Contact => "Contact",
         MediaKind::Poll => "Poll",
     };
-    match (locale, english) {
-        (Locale::Fr, "Video") => "Vidéo",
-        (Locale::Fr, "File") => "Fichier",
-        (Locale::Fr, "Location") => "Position",
-        (Locale::Fr, "Poll") => "Sondage",
-        _ => english,
-    }
+    notifications::tr(locale, english)
 }
 
 /// The banner for a new message: the chat as title, the sender first in a group.

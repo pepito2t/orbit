@@ -157,8 +157,12 @@ pub struct Chat {
     pub name: String,
     pub last: Option<Message>,
     pub unread: u32,
-    /// Muted in Telegram: no notification, no badge.
+    /// Muted in Telegram: no notification, no badge. Set from `mute_until` when the list is read.
     pub muted: bool,
+    /// Unix seconds the mute ends at (`i32::MAX` for ever); 0 when not muted.
+    #[serde(skip)]
+    #[cfg_attr(feature = "specta", specta(skip))]
+    pub mute_until: i64,
     /// The profile photo's id, to fetch it with [`TelegramApi::photo`]. A string: it doesn't fit
     /// a JS number.
     pub photo: Option<String>,
@@ -203,6 +207,11 @@ pub enum TelegramEvent {
     /// A message's reactions changed.
     Reactions {
         chat: i64,
+    },
+    /// A chat was muted or unmuted (on another device, or here): the new end of its mute.
+    Muted {
+        chat: i64,
+        until: i64,
     },
     /// The other side read the user's messages up to `max_id`.
     OutboxRead {

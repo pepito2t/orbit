@@ -1,6 +1,9 @@
 //! The chat list kept in memory: loaded once, then moved along by live messages, so the window
 //! can ask for it as often as it likes without asking Telegram again.
 
+use std::collections::HashMap;
+use std::time::{SystemTime, UNIX_EPOCH};
+
 use crate::{Chat, Incoming, Presence};
 
 /// Seconds after which a message reaching Orbit is no news: delivered late, it was most likely
@@ -12,6 +15,8 @@ const MAX_CLOCK_AHEAD: i64 = 300;
 #[derive(Debug, Default)]
 pub struct Inbox {
     chats: Vec<Chat>,
+    /// Mute ends of chats not in the list (past its limit), for when a message brings them in.
+    mutes: HashMap<i64, i64>,
     /// Seconds the local clock seems ahead of Telegram's, once a message was seen.
     clock_ahead: Option<i64>,
 }
@@ -22,7 +27,24 @@ impl Inbox {
     }
 
     pub fn chats(&self) -> Vec<Chat> {
-        self.chats.clone()
+        let now = unix_now();
+        self.chats
+            .iter()
+            .cloned()
+            .map(|mut chat| {
+                chat.muted = chat.mute_until > now;
+                chat
+            })
+            .collect()
+    }
+
+    pub fn set_mute(&mut self, chat: i64, until: i64) {
+        match self.chats.iter_mut().find(|entry| entry.id == chat) {
+            Some(entry) => entry.mute_until = until,
+            None => {
+                self.mutes.insert(chat, until);
+            }
+        }
     }
 
     /// A chat the user starts: on top of the list, unless it is there already.
@@ -47,6 +69,7 @@ impl Inbox {
                 last: None,
                 unread: 0,
                 muted: false,
+                mute_until: self.mutes.remove(&message.chat).unwrap_or(0),
                 photo: None,
                 read_outbox: 0,
                 members: None,
@@ -62,7 +85,7 @@ impl Inbox {
                 chat.unread += 1;
             }
         }
-        let notify = fresh && !message.outgoing && !chat.muted && in_time;
+        let notify = fresh && !message.outgoing && chat.mute_until <= now && in_time;
         self.chats.insert(0, chat);
         notify
     }
@@ -99,9 +122,10 @@ impl Inbox {
 
     /// What the rail badge counts: unread messages outside muted chats.
     pub fn unread(&self) -> u32 {
+        let now = unix_now();
         self.chats
             .iter()
-            .filter(|chat| !chat.muted)
+            .filter(|chat| chat.mute_until <= now)
             .map(|chat| chat.unread)
             .sum()
     }
@@ -112,6 +136,14 @@ impl Inbox {
             .find(|entry| entry.id == chat)
             .map(|entry| entry.name.clone())
     }
+}
+
+fn unix_now() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |elapsed| {
+            i64::try_from(elapsed.as_secs()).unwrap_or(i64::MAX)
+        })
 }
 
 #[cfg(test)]
@@ -144,6 +176,7 @@ mod tests {
             last: Some(message(id, last, false)),
             unread,
             muted,
+            mute_until: if muted { i64::from(i32::MAX) } else { 0 },
             photo: None,
             read_outbox: 0,
             members: None,
@@ -191,6 +224,21 @@ mod tests {
         assert!(!inbox.record(&incoming(message(1, 11, false)), NOW));
         assert_eq!(inbox.chats()[0].unread, 4);
         assert_eq!(inbox.unread(), 0);
+    }
+
+    #[test]
+    fn a_mute_ends_on_its_date_and_is_kept_for_chats_outside_the_list() {
+        let mut inbox = Inbox::default();
+        inbox.replace(vec![chat(1, 10, 0, false)]);
+        inbox.set_mute(1, NOW + 10);
+        assert!(!inbox.record(&incoming(message(1, 11, false)), NOW));
+        assert!(inbox.record(&incoming(message(1, 12, false)), NOW + 11));
+
+        inbox.set_mute(2, i64::from(i32::MAX));
+        assert!(!inbox.record(&incoming(message(2, 1, false)), NOW));
+        assert!(inbox.chats()[0].muted);
+        inbox.set_mute(2, 0);
+        assert!(inbox.record(&incoming(message(2, 2, false)), NOW));
     }
 
     #[test]
