@@ -18,8 +18,9 @@ pub use imap::{
     append_draft, append_message, batches, connect, delete_messages, features, fetch_attachment,
     fetch_batch, find_by_message_id, find_folders, gmail_copies, gmail_noise, list_changes,
     list_older, list_uids, message_ids, move_message, refetch, set_flag, transfer, uid_validity,
-    uids_by_message_id, xoauth2_payload, Features, FetchedMessage, FolderRole, FolderState,
-    ImapSession, Listing, MailFlag, RemoteFolder, RemoteMessage, Removed, MAX_MESSAGE_BYTES,
+    uids_by_message_id, xoauth2_payload, Actions, Features, FetchedMessage, FolderRole,
+    FolderState, ImapSession, Listing, MailFlag, RemoteFolder, RemoteMessage, Removed,
+    MAX_MESSAGE_BYTES,
 };
 pub use lettre::Message;
 pub use parse::{attachment_data, parse_message, Address, Attachment, ParsedMessage};
@@ -108,6 +109,9 @@ pub enum MailError {
     /// The outgoing server refused the login (535): nothing was sent.
     #[error("outgoing login refused: {0}")]
     SmtpLogin(String),
+    /// The connection broke once the session was open: the server may have taken the message.
+    #[error("sending not confirmed: {0}")]
+    SmtpUnconfirmed(String),
     #[error("not supported by this server: {0}")]
     Unsupported(String),
 }

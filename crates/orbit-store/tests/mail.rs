@@ -1879,6 +1879,34 @@ async fn the_outbox_hands_each_due_message_out_once_and_undo_loses_to_a_send_in_
 }
 
 #[tokio::test]
+async fn mail_that_may_have_gone_is_never_sent_again_until_the_user_says_so() {
+    let (store, account) = setup().await;
+    let now = OffsetDateTime::now_utc().replace_nanosecond(0).unwrap();
+    let id = store
+        .mail()
+        .queue_outgoing(account, "{}", now)
+        .await
+        .unwrap();
+    store.mail().claim_due_outgoing(now).await.unwrap();
+    store.mail().stop_outgoing(id, "No answer.").await.unwrap();
+
+    store.mail().release_outgoing_claims().await.unwrap();
+    let later = now + time::Duration::days(1);
+    assert!(store
+        .mail()
+        .claim_due_outgoing(later)
+        .await
+        .unwrap()
+        .is_empty());
+    assert_eq!(store.mail().next_outgoing_at().await.unwrap(), None);
+    let listed = store.mail().outgoing(id).await.unwrap().unwrap();
+    assert_eq!(listed.error.as_deref(), Some("No answer."));
+
+    assert!(store.mail().reschedule_outgoing(id, now).await.unwrap());
+    assert_eq!(store.mail().claim_due_outgoing(now).await.unwrap().len(), 1);
+}
+
+#[tokio::test]
 async fn scheduled_mail_is_listed_soonest_first_and_send_now_makes_it_due() {
     let (store, account) = setup().await;
     let now = OffsetDateTime::now_utc().replace_nanosecond(0).unwrap();

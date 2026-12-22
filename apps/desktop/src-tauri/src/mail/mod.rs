@@ -174,6 +174,8 @@ async fn until_next_snooze(store: &Store) -> Duration {
 
 /// What the user can act on, without server internals.
 const ATTACHMENTS_TOO_LARGE: &str = "Attachments are limited to 25 MB in total.";
+/// The answer to a send was lost: the message may have gone, so it is never sent again by itself.
+pub(crate) const MAYBE_SENT: &str = "The server didn't answer: look in Sent before sending again.";
 
 pub(crate) fn describe(error: &MailError) -> String {
     match error {
@@ -184,6 +186,7 @@ pub(crate) fn describe(error: &MailError) -> String {
         MailError::Smtp(_) | MailError::SmtpLogin(_) => {
             "The outgoing server (SMTP) refused the connection.".into()
         }
+        MailError::SmtpUnconfirmed(_) => MAYBE_SENT.into(),
         MailError::Build(message) => format!("Invalid message: {message}"),
         MailError::TooLarge => ATTACHMENTS_TOO_LARGE.into(),
         MailError::Imap(_) | MailError::Unsupported(_) => "IMAP server error.".into(),
@@ -1342,10 +1345,7 @@ async fn send_now(
                 .map_err(|error| {
                     tracing::warn!(%error, "Microsoft Graph did not take the message");
                     CommandError::invalid(match error {
-                        // It may have gone: the answer was lost.
-                        crate::oauth::OAuthError::Network(_) => {
-                            "Microsoft didn't answer: look in Sent before sending again."
-                        }
+                        crate::oauth::OAuthError::Network(_) => MAYBE_SENT,
                         _ => "Microsoft refused to send this message.",
                     })
                 })

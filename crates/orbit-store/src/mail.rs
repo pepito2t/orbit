@@ -2807,7 +2807,7 @@ impl SqliteMail {
 
     /// Takes a message out of the outbox. `false` if it is gone or being sent right now.
     pub async fn cancel_outgoing(&self, id: Uuid) -> Result<bool, StoreError> {
-        let removed = sqlx::query("DELETE FROM mail_outbox WHERE id = ? AND claimed = 0")
+        let removed = sqlx::query("DELETE FROM mail_outbox WHERE id = ? AND claimed != 1")
             .bind(id.to_string())
             .execute(&self.pool)
             .await?;
@@ -2860,6 +2860,17 @@ impl SqliteMail {
         Ok(())
     }
 
+    /// May have gone (the server's answer was lost): kept with why, never sent again until the
+    /// user says so (send now) or deletes it.
+    pub async fn stop_outgoing(&self, id: Uuid, error: &str) -> Result<(), StoreError> {
+        sqlx::query("UPDATE mail_outbox SET claimed = 2, error = ? WHERE id = ?")
+            .bind(error)
+            .bind(id.to_string())
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
     /// At launch: a send cut short when Orbit quit is tried again.
     pub async fn release_outgoing_claims(&self) -> Result<(), StoreError> {
         sqlx::query("UPDATE mail_outbox SET claimed = 0 WHERE claimed = 1")
@@ -2894,11 +2905,13 @@ impl SqliteMail {
         id: Uuid,
         at: OffsetDateTime,
     ) -> Result<bool, StoreError> {
-        let moved = sqlx::query("UPDATE mail_outbox SET send_at = ? WHERE id = ? AND claimed = 0")
-            .bind(to_millis(at))
-            .bind(id.to_string())
-            .execute(&self.pool)
-            .await?;
+        let moved = sqlx::query(
+            "UPDATE mail_outbox SET send_at = ?, claimed = 0 WHERE id = ? AND claimed != 1",
+        )
+        .bind(to_millis(at))
+        .bind(id.to_string())
+        .execute(&self.pool)
+        .await?;
         Ok(moved.rows_affected() > 0)
     }
 
