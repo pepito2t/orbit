@@ -1005,6 +1005,69 @@ async fn drop_lone_labels(
     Ok(())
 }
 
+async fn folder_role(
+    transaction: &mut Transaction<'_, Sqlite>,
+    account: &str,
+    folder: &str,
+) -> Result<Option<String>, StoreError> {
+    let row: Option<(Option<String>,)> =
+        sqlx::query_as("SELECT role FROM mail_folders WHERE account_id = ? AND name = ?")
+            .bind(account)
+            .bind(folder)
+            .fetch_optional(&mut **transaction)
+            .await?;
+    Ok(row.and_then(|(role,)| role))
+}
+
+/// Mail that left a folder of this `role` and is now nowhere was purged (trash, spam) or a
+/// draft deleted after sending: unlike mail moved out of sight, it must not show in Archive.
+async fn forget_if_purged(
+    transaction: &mut Transaction<'_, Sqlite>,
+    message: &str,
+    role: Option<&str>,
+) -> Result<(), StoreError> {
+    if !matches!(role, Some(ROLE_TRASH | ROLE_JUNK | ROLE_DRAFTS)) {
+        return Ok(());
+    }
+    let (nowhere,): (bool,) = sqlx::query_as(
+        "SELECT NOT EXISTS (SELECT 1 FROM mail_memberships WHERE message_id = ?1)
+            AND NOT EXISTS (SELECT 1 FROM mail_pending WHERE message_id = ?1)",
+    )
+    .bind(message)
+    .fetch_one(&mut **transaction)
+    .await?;
+    if nowhere {
+        forget_message(transaction, message).await?;
+    }
+    Ok(())
+}
+
+/// Deletes the message, and its conversation once nothing is left in it.
+async fn forget_message(
+    transaction: &mut Transaction<'_, Sqlite>,
+    message: &str,
+) -> Result<(), StoreError> {
+    let thread = thread_of(transaction, message).await?;
+    sqlx::query("DELETE FROM mail_messages WHERE id = ?")
+        .bind(message)
+        .execute(&mut **transaction)
+        .await?;
+    if let Some(thread) = thread {
+        sqlx::query(
+            "DELETE FROM blocks WHERE id = ?1
+               AND NOT EXISTS (SELECT 1 FROM mail_messages WHERE thread_id = ?1)",
+        )
+        .bind(&thread)
+        .execute(&mut **transaction)
+        .await?;
+        sqlx::query("INSERT OR IGNORE INTO index_queue (block_id) VALUES (?)")
+            .bind(&thread)
+            .execute(&mut **transaction)
+            .await?;
+    }
+    Ok(())
+}
+
 async fn thread_of(
     transaction: &mut Transaction<'_, Sqlite>,
     message: &str,
@@ -1377,6 +1440,14 @@ impl SqliteMail {
         }
         let account = account.to_string();
         let mut transaction = crate::begin_write(&self.pool).await?;
+        let roles: HashMap<String, String> = sqlx::query_as(
+            "SELECT name, role FROM mail_folders WHERE account_id = ? AND role IS NOT NULL",
+        )
+        .bind(&account)
+        .fetch_all(&mut *transaction)
+        .await?
+        .into_iter()
+        .collect();
         // Roles are unique per account: clear them first, in case one moved to another folder.
         sqlx::query("UPDATE mail_folders SET role = NULL WHERE account_id = ?")
             .bind(&account)
@@ -1409,8 +1480,8 @@ impl SqliteMail {
             if folders.iter().any(|folder| folder.name == name) {
                 continue;
             }
-            let threads: Vec<(String,)> = sqlx::query_as(
-                "SELECT DISTINCT m.thread_id FROM mail_memberships ms
+            let held: Vec<(String, String)> = sqlx::query_as(
+                "SELECT ms.message_id, m.thread_id FROM mail_memberships ms
                  JOIN mail_messages m ON m.id = ms.message_id
                  WHERE ms.account_id = ? AND ms.folder = ?",
             )
@@ -1418,7 +1489,6 @@ impl SqliteMail {
             .bind(&name)
             .fetch_all(&mut *transaction)
             .await?;
-            touched.extend(threads.into_iter().map(|(thread,)| thread));
             for statement in [
                 "DELETE FROM mail_memberships WHERE account_id = ? AND folder = ?",
                 "DELETE FROM mail_folders WHERE account_id = ? AND name = ?",
@@ -1428,6 +1498,15 @@ impl SqliteMail {
                     .bind(&name)
                     .execute(&mut *transaction)
                     .await?;
+            }
+            for (message, thread) in held {
+                forget_if_purged(
+                    &mut transaction,
+                    &message,
+                    roles.get(&name).map(String::as_str),
+                )
+                .await?;
+                touched.insert(thread);
             }
         }
         refresh_threads(&mut transaction, &touched).await?;
@@ -1510,6 +1589,7 @@ impl SqliteMail {
         .bind(folder)
         .fetch_all(&mut *transaction)
         .await?;
+        let role = folder_role(&mut transaction, &account, folder).await?;
         for (message, thread) in left {
             sqlx::query("DELETE FROM mail_memberships WHERE message_id = ? AND folder = ?")
                 .bind(&message)
@@ -1517,6 +1597,7 @@ impl SqliteMail {
                 .execute(&mut *transaction)
                 .await?;
             drop_lone_labels(&mut transaction, &message).await?;
+            forget_if_purged(&mut transaction, &message, role.as_deref()).await?;
             touched.insert(thread);
         }
         refresh_threads(&mut transaction, &touched).await?;
@@ -1896,6 +1977,7 @@ impl SqliteMail {
         let account_text = account.to_string();
         let mut transaction = crate::begin_write(&self.pool).await?;
         let labels = LabelFolders::load(&mut transaction, &account_text).await?;
+        let role = folder_role(&mut transaction, &account_text, folder).await?;
         let local: Vec<(String, i64, bool, String, bool, String)> = sqlx::query_as(
             "SELECT ms.message_id, ms.uid, m.seen, m.thread_id, m.flagged, m.labels_json
              FROM mail_memberships ms JOIN mail_messages m ON m.id = ms.message_id
@@ -1925,6 +2007,7 @@ impl SqliteMail {
                         .execute(&mut *transaction)
                         .await?;
                     drop_lone_labels(&mut transaction, &message).await?;
+                    forget_if_purged(&mut transaction, &message, role.as_deref()).await?;
                     touched.insert(thread);
                 }
                 continue;
@@ -2983,6 +3066,7 @@ impl SqliteMail {
     ) -> Result<(), StoreError> {
         let message = action.message.to_string();
         let mut transaction = crate::begin_write(&self.pool).await?;
+        let thread = thread_of(&mut transaction, &message).await?;
         if action.action == ACTION_MOVE {
             let current: Option<(Option<String>,)> =
                 sqlx::query_as("SELECT target FROM mail_pending WHERE id = ?")
@@ -3003,23 +3087,38 @@ impl SqliteMail {
                         .execute(&mut *transaction)
                         .await?;
                 }
-                sqlx::query(
-                    "INSERT OR IGNORE INTO mail_memberships (message_id, account_id, folder)
-                     SELECT id, account_id, ? FROM mail_messages WHERE id = ?",
-                )
-                .bind(target)
-                .bind(&message)
-                .execute(&mut *transaction)
-                .await?;
-                let now = to_millis(OffsetDateTime::now_utc());
-                match current {
+                let resend = match current {
                     // Undone while it was being sent: send it back.
-                    None => queue_move(&mut transaction, &message, target, source, now).await?,
+                    None => Some(source.clone()),
                     // Sent on elsewhere meanwhile: from where it now is.
-                    Some((Some(wanted),)) if wanted != *target => {
-                        queue_move(&mut transaction, &message, target, &wanted, now).await?;
-                    }
-                    Some(_) => {}
+                    Some((Some(wanted),)) if wanted != *target => Some(wanted),
+                    Some(_) => None,
+                };
+                let (unrecognisable,): (bool,) = sqlx::query_as(
+                    "SELECT EXISTS (SELECT 1 FROM mail_messages WHERE id = ?1 AND message_id IS NULL)
+                        AND NOT EXISTS (SELECT 1 FROM mail_memberships WHERE message_id = ?1)
+                        AND NOT EXISTS (SELECT 1 FROM mail_pending WHERE message_id = ?1)",
+                )
+                .bind(&message)
+                .fetch_one(&mut *transaction)
+                .await?;
+                if unrecognisable && resend.is_none() {
+                    // Without a Message-ID the target's listing cannot recognise this copy:
+                    // it downloads the message again, so this one would stay as a duplicate.
+                    forget_message(&mut transaction, &message).await?;
+                } else {
+                    sqlx::query(
+                        "INSERT OR IGNORE INTO mail_memberships (message_id, account_id, folder)
+                         SELECT id, account_id, ? FROM mail_messages WHERE id = ?",
+                    )
+                    .bind(target)
+                    .bind(&message)
+                    .execute(&mut *transaction)
+                    .await?;
+                }
+                if let Some(wanted) = resend {
+                    let now = to_millis(OffsetDateTime::now_utc());
+                    queue_move(&mut transaction, &message, target, &wanted, now).await?;
                 }
             }
         } else {
@@ -3031,7 +3130,7 @@ impl SqliteMail {
                 follow_undo(&mut transaction, action).await?;
             }
         }
-        if let Some(thread) = thread_of(&mut transaction, &message).await? {
+        if let Some(thread) = thread {
             refresh_placement(&mut transaction, &thread).await?;
         }
         transaction.commit().await?;

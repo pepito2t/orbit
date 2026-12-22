@@ -220,11 +220,13 @@ pub(super) async fn push_drafts(
                 .mail()
                 .draft_removed_from(local.id, account.id)
                 .await?;
-        } else {
-            store
-                .mail()
-                .draft_pushed(local.id, account.id, local.version)
-                .await?;
+        } else if !store
+            .mail()
+            .draft_pushed(local.id, account.id, local.version)
+            .await?
+        {
+            // Discarded while it was being sent: nothing would ever delete this copy.
+            replace_copy(session, &folder.name, &local.message_id, None).await?;
         }
     }
     Ok(())

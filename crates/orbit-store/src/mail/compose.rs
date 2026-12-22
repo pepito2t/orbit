@@ -172,13 +172,14 @@ impl SqliteMail {
     }
 
     /// The account's Drafts folder holds `version` now: up to date unless saved since.
+    /// `false` when the draft was deleted meanwhile: the copy just sent has no owner left.
     pub async fn draft_pushed(
         &self,
         id: Uuid,
         account: Uuid,
         version: i64,
-    ) -> Result<(), StoreError> {
-        sqlx::query(
+    ) -> Result<bool, StoreError> {
+        let updated = sqlx::query(
             "UPDATE mail_drafts SET pushed_to = ?,
                  dirty = CASE WHEN version = ? THEN 0 ELSE dirty END
              WHERE id = ?",
@@ -188,7 +189,7 @@ impl SqliteMail {
         .bind(id.to_string())
         .execute(&self.pool)
         .await?;
-        Ok(())
+        Ok(updated.rows_affected() > 0)
     }
 
     /// The account's Drafts folder no longer holds a copy; a discarded draft is gone for good.
