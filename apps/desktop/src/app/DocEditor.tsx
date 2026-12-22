@@ -240,11 +240,12 @@ export function DocEditor(props: DocEditorProps): JSX.Element {
     }
   };
 
+  let deletedElsewhere = false;
   const save = async (retryOnConflict = true) => {
     clearTimeout(timer);
     timer = undefined;
     pendingSaves.delete(flushSave);
-    if (!editor || conflict()) return;
+    if (!editor || conflict() || deletedElsewhere) return;
     const markdown = editor.getMarkdown();
     // Opening a doc replays its content into the editor; that alone is not an edit.
     if (markdown === lastSaved || readOnly()) return;
@@ -296,6 +297,8 @@ export function DocEditor(props: DocEditorProps): JSX.Element {
         return;
       }
       if ((error as { kind?: string }).kind === "NotFound") {
+        // One copy only: later edits here have no note to go to.
+        deletedElsewhere = true;
         lastSaved = markdown;
         await keepAsCopy(frontMatter + markdown, true);
         setSaveState("saved");
