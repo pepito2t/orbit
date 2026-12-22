@@ -245,20 +245,6 @@ pub(crate) fn explain(signed_in: bool, error: &ForgeError) -> String {
     }
 }
 
-fn forge_text(locale: Locale, english: &'static str) -> &'static str {
-    if locale == Locale::En {
-        return english;
-    }
-    match english {
-        "Review requested" => "Relecture demandée",
-        "CI failed" => "CI en échec",
-        "Mentioned" => "Mention",
-        "Assigned to you" => "Assigné à toi",
-        "Merged" => "Fusionnée",
-        _ => english,
-    }
-}
-
 fn forge_notice(
     kind: NotificationKind,
     key: String,
@@ -270,7 +256,7 @@ fn forge_notice(
         kind,
         block_id: Some(item.block_id),
         dedupe_key: key,
-        title: forge_text(locale, title).to_owned(),
+        title: notifications::tr(locale, title).to_owned(),
         body: format!("{}#{} {}", item.repo, item.number, item.title),
         data: NoticeData {
             url: Some(item.url.clone()),

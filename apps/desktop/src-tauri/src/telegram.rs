@@ -179,13 +179,7 @@ fn media_label(locale: Locale, kind: MediaKind) -> &'static str {
         MediaKind::Service => "Service message",
         MediaKind::Other => "Message",
     };
-    match (locale, english) {
-        (Locale::Fr, "Video") => "Vidéo",
-        (Locale::Fr, "File") => "Fichier",
-        (Locale::Fr, "Location") => "Position",
-        (Locale::Fr, "Poll") => "Sondage",
-        _ => english,
-    }
+    notifications::tr(locale, english)
 }
 
 /// The banner for a new message: the chat as title, the sender first in a group.
@@ -282,6 +276,13 @@ fn listen(app: &AppHandle, generation: u64) {
                     retry = RETRY_MIN;
                     if let Some(inbox) = lock(&state.inbox).as_mut() {
                         inbox.set_unread(chat, unread);
+                    }
+                    changed(&app, None);
+                }
+                Ok(TelegramEvent::Muted { chat, until }) => {
+                    retry = RETRY_MIN;
+                    if let Some(inbox) = lock(&state.inbox).as_mut() {
+                        inbox.set_mute(chat, until);
                     }
                     changed(&app, None);
                 }
@@ -973,6 +974,7 @@ mod tests {
                         last: None,
                         unread: 0,
                         muted: false,
+                        mute_until: 0,
                         photo: None,
                         read_outbox: 0,
                         presence: None,
@@ -1163,6 +1165,7 @@ mod tests {
             last: None,
             unread: 0,
             muted: false,
+            mute_until: 0,
             photo: Some(i64::MAX.to_string()),
             read_outbox: 0,
             members: None,
