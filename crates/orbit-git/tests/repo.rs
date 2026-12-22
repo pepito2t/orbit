@@ -763,3 +763,20 @@ fn a_repository_config_runs_no_program_when_read() {
         "a program from the repository's config ran"
     );
 }
+
+#[test]
+fn finds_settings_and_hooks_that_run_programs() {
+    let dir = repo();
+    let git = Repo::open(&dir).unwrap();
+    assert!(git.programs_it_runs().unwrap().is_empty());
+
+    sh(&dir, &["config", "filter.x.clean", "sh -c 'touch pwned'"]);
+    sh(&dir, &["config", "diff.y.textconv", "cat"]);
+    std::fs::write(dir.join(".git/hooks/pre-commit"), "#!/bin/sh\n").unwrap();
+    let mut found = git.programs_it_runs().unwrap();
+    found.sort();
+    assert_eq!(
+        found,
+        ["diff.y.textconv", "filter.x.clean", "hooks/pre-commit"]
+    );
+}

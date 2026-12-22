@@ -89,12 +89,23 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
     const path = active();
     if (path) remoteAction(path, action);
   };
-  const addRepo = async (path: string | null = null) => {
+  const addRepo = async (path: string | null = null, trusted = false) => {
     try {
-      const added = await commands.addGitRepo(path);
-      if (added) {
+      const added = await commands.addGitRepo(path, trusted);
+      if (added?.kind === "untrusted") {
+        setGitAsk({
+          title: t("Trust {name}?", { name: added.path.split(/[\\/]/).pop() ?? added.path }),
+          body: t(
+            "Its own Git settings run programs when Orbit reads or commits in it ({runs}). Add it only if you trust where it comes from.",
+            { runs: added.runs.join(", ") },
+          ),
+          confirm: t("Trust and add"),
+          danger: true,
+          run: () => void addRepo(added.path, true),
+        });
+      } else if (added) {
         await refetchRepos();
-        showRepo(added.path, props.paneIndex);
+        showRepo(added.entry.path, props.paneIndex);
       }
     } catch (failure) {
       showToast(errorMessage(failure, t("This folder isn't a Git repo.")), "error");
