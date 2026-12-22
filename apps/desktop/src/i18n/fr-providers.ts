@@ -88,8 +88,8 @@ export const FR_PROVIDERS: Readonly<Record<string, string>> = {
   "Outgoing mail (SMTP) is turned off for this mailbox: send without Bcc or large files, or ask your administrator to allow Authenticated SMTP.":
     "L'envoi (SMTP) est désactivé pour cette boîte : envoie sans Cci ni gros fichiers, ou demande à ton administrateur d'autoriser « SMTP authentifié ».",
   "Microsoft refused to send this message.": "Microsoft a refusé d'envoyer ce message.",
-  "Microsoft didn't answer: look in Sent before sending again.":
-    "Microsoft n'a pas répondu : regarde dans Envoyés avant de renvoyer.",
+  "The server didn't answer: look in Sent before sending again.":
+    "Le serveur n'a pas répondu : regarde dans Envoyés avant de renvoyer.",
   "Microsoft settings unreadable.": "Réglages Microsoft illisibles.",
   "Outlook sign-in isn't set up: reconnect Outlook in Settings › Apps.":
     "La connexion Outlook n'est pas configurée : reconnecte Outlook dans Réglages › Apps.",

@@ -17,7 +17,9 @@ use tokio::sync::Notify;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use super::credentials::GoogleState;
-use super::{compose, deliver, describe, read_attachments, read_files, Draft, MailSecrets};
+use super::{
+    compose, deliver, describe, read_attachments, read_files, Draft, MailSecrets, MAYBE_SENT,
+};
 use crate::drop::HandedFile;
 use crate::error::CommandError;
 use crate::notifications;
@@ -126,6 +128,13 @@ async fn send_due(app: &AppHandle, store: &Store, until: OffsetDateTime) -> Vec<
                 }
                 sent.push((queued.id, subject));
                 None
+            }
+            Err(message) if message == MAYBE_SENT => {
+                tracing::warn!(id = %queued.id, "held mail may have gone, not retried");
+                if let Err(error) = store.mail().stop_outgoing(queued.id, &message).await {
+                    tracing::error!(%error, "cannot record the outbox failure");
+                }
+                Some(message)
             }
             Err(message) => {
                 tracing::warn!(id = %queued.id, %message, "held mail not sent, will retry");

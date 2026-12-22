@@ -337,7 +337,15 @@ fn transport(config: &ServerConfig) -> Result<AsyncSmtpTransport<Tokio1Executor>
 }
 
 pub async fn send(config: &ServerConfig, message: Message) -> Result<(), MailError> {
-    transport(config)?.send(message).await.map_err(smtp_error)?;
+    transport(config)?.send(message).await.map_err(|error| {
+        // shortcut: lettre has no is_network(), so its pinned Display names the kind; the test
+        // below breaks if an upgrade changes it.
+        if error.is_response() || error.to_string().starts_with("network error") {
+            MailError::SmtpUnconfirmed(error.to_string())
+        } else {
+            smtp_error(error)
+        }
+    })?;
     Ok(())
 }
 
@@ -357,6 +365,53 @@ pub async fn check_smtp(config: &ServerConfig) -> Result<(), MailError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn a_reply_lost_after_the_message_is_not_a_plain_failure() {
+        use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            let (stream, _) = listener.accept().await.unwrap();
+            let (read, mut write) = stream.into_split();
+            let mut lines = BufReader::new(read).lines();
+            write.write_all(b"220 fake\r\n").await.unwrap();
+            let mut in_data = false;
+            while let Some(line) = lines.next_line().await.unwrap() {
+                let reply: &[u8] = if in_data {
+                    if line == "." {
+                        return;
+                    }
+                    continue;
+                } else if line.starts_with("DATA") {
+                    in_data = true;
+                    b"354 go on\r\n"
+                } else {
+                    b"250 ok\r\n"
+                };
+                write.write_all(reply).await.unwrap();
+            }
+        });
+        let config = ServerConfig {
+            host: "127.0.0.1".into(),
+            port,
+            security: Security::Plain,
+            username: String::new(),
+            credential: Credential::Password(String::new()),
+        };
+        let (message, _) = build_message(&Outgoing {
+            from: address("thomas@orbit.test"),
+            to: vec![address("camille@example.com")],
+            subject: "Budget".into(),
+            text: "Hello".into(),
+            ..Outgoing::default()
+        })
+        .unwrap();
+        assert!(matches!(
+            send(&config, message).await,
+            Err(MailError::SmtpUnconfirmed(_))
+        ));
+    }
 
     fn address(email: &str) -> Address {
         Address {

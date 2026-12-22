@@ -5,11 +5,11 @@ use std::collections::HashSet;
 
 use orbit_core::{MailQuery, OffsetDateTime, Uuid};
 use orbit_mail::{
-    append_message, batches, classify, connect, features, fetch_batch, find_by_message_id,
-    find_folders, gmail_copies, gmail_noise, list_changes, list_older, list_uids, message_ids,
-    normalize_subject, parse_message, refetch, search_folder, set_flag, thread_key, transfer,
-    uid_validity, Category, Credential, Features, FetchedMessage, FolderRole, FolderState,
-    ImapSession, MailError, MailFlag, RemoteMessage, Removed, SearchIn, Security, ServerConfig,
+    append_message, batches, classify, connect, features, fetch_batch, find_folders, gmail_copies,
+    gmail_noise, list_changes, list_older, list_uids, message_ids, normalize_subject,
+    parse_message, refetch, search_folder, thread_key, uids_by_message_id, Actions, Category,
+    Credential, Features, FetchedMessage, FolderRole, FolderState, ImapSession, MailError,
+    MailFlag, RemoteMessage, Removed, SearchIn, Security, ServerConfig,
 };
 use orbit_store::mail::{
     Attached, Endpoint, FolderCursor, Gone, IncomingMail, MailAccount, MailAddress, MailFolder,
@@ -246,7 +246,7 @@ async fn discover(
 /// The message's UID in `folder`: the stored one while the folder keeps the UIDVALIDITY it
 /// was stored under (else it may name another message), otherwise found by Message-ID.
 async fn uid_of(
-    session: &mut ImapSession,
+    actions: &mut Actions<'_>,
     action: &PendingAction,
     folder: &str,
     folders: &[MailFolder],
@@ -257,13 +257,13 @@ async fn uid_of(
         .map_or(0, |known| known.cursor.uid_validity);
     let trusted = match action.uid {
         Some(uid) if stored_validity != 0 => {
-            (uid_validity(session, folder).await? == stored_validity).then_some(uid)
+            (actions.uid_validity(folder).await? == stored_validity).then_some(uid)
         }
         _ => None,
     };
     match (trusted, &action.message_id) {
         (Some(uid), _) => Ok(Some(uid)),
-        (None, Some(message_id)) => find_by_message_id(session, folder, message_id).await,
+        (None, Some(message_id)) => actions.find_by_message_id(folder, message_id).await,
         (None, None) => Ok(None),
     }
 }
@@ -280,6 +280,7 @@ async fn send_pending(
 ) -> Result<Option<String>, SyncError> {
     let mut warning = None;
     let mut after = 0;
+    let mut actions = Actions::new(session);
     while let Some(action) = store.mail().next_pending(account, after).await? {
         after = action.id;
         let Some(folder) = action.folder.clone() else {
@@ -289,7 +290,7 @@ async fn send_pending(
                 .await?;
             continue;
         };
-        match apply(session, &action, &folder, folders, features).await {
+        match apply(&mut actions, &action, &folder, folders, features).await {
             Ok(outcome) => store.mail().finish_pending(&action, outcome).await?,
             Err(error) if error.is_refused() || matches!(error, MailError::Unsupported(_)) => {
                 tracing::warn!(%error, action = %action.action, "mail action dropped");
@@ -319,7 +320,7 @@ async fn file_sent_copies(
     let mut after = 0;
     while let Some(copy) = store.mail().next_sent_copy(account, after).await? {
         after = copy.id;
-        match append_message(session, &copy.folder, &copy.raw).await {
+        match file_copy(session, &copy.folder, &copy.raw).await {
             Ok(()) => {}
             Err(error) if error.is_refused() => {
                 tracing::warn!(%error, "sent mail copy refused by the Sent folder");
@@ -332,15 +333,28 @@ async fn file_sent_copies(
     Ok(warning)
 }
 
+/// An APPEND whose answer was lost already put the copy in the folder: it is not filed twice.
+async fn file_copy(session: &mut ImapSession, folder: &str, raw: &[u8]) -> Result<(), MailError> {
+    if let Some(message_id) = parse_message(raw).and_then(|parsed| parsed.message_id) {
+        if !uids_by_message_id(session, folder, &message_id)
+            .await?
+            .is_empty()
+        {
+            return Ok(());
+        }
+    }
+    append_message(session, folder, raw).await
+}
+
 /// Applies one action on the server.
 async fn apply(
-    session: &mut ImapSession,
+    actions: &mut Actions<'_>,
     action: &PendingAction,
     folder: &str,
     folders: &[MailFolder],
     features: &Features,
 ) -> Result<Outcome, MailError> {
-    let Some(uid) = uid_of(session, action, folder, folders).await? else {
+    let Some(uid) = uid_of(actions, action, folder, folders).await? else {
         return Ok(Outcome::Dropped);
     };
     let (flag, on) = match action.action.as_str() {
@@ -360,7 +374,7 @@ async fn apply(
                     .and_then(|known| known.role.as_deref())
             };
             let copy = features.gmail && gmail_copies(role_of(folder));
-            transfer(session, folder, uid, target, copy).await?;
+            actions.transfer(folder, uid, target, copy).await?;
             let into_bin = matches!(role_of(target), Some(ROLE_TRASH | ROLE_JUNK));
             return Ok(Outcome::Done {
                 keep_source: copy && !into_bin,
@@ -371,7 +385,7 @@ async fn apply(
             return Ok(Outcome::Dropped);
         }
     };
-    set_flag(session, folder, uid, flag, on).await?;
+    actions.set_flag(folder, uid, flag, on).await?;
     Ok(Outcome::Done { keep_source: true })
 }
 
@@ -1088,8 +1102,8 @@ mod tests {
 
     use super::*;
     use orbit_mail::{
-        build_message, list_changes, move_message, send, Address, FolderState, Outgoing,
-        RemoteMessage,
+        build_message, find_by_message_id, list_changes, move_message, send, set_flag, Address,
+        FolderState, Outgoing, RemoteMessage,
     };
 
     async fn list_all(session: &mut ImapSession, folder: &str) -> Vec<RemoteMessage> {
@@ -2530,6 +2544,82 @@ mod fake_server_tests {
 
         sync_account(&store, &account, &secret()).await.unwrap();
         assert_eq!(server.find("Sent", "s@x").len(), 1, "filed once");
+    }
+
+    #[tokio::test]
+    async fn a_sent_copy_whose_append_answer_was_lost_is_not_filed_twice() {
+        let server = dovecot().await;
+        let (store, account) = account_on(&server).await;
+        sync_account(&store, &account, &secret()).await.unwrap();
+        let raw = mail("s@x", ME, "Sent from Orbit");
+        server.deliver("Sent", &raw, &["\\Seen"], &[]);
+        store
+            .mail()
+            .queue_sent_copy(account.id, "Sent", &raw)
+            .await
+            .unwrap();
+
+        sync_account(&store, &account, &secret()).await.unwrap();
+        assert_eq!(server.find("Sent", "s@x").len(), 1);
+        assert!(store
+            .mail()
+            .next_sent_copy(account.id, 0)
+            .await
+            .unwrap()
+            .is_none());
+    }
+
+    #[tokio::test]
+    async fn queued_actions_select_each_folder_and_ask_capabilities_once() {
+        let server = dovecot().await;
+        for id in ["a@x", "b@x", "c@x"] {
+            server.deliver("INBOX", &mail(id, "camille@x.ch", id), &[], &[]);
+        }
+        let (store, account) = account_on(&server).await;
+        sync_account(&store, &account, &secret()).await.unwrap();
+        let threads = store
+            .mail()
+            .mailbox_threads(Mailbox::Inbox, None, None, 5)
+            .await
+            .unwrap();
+        for thread in &threads {
+            store
+                .mail()
+                .set_thread_starred(thread.id, true)
+                .await
+                .unwrap();
+            store
+                .mail()
+                .move_thread(
+                    thread.id,
+                    Some(Place::Role(ROLE_INBOX)),
+                    Place::Folder("Projects"),
+                )
+                .await
+                .unwrap();
+        }
+
+        let mut session = connect(&server_config(&account.imap, ME, &secret()))
+            .await
+            .unwrap();
+        let features = features(&mut session).await.unwrap();
+        let folders = store.mail().folders(account.id).await.unwrap();
+        server.clear_commands();
+        send_pending(&store, &mut session, account.id, &folders, &features)
+            .await
+            .unwrap();
+
+        let count = |verb: &str| {
+            server
+                .commands()
+                .iter()
+                .filter(|command| command.starts_with(verb))
+                .count()
+        };
+        assert_eq!(count("SELECT"), 1);
+        assert_eq!(count("CAPABILITY"), 1);
+        assert_eq!(server.find("Projects", "@x").len(), 3);
+        assert!(store.mail().pending(account.id).await.unwrap().is_empty());
     }
 
     #[tokio::test]

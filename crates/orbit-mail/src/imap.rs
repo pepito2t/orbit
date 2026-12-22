@@ -586,7 +586,7 @@ fn vanished(session: &mut ImapSession) -> Vec<u32> {
 /// The folder's UIDVALIDITY now: a UID stored under another one points at nothing (or at
 /// another message).
 pub async fn uid_validity(session: &mut ImapSession, folder: &str) -> Result<u32, MailError> {
-    Ok(session.select(folder).await?.uid_validity.unwrap_or(0))
+    Actions::new(session).uid_validity(folder).await
 }
 
 /// Splits messages into download batches small enough to hold in memory at once.
@@ -802,10 +802,9 @@ pub async fn find_by_message_id(
     folder: &str,
     message_id: &str,
 ) -> Result<Option<u32>, MailError> {
-    Ok(uids_by_message_id(session, folder, message_id)
-        .await?
-        .into_iter()
-        .max())
+    Actions::new(session)
+        .find_by_message_id(folder, message_id)
+        .await
 }
 
 /// Every UID with this Message-ID in `folder` (a draft saved several times has one per copy).
@@ -814,15 +813,9 @@ pub async fn uids_by_message_id(
     folder: &str,
     message_id: &str,
 ) -> Result<Vec<u32>, MailError> {
-    let id = message_id.trim_matches(['<', '>']);
-    if id.is_empty() || id.contains(['"', '\\', '\r', '\n']) {
-        return Ok(Vec::new());
-    }
-    session.select(folder).await?;
-    let found = session
-        .uid_search(format!("HEADER Message-ID \"<{id}>\""))
-        .await?;
-    Ok(found.into_iter().collect())
+    Actions::new(session)
+        .uids_by_message_id(folder, message_id)
+        .await
 }
 
 /// Deletes these messages for good with UID EXPUNGE. Without UIDPLUS they are only flagged
@@ -865,28 +858,7 @@ pub async fn move_message(
     uid: u32,
     to: &str,
 ) -> Result<(), MailError> {
-    session.select(from).await?;
-    let capabilities = session.capabilities().await?;
-    if capabilities.has_str("MOVE") {
-        session.uid_mv(uid.to_string(), to).await?;
-    } else if capabilities.has_str("UIDPLUS") {
-        session.uid_copy(uid.to_string(), to).await?;
-        session
-            .uid_store(uid.to_string(), "+FLAGS.SILENT (\\Deleted)")
-            .await?
-            .try_collect::<Vec<_>>()
-            .await?;
-        session
-            .uid_expunge(uid.to_string())
-            .await?
-            .try_collect::<Vec<_>>()
-            .await?;
-    } else {
-        return Err(MailError::Unsupported(
-            "the server supports neither MOVE nor UIDPLUS".into(),
-        ));
-    }
-    Ok(())
+    Actions::new(session).transfer(from, uid, to, false).await
 }
 
 /// Puts one message in `to`: moved, or only copied when `copy` (see [`gmail_copies`]).
@@ -897,13 +869,7 @@ pub async fn transfer(
     to: &str,
     copy: bool,
 ) -> Result<(), MailError> {
-    if copy {
-        session.select(from).await?;
-        session.uid_copy(uid.to_string(), to).await?;
-        Ok(())
-    } else {
-        move_message(session, from, uid, to).await
-    }
+    Actions::new(session).transfer(from, uid, to, copy).await
 }
 
 /// On Gmail, folders are labels: a message leaving All Mail (the archive) is copied, since
@@ -953,19 +919,142 @@ pub async fn set_flag(
     flag: MailFlag,
     on: bool,
 ) -> Result<(), MailError> {
-    session.select(folder).await?;
-    let name = match flag {
-        MailFlag::Seen => "\\Seen",
-        MailFlag::Flagged => "\\Flagged",
-        MailFlag::Answered => "\\Answered",
-    };
-    let sign = if on { '+' } else { '-' };
-    session
-        .uid_store(uid.to_string(), format!("{sign}FLAGS.SILENT ({name})"))
-        .await?
-        .try_collect::<Vec<_>>()
-        .await?;
-    Ok(())
+    Actions::new(session).set_flag(folder, uid, flag, on).await
+}
+
+/// Several actions in a row on one connection: the selected folder and the server's
+/// capabilities are remembered, so each action does not SELECT and ask CAPABILITY again.
+pub struct Actions<'s> {
+    // Borrows the session for as long as the actions run: nothing else may select meanwhile.
+    session: &'s mut ImapSession,
+    selected: Option<(String, u32)>,
+    /// MOVE, UIDPLUS.
+    capabilities: Option<(bool, bool)>,
+}
+
+impl<'s> Actions<'s> {
+    pub fn new(session: &'s mut ImapSession) -> Self {
+        Actions {
+            session,
+            selected: None,
+            capabilities: None,
+        }
+    }
+
+    /// Selects `folder` unless it already is, and returns its UIDVALIDITY.
+    async fn select(&mut self, folder: &str) -> Result<u32, MailError> {
+        if let Some((name, validity)) = &self.selected {
+            if name == folder {
+                return Ok(*validity);
+            }
+        }
+        // A failed SELECT leaves no folder selected.
+        self.selected = None;
+        let validity = self.session.select(folder).await?.uid_validity.unwrap_or(0);
+        self.selected = Some((folder.to_owned(), validity));
+        Ok(validity)
+    }
+
+    pub async fn uid_validity(&mut self, folder: &str) -> Result<u32, MailError> {
+        self.select(folder).await
+    }
+
+    pub async fn find_by_message_id(
+        &mut self,
+        folder: &str,
+        message_id: &str,
+    ) -> Result<Option<u32>, MailError> {
+        Ok(self
+            .uids_by_message_id(folder, message_id)
+            .await?
+            .into_iter()
+            .max())
+    }
+
+    pub async fn uids_by_message_id(
+        &mut self,
+        folder: &str,
+        message_id: &str,
+    ) -> Result<Vec<u32>, MailError> {
+        let id = message_id.trim_matches(['<', '>']);
+        if id.is_empty() || id.contains(['"', '\\', '\r', '\n']) {
+            return Ok(Vec::new());
+        }
+        self.select(folder).await?;
+        let found = self
+            .session
+            .uid_search(format!("HEADER Message-ID \"<{id}>\""))
+            .await?;
+        Ok(found.into_iter().collect())
+    }
+
+    pub async fn transfer(
+        &mut self,
+        from: &str,
+        uid: u32,
+        to: &str,
+        copy: bool,
+    ) -> Result<(), MailError> {
+        self.select(from).await?;
+        if copy {
+            self.session.uid_copy(uid.to_string(), to).await?;
+            return Ok(());
+        }
+        let (has_move, has_uidplus) = match self.capabilities {
+            Some(known) => known,
+            None => {
+                let capabilities = self.session.capabilities().await?;
+                let known = (
+                    capabilities.has_str("MOVE"),
+                    capabilities.has_str("UIDPLUS"),
+                );
+                self.capabilities = Some(known);
+                known
+            }
+        };
+        if has_move {
+            self.session.uid_mv(uid.to_string(), to).await?;
+        } else if has_uidplus {
+            self.session.uid_copy(uid.to_string(), to).await?;
+            self.session
+                .uid_store(uid.to_string(), "+FLAGS.SILENT (\\Deleted)")
+                .await?
+                .try_collect::<Vec<_>>()
+                .await?;
+            self.session
+                .uid_expunge(uid.to_string())
+                .await?
+                .try_collect::<Vec<_>>()
+                .await?;
+        } else {
+            return Err(MailError::Unsupported(
+                "the server supports neither MOVE nor UIDPLUS".into(),
+            ));
+        }
+        Ok(())
+    }
+
+    pub async fn set_flag(
+        &mut self,
+        folder: &str,
+        uid: u32,
+        flag: MailFlag,
+        on: bool,
+    ) -> Result<(), MailError> {
+        self.select(folder).await?;
+        let name = match flag {
+            MailFlag::Seen => "\\Seen",
+            MailFlag::Flagged => "\\Flagged",
+            MailFlag::Answered => "\\Answered",
+        };
+        let sign = if on { '+' } else { '-' };
+        self.session
+            .uid_store(uid.to_string(), format!("{sign}FLAGS.SILENT ({name})"))
+            .await?
+            .try_collect::<Vec<_>>()
+            .await?;
+        Ok(())
+    }
 }
 
 /// Stores a message in a folder (a sent copy in Sent, for example), marked read.
