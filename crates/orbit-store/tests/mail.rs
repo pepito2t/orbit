@@ -2288,3 +2288,71 @@ async fn received_mail_counts_archived_mail_and_admits_a_sync_that_stops_short()
     ingest(in_folder("Archive", 7, "g@x", "g@x", 80)).await;
     assert_eq!(received().await, Some(3), "a, c and the archived g");
 }
+
+#[tokio::test]
+async fn mail_purged_from_the_trash_is_gone_but_mail_moved_elsewhere_shows_in_archive() {
+    let (store, account) = setup().await;
+    let mut binned = mail(3, "bin@x", "bin@x", "spam@x.com", 0);
+    binned.folder = Some("Trash".into());
+    store.mail().ingest(account, &binned).await.unwrap();
+    store
+        .mail()
+        .ingest(account, &mail(1, "a@x", "a@x", "camille@x.com", 5))
+        .await
+        .unwrap();
+
+    store
+        .mail()
+        .reconcile(account, "Trash", &[], EVERY_UID)
+        .await
+        .unwrap();
+    store
+        .mail()
+        .reconcile(account, "INBOX", &[], EVERY_UID)
+        .await
+        .unwrap();
+
+    assert_eq!(
+        listing(&store, Mailbox::Archive, None).await,
+        ["message a@x"]
+    );
+    let found = store
+        .mail()
+        .search_messages(Some("spam"), None, None, None, false, 10)
+        .await
+        .unwrap();
+    assert!(found.is_empty());
+}
+
+#[tokio::test]
+async fn a_moved_message_without_message_id_is_not_kept_twice() {
+    let (store, account) = setup().await;
+    let mut bare = mail(1, "unused", "bare", "camille@x.com", 0);
+    bare.message_id = None;
+    let thread = store
+        .mail()
+        .ingest(account, &bare)
+        .await
+        .unwrap()
+        .unwrap()
+        .thread_id;
+    store
+        .mail()
+        .set_thread_archived(thread, true)
+        .await
+        .unwrap();
+    let archive = store.mail().pending(account).await.unwrap().remove(0);
+    store.mail().finish_pending(&archive, MOVED).await.unwrap();
+
+    // The Archive listing downloads it again at its new UID.
+    bare.folder = Some("Archive".into());
+    bare.uid = Some(9);
+    store.mail().ingest(account, &bare).await.unwrap();
+    let archived = store
+        .mail()
+        .mailbox_threads(Mailbox::Archive, None, None, 10)
+        .await
+        .unwrap();
+    assert_eq!(archived.len(), 1);
+    assert_eq!(archived[0].messages, 1);
+}

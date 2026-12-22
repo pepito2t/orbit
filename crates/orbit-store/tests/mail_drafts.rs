@@ -102,6 +102,10 @@ async fn a_discarded_draft_waits_for_its_server_copy_to_go() {
         .unwrap();
     store.mail().discard_draft(local_only).await.unwrap();
     assert!(store.mail().drafts_to_push(me).await.unwrap().is_empty());
+    assert!(
+        !store.mail().draft_pushed(local_only, me, 1).await.unwrap(),
+        "discarded while its copy was on the way: that copy must be deleted"
+    );
 
     let pushed = Uuid::now_v7();
     store
@@ -116,11 +120,11 @@ async fn a_discarded_draft_waits_for_its_server_copy_to_go() {
         .unwrap()
         .unwrap()
         .version;
-    store
+    assert!(store
         .mail()
         .draft_pushed(pushed, me, version)
         .await
-        .unwrap();
+        .unwrap());
     store.mail().discard_draft(pushed).await.unwrap();
     assert!(store.mail().local_draft(pushed).await.unwrap().is_none());
     assert!(store.mail().local_drafts(None).await.unwrap().is_empty());
