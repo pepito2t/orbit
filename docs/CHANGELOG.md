@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Fix: mail purged by the server from Spam or Trash no longer comes back in Archive and search, and a sent reply draft no longer lingers in its conversation.
+- Fix: a mail whose send may have gone through (lost server answer) is no longer sent again automatically: Orbit asks you to look in Sent first.
+- Fix: a sent copy is filed in Sent once, a draft discarded while it was being saved leaves no copy on the server, and a moved mail without a Message-ID is not shown twice.
+- Fix: many queued mail actions (a rule applied to thousands of mails) no longer hold back new mail.
+- Fix: text typed in a note deleted elsewhere is kept as a "(my edits)" copy, and a base edit that hits a newer file is kept the same way.
+- Fix: a notes folder missing or partly deleted outside Orbit no longer re-downloads every synced file, floods the logs, or stays stuck: "They were deleted" confirms it.
+- Fix: a note iCloud has not downloaded yet no longer turns a newer edit from another device into a conflict copy.
+- Fix: muted WhatsApp and Telegram chats stay muted, and a moved recurring invitation is no longer announced as cancelled.
+- Fix: notifications no longer keep message text in the database; old entries are cleared after 90 days.
+- Legacy Office (.doc, .xls, .ppt) and RTF files from mail and chats ask before they open, and adding a Git repository whose settings or hooks run programs asks you to trust it first.
 - Fix: on Gmail, a deleted mail no longer comes back to the inbox: it is moved to the Trash on the server, not only copied there.
 - A box at the top of the mail list, and ⌘A, select every conversation in it.
 - Fix: a list could stay blank while its header counted items, as Forges › My pull requests did: rows now show as soon as the list is on screen.
