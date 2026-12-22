@@ -139,16 +139,31 @@ pub async fn git_repos(store: State<'_, Store>) -> Result<Vec<RepoEntry>, Comman
     Ok(store.setting(REPOS_SETTING).await?)
 }
 
+#[derive(Debug, Serialize, specta::Type)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum AddedRepo {
+    Added {
+        entry: RepoEntry,
+    },
+    /// Its own settings or hooks run programs (`runs`): added once the user trusts it.
+    Untrusted {
+        path: String,
+        runs: Vec<String>,
+    },
+}
+
 /// Picks a folder; any folder inside a repository adds that repository.
 #[tauri::command]
 #[specta::specta]
 /// `path`: a folder the user dropped on the window; without it, a folder picker opens.
+/// `trusted`: the user already agreed to the programs the repository runs.
 pub async fn add_git_repo(
     app: AppHandle,
     store: State<'_, Store>,
     dropped: State<'_, crate::drop::DroppedPaths>,
     path: Option<String>,
-) -> Result<Option<RepoEntry>, CommandError> {
+    trusted: bool,
+) -> Result<Option<AddedRepo>, CommandError> {
     let folder = match path {
         Some(path) => dropped.allowed(&path)?,
         None => match crate::drop::file_dialog(&app, |dialog| dialog.blocking_pick_folder()).await?
@@ -157,12 +172,26 @@ pub async fn add_git_repo(
             None => return Ok(None),
         },
     };
-    let root = tauri::async_runtime::spawn_blocking(move || {
-        Repo::open(&folder).map(|repo| repo.root().to_owned())
+    let (root, runs) = tauri::async_runtime::spawn_blocking(move || {
+        let repo = Repo::open(&folder)?;
+        let runs = if trusted {
+            Vec::new()
+        } else {
+            repo.programs_it_runs()?
+        };
+        Ok::<_, GitError>((repo.root().to_owned(), runs))
     })
     .await
     .map_err(CommandError::internal)?
     .map_err(git_error)?;
+    if !runs.is_empty() {
+        // The confirmed second call passes the root as `path`, which must be one handed over.
+        dropped.remember(std::slice::from_ref(&root));
+        return Ok(Some(AddedRepo::Untrusted {
+            path: root.to_string_lossy().into_owned(),
+            runs,
+        }));
+    }
     let entry = RepoEntry {
         name: root
             .file_name()
@@ -170,7 +199,8 @@ pub async fn add_git_repo(
             .unwrap_or_default(),
         path: root.to_string_lossy().into_owned(),
     };
-    remember(&store, entry).await.map(Some)
+    let entry = remember(&store, entry).await?;
+    Ok(Some(AddedRepo::Added { entry }))
 }
 
 /// A repository on another machine, reached with the user's own `ssh` setup. `path` may be

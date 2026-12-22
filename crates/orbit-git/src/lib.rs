@@ -541,6 +541,44 @@ impl Repo {
         self.git_input(&args, Some(message)).map(drop)
     }
 
+    /// The local repository's own settings and hooks that make git run a program: one from an
+    /// archive could use them to run code at the first status, diff or commit.
+    pub fn programs_it_runs(&self) -> Result<Vec<String>, GitError> {
+        let config = self.git(&["config", "--local", "--list", "-z"])?;
+        let mut found: Vec<String> = config
+            .split('\0')
+            .filter_map(|entry| entry.split('\n').next())
+            .filter(|key| runs_a_program(key))
+            .map(str::to_owned)
+            .collect();
+        let hooks = self
+            .root
+            .join(self.git(&["rev-parse", "--git-path", "hooks"])?.trim_end());
+        match std::fs::read_dir(&hooks) {
+            Ok(entries) => {
+                for entry in entries {
+                    let name = entry
+                        .map_err(|error| GitError::Failed {
+                            message: error.to_string(),
+                        })?
+                        .file_name()
+                        .to_string_lossy()
+                        .into_owned();
+                    if !name.ends_with(".sample") {
+                        found.push(format!("hooks/{name}"));
+                    }
+                }
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => {
+                return Err(GitError::Failed {
+                    message: error.to_string(),
+                })
+            }
+        }
+        Ok(found)
+    }
+
     pub fn fetch(&self) -> Result<(), GitError> {
         self.network(&["fetch", "--all", "--prune"])
     }
@@ -599,6 +637,21 @@ const GIT_ENV: [(&str, &str); 5] = [
 /// octal-escaped in quotes, and no `core.fsmonitor` program, which a repository from an archive
 /// could name to run code at the first `git status`.
 const CONFIG: [&str; 4] = ["-c", "core.quotePath=false", "-c", "core.fsmonitor=false"];
+
+/// A config key naming a program git runs on its own (`filter.x.clean`, `diff.x.textconv`, …),
+/// or pulling in another file that could.
+fn runs_a_program(key: &str) -> bool {
+    let key = key.to_ascii_lowercase();
+    let section = key.split('.').next().unwrap_or_default();
+    let name = key.rsplit('.').next().unwrap_or_default();
+    matches!(section, "filter" | "credential" | "include" | "includeif")
+        || (section == "diff" && matches!(name, "textconv" | "command"))
+        || (section == "merge" && name == "driver")
+        || matches!(
+            key.as_str(),
+            "core.hookspath" | "core.sshcommand" | "core.askpass" | "core.gitproxy"
+        )
+}
 
 fn local_command(at: &Path, args: &[&str], env: &[(&str, &str)]) -> Command {
     let mut command = Command::new("git");

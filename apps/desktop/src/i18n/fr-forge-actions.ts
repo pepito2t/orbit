@@ -6,6 +6,10 @@ export const FR_FORGE_ACTIONS: Readonly<Record<string, string>> = {
     "Le dossier reste sur ton disque : tu peux le rajouter quand tu veux.",
   "{name} removed: the folder stays on your disk.":
     "{name} retiré : le dossier reste sur ton disque.",
+  "Trust {name}?": "Faire confiance à {name} ?",
+  "Its own Git settings run programs when Orbit reads or commits in it ({runs}). Add it only if you trust where it comes from.":
+    "Ses propres réglages Git lancent des programmes quand Orbit le lit ou y fait un commit ({runs}). Ajoute-le seulement si tu sais d'où il vient.",
+  "Trust and add": "Faire confiance et ajouter",
   "Couldn't remove the repo.": "Impossible de retirer le dépôt.",
   "Git client inspired by Fourchette": "Client Git inspiré de Fourchette",
   "grouped by account": "groupés par compte",

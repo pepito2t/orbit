@@ -546,8 +546,9 @@ export const commands = {
 	/**
 	 *  Picks a folder; any folder inside a repository adds that repository.
 	 *  `path`: a folder the user dropped on the window; without it, a folder picker opens.
+	 *  `trusted`: the user already agreed to the programs the repository runs.
 	 */
-	addGitRepo: (path: string | null, options?: InvokeOptions) => __TAURI_INVOKE<RepoEntry | null>("add_git_repo", { path }, options),
+	addGitRepo: (path: string | null, trusted: boolean, options?: InvokeOptions) => __TAURI_INVOKE<AddedRepo | null>("add_git_repo", { path, trusted }, options),
 	/**
 	 *  A repository on another machine, reached with the user's own `ssh` setup. `path` may be
 	 *  any folder inside it; `~/` starts from the remote home.
@@ -716,6 +717,10 @@ export const commands = {
 export const ICLOUD_DOMAINS = ["icloud.com","me.com","mac.com"] as const;
 
 /* Types */
+export type AddedRepo = { kind: "added"; entry: RepoEntry } | 
+/**  Its own settings or hooks run programs (`runs`): added once the user trusts it. */
+{ kind: "untrusted"; path: string; runs: string[] };
+
 export type AddressView = AddressView_Serialize | AddressView_Deserialize;
 
 export type AddressView_Deserialize = {

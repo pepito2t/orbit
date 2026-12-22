@@ -103,6 +103,10 @@ function mockGit(
       return forge.inbox.filter((item) => item.repo === "orbit/app");
     if (command === "forge_accounts") return forge.accounts;
     if (command === "git_repos") return repos;
+    if (command === "add_git_repo")
+      return (args as { trusted: boolean }).trusted
+        ? { kind: "added", entry: { path: "/r/new", name: "new" } }
+        : { kind: "untrusted", path: "/r/new", runs: ["filter.x.clean"] };
     if (command === "git_status") {
       return {
         branch: "main",
@@ -303,7 +307,14 @@ describe("Forges module", () => {
     renderModule();
     const sidebar = await screen.findByRole("listbox", { name: "Forges and repos" });
     fireEvent.click(await within(sidebar).findByText("Add a local folder…"));
-    await waitFor(() => expect(calls).toContainEqual(["add_git_repo", { path: null }]));
+    await waitFor(() =>
+      expect(calls).toContainEqual(["add_git_repo", { path: null, trusted: false }]),
+    );
+    expect(await screen.findByText("Trust new?")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Trust and add" }));
+    await waitFor(() =>
+      expect(calls).toContainEqual(["add_git_repo", { path: "/r/new", trusted: true }]),
+    );
     fireEvent.click(within(sidebar).getByText("Add a remote folder (SSH)…"));
     expect(await screen.findByText("Remote repo over SSH")).toBeTruthy();
   });
