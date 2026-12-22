@@ -2,7 +2,7 @@ import { createEffect, createResource, createSignal, type JSX, onCleanup, Show }
 import { dataVersion, ready } from "../app/blocks";
 import type { FileViewProps } from "../app/FileView";
 import { pendingSaves } from "../app/pending-saves";
-import { fileTitle } from "../app/plain-files";
+import { isConflict, keepCopyBeside } from "../app/plain-files";
 import { showError, showToast } from "../app/state";
 import { commands } from "../bindings";
 import { t } from "../i18n";
@@ -10,15 +10,6 @@ import { ErrorState, SkeletonRows } from "../ui/Feedback";
 import { SheetView } from "./SheetView";
 
 const SAVE_DELAY_MS = 400;
-
-function isConflict(failure: unknown): boolean {
-  return (
-    typeof failure === "object" &&
-    failure !== null &&
-    "kind" in failure &&
-    failure.kind === "Conflict"
-  );
-}
 
 /** A `.csv` file of the notes folder or a vault, opened as a sheet; edits are saved to the file. */
 export function SheetFile(props: FileViewProps): JSX.Element {
@@ -75,17 +66,9 @@ export function SheetFile(props: FileViewProps): JSX.Element {
     return writing;
   };
 
-  // The file changed elsewhere: theirs stays, ours goes to a copy beside it, so neither is lost.
   const keepAsCopy = async (text: string) => {
-    const folder = props.path.includes("/") ? props.path.slice(0, props.path.lastIndexOf("/")) : "";
     try {
-      const copy = await commands.createPlainFile(
-        props.vault,
-        folder,
-        t("{title} (my edits)", { title: fileTitle(props.path) }),
-        "csv",
-        text,
-      );
+      const copy = await keepCopyBeside(props.vault, props.path, "csv", text);
       showToast(
         t("This sheet changed elsewhere; your edits are in {path}.", { path: copy }),
         "error",

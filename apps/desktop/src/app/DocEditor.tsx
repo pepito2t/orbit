@@ -222,7 +222,7 @@ export function DocEditor(props: DocEditorProps): JSX.Element {
   };
 
   // The note changed elsewhere and this editor is gone: theirs stays, ours goes to a new note.
-  const keepAsCopy = async (text: string) => {
+  const keepAsCopy = async (text: string, deleted = false) => {
     const vault = props.payload.vault;
     const title = t("{title} (my edits)", {
       title: vault ? fileTitle(vault.rel_path) : (props.title ?? t("Untitled")),
@@ -231,7 +231,10 @@ export function DocEditor(props: DocEditorProps): JSX.Element {
       const copy = await commands.createBlock("doc", title);
       await commands.saveDoc(copy.id, null, text, [], null);
       notifyDataChanged();
-      showToast(t("This note changed elsewhere; your edits are in {title}.", { title }), "error");
+      const message = deleted
+        ? t("This note was deleted elsewhere; your edits are in {title}.", { title })
+        : t("This note changed elsewhere; your edits are in {title}.", { title });
+      showToast(message, "error");
     } catch (failure) {
       showError(failure, t("Couldn't save your edits."));
     }
@@ -290,6 +293,12 @@ export function DocEditor(props: DocEditorProps): JSX.Element {
           console.error("get_doc failed after a conflict", reloadError);
           setSaveState("error");
         }
+        return;
+      }
+      if ((error as { kind?: string }).kind === "NotFound") {
+        lastSaved = markdown;
+        await keepAsCopy(frontMatter + markdown, true);
+        setSaveState("saved");
         return;
       }
       console.error("save_doc failed", error);

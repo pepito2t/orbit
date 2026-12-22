@@ -1,4 +1,5 @@
-import type { FileKind } from "../bindings";
+import { commands, type FileKind } from "../bindings";
+import { t } from "../i18n";
 
 export type PlainKind = Exclude<FileKind, "markdown">;
 
@@ -14,4 +15,25 @@ export function fileTitle(path: string): string {
   const name = path.slice(path.lastIndexOf("/") + 1);
   const dot = name.lastIndexOf(".");
   return dot > 0 ? name.slice(0, dot) : name;
+}
+
+export function isConflict(failure: unknown): boolean {
+  return (
+    typeof failure === "object" &&
+    failure !== null &&
+    "kind" in failure &&
+    failure.kind === "Conflict"
+  );
+}
+
+/** The file changed elsewhere: theirs stays, ours goes to a copy beside it. Returns its path. */
+export function keepCopyBeside(
+  vault: string,
+  path: string,
+  kind: PlainKind,
+  text: string,
+): Promise<string> {
+  const folder = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
+  const title = t("{title} (my edits)", { title: fileTitle(path) });
+  return commands.createPlainFile(vault, folder, title, kind, text);
 }

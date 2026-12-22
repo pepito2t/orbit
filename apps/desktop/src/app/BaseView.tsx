@@ -40,7 +40,8 @@ import { errorMessage } from "./errors";
 import type { FileViewProps } from "./FileView";
 import { parseProperties } from "./front-matter";
 import { NameDialog } from "./NameDialog";
-import { showError } from "./state";
+import { isConflict, keepCopyBeside } from "./plain-files";
+import { showError, showToast } from "./state";
 
 const tabButton =
   "flex h-6.5 items-center gap-1.5 rounded-key px-2.5 text-row text-muted hover:text-text aria-pressed:bg-elev-2 aria-pressed:font-medium aria-pressed:text-text aria-pressed:shadow-card aria-pressed:ring-1 aria-pressed:ring-border";
@@ -120,6 +121,18 @@ export function BaseView(
     }),
   );
 
+  const keepEditsAside = async (text: string) => {
+    try {
+      const copy = await keepCopyBeside(props.vault, props.path, "base", text);
+      showToast(
+        t("This base changed elsewhere; your edits are in {path}.", { path: copy }),
+        "error",
+      );
+    } catch (failure) {
+      showError(failure, t("Couldn't save the base."));
+    }
+  };
+
   let saving = Promise.resolve();
   const save = (next: BaseFile) => {
     setBase(next);
@@ -135,7 +148,8 @@ export function BaseView(
         fileTime = (await commands.writePlainFile(props.vault, props.path, text, fileTime)) ?? 0;
         lastText = text;
       } catch (failure) {
-        showError(failure, t("Couldn't save the base."));
+        if (isConflict(failure)) await keepEditsAside(text);
+        else showError(failure, t("Couldn't save the base."));
         lastText = "";
         savesInFlight--;
         void reloadFile();

@@ -121,4 +121,30 @@ describe("BaseView", () => {
       expect(String(write?.args.text)).toContain("order:\n      - status\n      - file.name");
     });
   });
+
+  it("keeps a change refused by a conflict in a copy beside the base", async () => {
+    const copies: Record<string, unknown>[] = [];
+    mockIPC((command, args) => {
+      if (command === "read_plain_file") return { text: BASE, modified_ms: 5 };
+      if (command === "note_rows") return [];
+      if (command === "write_plain_file") return Promise.reject({ kind: "Conflict" });
+      if (command === "create_plain_file") {
+        copies.push(args as Record<string, unknown>);
+        return "Books (my edits).base";
+      }
+      return null;
+    });
+    render(() => <BaseView vault="v" path="Books.base" paneIndex={0} focused />);
+    const grid = await screen.findByRole("grid", { name: "Books" });
+    const header = within(grid).getAllByRole("columnheader")[1];
+    if (!header) throw new Error("a status column");
+    fireEvent.contextMenu(header);
+    const item = await screen.findByText("Move left");
+    fireEvent.pointerDown(item, { pointerType: "mouse", button: 0 });
+    fireEvent.pointerUp(item, { pointerType: "mouse", button: 0 });
+    await waitFor(() => expect(copies).toHaveLength(1));
+    expect(copies[0]?.title).toBe("Books (my edits)");
+    expect(copies[0]?.kind).toBe("base");
+    expect(String(copies[0]?.text)).toContain("order:\n      - status\n      - file.name");
+  });
 });
