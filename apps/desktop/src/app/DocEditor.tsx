@@ -297,10 +297,12 @@ export function DocEditor(props: DocEditorProps): JSX.Element {
         return;
       }
       if ((error as { kind?: string }).kind === "NotFound") {
-        // One copy only: later edits here have no note to go to.
+        // One copy only: locked first, so nothing typed afterwards is left out of it.
         deletedElsewhere = true;
-        lastSaved = markdown;
-        await keepAsCopy(frontMatter + markdown, true);
+        editor?.setEditable(false, false);
+        const latest = editor?.getMarkdown() ?? markdown;
+        lastSaved = latest;
+        await keepAsCopy(frontMatter + latest, true);
         setSaveState("saved");
         return;
       }

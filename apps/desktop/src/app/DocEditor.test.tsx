@@ -474,7 +474,7 @@ describe("DocEditor save conflicts", () => {
     const editor = await mountedEditor();
     typeAtEnd(editor, " Tapé ici.");
     await flushPendingSaves();
-    typeAtEnd(editor, " Encore.");
+    expect(editor.isEditable).toBe(false);
     await flushPendingSaves();
     expect(copied).toEqual(["# Note\n\nTexte simple. Tapé ici."]);
   });
