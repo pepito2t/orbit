@@ -141,21 +141,6 @@ fn when(event: &EventRow, locale: Locale) -> String {
     }
 }
 
-fn texts(locale: Locale, english: &'static str) -> &'static str {
-    if locale == Locale::En {
-        return english;
-    }
-    match english {
-        "Invitation" => "Invitation",
-        "Event moved" => "Événement déplacé",
-        "Event cancelled" => "Événement annulé",
-        "accepted" => "a accepté",
-        "declined" => "a refusé",
-        "tentative" => "a peut-être accepté",
-        _ => english,
-    }
-}
-
 fn notice(
     kind: NotificationKind,
     key: String,
@@ -229,7 +214,10 @@ pub(crate) fn event_changes(
                                 "rsvp:{}:{}:{}:{}",
                                 event.remote_id, event.start_at, guest.email, guest.response
                             ),
-                            format!("{name} {}", texts(locale, answered_text(&guest.response))),
+                            format!(
+                                "{name} {}",
+                                notifications::tr(locale, answered_text(&guest.response))
+                            ),
                             event,
                             locale,
                         ),
@@ -245,7 +233,7 @@ pub(crate) fn event_changes(
                     notice(
                         NotificationKind::CalendarInvite,
                         format!("invite:{}", series(event)),
-                        texts(locale, "Invitation").to_owned(),
+                        notifications::tr(locale, "Invitation").to_owned(),
                         event,
                         locale,
                     ),
@@ -270,7 +258,7 @@ pub(crate) fn event_changes(
                             "changed:{}:{}:{}",
                             event.remote_id, event.start_at, event.end_at
                         ),
-                        texts(locale, "Event moved").to_owned(),
+                        notifications::tr(locale, "Event moved").to_owned(),
                         event,
                         locale,
                     ),
@@ -281,6 +269,11 @@ pub(crate) fn event_changes(
     }
     let still_there: std::collections::HashSet<&str> =
         new.iter().map(|event| event.remote_id.as_str()).collect();
+    // A moved series gets new occurrence ids: it is not cancelled while the series is still read.
+    let live_series: std::collections::HashSet<&str> = new
+        .iter()
+        .filter_map(|event| event.extras.series_id.as_deref())
+        .collect();
     notices.extend(
         old.iter()
             .filter(|event| {
@@ -291,6 +284,11 @@ pub(crate) fn event_changes(
                     && event.status != "cancelled"
                     && event.response.as_deref() != Some("declined")
                     && !still_there.contains(event.remote_id.as_str())
+                    && !event
+                        .extras
+                        .series_id
+                        .as_deref()
+                        .is_some_and(|id| live_series.contains(id))
             })
             .map(|event| (series(event), cancellation(event, locale))),
     );
@@ -314,7 +312,7 @@ fn cancellation(event: &EventRow, locale: Locale) -> Notice {
     notice(
         NotificationKind::CalendarChanged,
         format!("cancelled:{}:{}", event.remote_id, event.start_at),
-        texts(locale, "Event cancelled").to_owned(),
+        notifications::tr(locale, "Event cancelled").to_owned(),
         event,
         locale,
     )
@@ -436,7 +434,15 @@ mod tests {
             organizer: false,
             is_self: false,
         }];
-        let old = vec![kept.clone(), moved.clone(), gone, mine.clone()];
+        let mut series_before = event("series_old", NOW + 7 * HOUR);
+        series_before.extras.series_id = Some("series".into());
+        let old = vec![
+            kept.clone(),
+            moved.clone(),
+            gone,
+            mine.clone(),
+            series_before,
+        ];
 
         moved.start_at += HOUR;
         moved.end_at += HOUR;
@@ -447,7 +453,9 @@ mod tests {
         beyond.response = Some("needsAction".into());
         let mut shared = event("shared", NOW + 6 * HOUR);
         shared.response = None;
-        let new = vec![kept, moved, mine, invite, beyond];
+        let mut series_after = event("series_new", NOW + 8 * HOUR);
+        series_after.extras.series_id = Some("series".into());
+        let new = vec![kept, moved, mine, invite, beyond, series_after];
         let mut shared_moved = shared.clone();
         shared_moved.start_at += HOUR;
         assert!(
