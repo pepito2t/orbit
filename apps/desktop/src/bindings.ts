@@ -182,6 +182,11 @@ export const commands = {
 	/**  Looks for the notes folder again now. Returns whether it is available. */
 	retryNotesFolder: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("retry_notes_folder", undefined, options),
 	/**
+	 *  The files missing from the notes folder were deleted on purpose: their docs are archived.
+	 *  Returns whether the folder is available.
+	 */
+	confirmNotesDeleted: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("confirm_notes_deleted", undefined, options),
+	/**
 	 *  Blocks first, by relevance; then events, closest to now; then chats and messages, newest
 	 *  first. Each part holds up to `limit` results.
 	 */

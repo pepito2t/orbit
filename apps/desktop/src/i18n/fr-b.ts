@@ -432,6 +432,8 @@ export const FR_B: Readonly<Record<string, string>> = {
   "Orbit can't reach it, or most of its files are gone. Your docs are safe and nothing is archived; Orbit keeps looking for it.":
     "Orbit ne l'atteint pas, ou la plupart de ses fichiers ont disparu. Tes docs sont en sécurité et rien n'est archivé ; Orbit continue de le chercher.",
   "Couldn't reach the notes folder.": "Impossible d'atteindre le dossier de notes.",
+  "They were deleted": "Ils ont été supprimés",
+  "Couldn't archive the deleted notes.": "Impossible d'archiver les notes supprimées.",
   "Code copied — paste it on the {forge} page that just opened.":
     "Code copié : colle-le sur la page {forge} qui vient de s'ouvrir.",
   "Copy {field}": "Copier {field}",

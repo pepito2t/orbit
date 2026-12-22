@@ -559,6 +559,12 @@ async fn take_body(
 /// deleted file archives its doc, which other devices then archive too. Returns true if
 /// anything changed.
 pub async fn sync_notes_folder(store: &Store, vault: &Vault) -> anyhow::Result<bool> {
+    take_in(store, vault, false).await
+}
+
+/// `gone_on_purpose`: the user said the missing files were deleted, so they are archived even
+/// when so many are gone that the folder looks unavailable.
+async fn take_in(store: &Store, vault: &Vault, gone_on_purpose: bool) -> anyhow::Result<bool> {
     let root = PathBuf::from(&vault.path);
     let known: HashMap<String, VaultFile> = store
         .vaults()
@@ -587,8 +593,11 @@ pub async fn sync_notes_folder(store: &Store, vault: &Vault) -> anyhow::Result<b
             record_plain_files(vault.id, plain),
         ),
         Err(error) => {
-            tracing::warn!(%error, path = %vault.path, "notes folder unavailable");
-            return Ok(set_available(vault.id, false));
+            let changed = set_available(vault.id, false);
+            if changed {
+                tracing::warn!(%error, path = %vault.path, "notes folder unavailable");
+            }
+            return Ok(changed);
         }
     };
     // Without sync, other devices' versions never arrive here: the line cannot be used.
@@ -641,17 +650,21 @@ pub async fn sync_notes_folder(store: &Store, vault: &Vault) -> anyhow::Result<b
         .iter()
         .filter(|file| !moved.contains(&file.block_id))
         .collect();
-    if looks_unavailable(gone.len(), known.len()) {
+    let unavailable = !gone_on_purpose && looks_unavailable(gone.len(), known.len());
+    let availability_changed = set_available(vault.id, !unavailable);
+    if unavailable && availability_changed {
         tracing::warn!(gone = gone.len(), path = %vault.path, "notes folder looks unavailable");
-        return Ok(set_available(vault.id, false) || plain_changed);
     }
-    let came_back = set_available(vault.id, true);
-    let mut anything = came_back || plain_changed;
-    for file in gone {
-        // Never a delete: a file moved out of the folder by mistake costs no doc anywhere.
-        store.vaults().unbind(file.block_id).await?;
-        workspace::set_archived(store, file.block_id, true).await?;
-        anything = true;
+    let came_back = availability_changed && !unavailable;
+    let mut anything = availability_changed || plain_changed;
+    // Files still here are taken in either way: only the archiving waits for the user's word.
+    if !unavailable {
+        for file in gone {
+            // Never a delete: a file moved out of the folder by mistake costs no doc anywhere.
+            store.vaults().unbind(file.block_id).await?;
+            workspace::set_archived(store, file.block_id, true).await?;
+            anything = true;
+        }
     }
     let removed_ids: HashSet<Uuid> = removed.iter().map(|file| file.block_id).collect();
 
@@ -800,13 +813,23 @@ pub async fn repoint(store: &Store, notes: &Vault, path: &Path) -> Result<Vault,
 }
 
 /// Rescans the notes folder after watching it again (a disk that came back has a new watch).
-pub async fn retry(app: &AppHandle, store: &Store) -> Result<bool, CommandError> {
+pub async fn retry(
+    app: &AppHandle,
+    store: &Store,
+    gone_on_purpose: bool,
+) -> Result<bool, CommandError> {
     let Some(notes) = store.vaults().notes_folder().await? else {
         return Ok(true);
     };
+    if !Path::new(&notes.path).is_dir() {
+        if set_available(notes.id, false) {
+            tracing::warn!(path = %notes.path, "notes folder unavailable");
+        }
+        return Ok(false);
+    }
     app.state::<VaultWatchers>().forget(notes.id);
-    crate::vaults::watch(app, notes.clone());
-    match sync_notes_folder(store, &notes).await {
+    watch_if_on(app, store, notes.clone()).await;
+    match take_in(store, &notes, gone_on_purpose).await {
         Ok(true) => {
             mark_seen(store).await;
             if let Err(error) = app.emit(WORKSPACE_CHANGED, ()) {
@@ -834,7 +857,7 @@ pub fn keep_retrying(app: &AppHandle) {
                 continue;
             };
             if !is_available(notes.id) {
-                if let Err(error) = retry(&app, &store).await {
+                if let Err(error) = retry(&app, &store, false).await {
                     tracing::warn!(?error, "notes folder retry failed");
                 }
             }
@@ -860,7 +883,24 @@ pub async fn retry_notes_folder(
     app: AppHandle,
     store: State<'_, Store>,
 ) -> Result<bool, CommandError> {
-    retry(&app, &store).await
+    retry(&app, &store, false).await
+}
+
+/// The files missing from the notes folder were deleted on purpose: their docs are archived.
+/// Returns whether the folder is available.
+#[tauri::command]
+#[specta::specta]
+pub async fn confirm_notes_deleted(
+    app: AppHandle,
+    store: State<'_, Store>,
+) -> Result<bool, CommandError> {
+    retry(&app, &store, true).await
+}
+
+async fn watch_if_on(app: &AppHandle, store: &Store, notes: Vault) {
+    if crate::vaults::watching(store).await {
+        crate::vaults::watch(app, notes);
+    }
 }
 
 /// Where the notes folder is, `None` before it is set up.
@@ -890,7 +930,7 @@ pub async fn move_notes_folder(
             watchers.forget(notes.id);
             let notes = repoint(&store, &notes, &parent.join(FOLDER_NAME)).await?;
             write_files(&app, &store).await;
-            crate::vaults::watch(&app, notes.clone());
+            watch_if_on(&app, &store, notes.clone()).await;
             notes
         }
         Some(notes) => {
@@ -901,7 +941,7 @@ pub async fn move_notes_folder(
                 Ok(vault) => vault.clone(),
                 Err(_) => notes,
             };
-            crate::vaults::watch(&app, current);
+            watch_if_on(&app, &store, current).await;
             moved?
         }
         None => {
@@ -918,7 +958,7 @@ pub async fn move_notes_folder(
                 tracing::warn!("notes folder scan failed: {error:#}");
             }
             write_files(&app, &store).await;
-            crate::vaults::watch(&app, notes.clone());
+            watch_if_on(&app, &store, notes.clone()).await;
             notes
         }
     };
@@ -1883,6 +1923,26 @@ mod tests {
             1,
             "a deliberate delete archives"
         );
+        std::fs::remove_dir_all(root).ok();
+    }
+
+    #[tokio::test]
+    async fn mass_deletes_still_take_in_new_files_and_archive_once_confirmed() {
+        let (root, store, notes, ids) = folder_with_docs("confirmed", 8).await;
+        let folder = PathBuf::from(&notes.path);
+        for n in 0..6 {
+            std::fs::remove_file(folder.join(format!("Doc {n}.md"))).unwrap();
+        }
+        std::fs::write(folder.join("New.md"), "new").unwrap();
+        sync_notes_folder(&store, &notes).await.unwrap();
+        assert!(!is_available(notes.id));
+        assert_eq!(archived(&store, &ids).await, 0);
+        let files = store.vaults().files(notes.id).await.unwrap();
+        assert!(files.iter().any(|file| file.rel_path == "New.md"));
+
+        assert!(take_in(&store, &notes, true).await.unwrap());
+        assert!(is_available(notes.id));
+        assert_eq!(archived(&store, &ids).await, 6);
         std::fs::remove_dir_all(root).ok();
     }
 

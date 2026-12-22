@@ -53,6 +53,15 @@ export function NotesFolderNotice(): JSX.Element {
           >
             {t("Choose…")}
           </button>
+          <button
+            type="button"
+            class={smallButton}
+            onClick={() =>
+              void run(() => commands.confirmNotesDeleted(), "Couldn't archive the deleted notes.")
+            }
+          >
+            {t("They were deleted")}
+          </button>
         </div>
         <Show when={error()}>{(message) => <p class="text-danger">{message()}</p>}</Show>
       </div>
