@@ -456,6 +456,29 @@ describe("DocEditor save conflicts", () => {
     expect(copied).toBe("# Note\n\nTexte simple. Tapé ici.");
   });
 
+  it("keeps the edits in one new note when the note was deleted elsewhere", async () => {
+    const copied: string[] = [];
+    mockIPC((command, args) => {
+      if (command === "save_doc") {
+        const { id, markdown } = args as { id: string; markdown: string };
+        if (id === B) {
+          copied.push(markdown);
+          return 1;
+        }
+        return Promise.reject({ kind: "NotFound" });
+      }
+      if (command === "create_block") return { id: B };
+      return null;
+    });
+    render(() => <DocEditor blockId={A} payload={note("# Note\n\nTexte simple.", 1000)} />);
+    const editor = await mountedEditor();
+    typeAtEnd(editor, " Tapé ici.");
+    await flushPendingSaves();
+    expect(editor.isEditable).toBe(false);
+    await flushPendingSaves();
+    expect(copied).toEqual(["# Note\n\nTexte simple. Tapé ici."]);
+  });
+
   it("retries a failed save when the app quits and when the tab closes", async () => {
     const saves: string[] = [];
     mockIPC((command, args) => {

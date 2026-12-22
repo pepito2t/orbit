@@ -222,7 +222,7 @@ export function DocEditor(props: DocEditorProps): JSX.Element {
   };
 
   // The note changed elsewhere and this editor is gone: theirs stays, ours goes to a new note.
-  const keepAsCopy = async (text: string) => {
+  const keepAsCopy = async (text: string, deleted = false) => {
     const vault = props.payload.vault;
     const title = t("{title} (my edits)", {
       title: vault ? fileTitle(vault.rel_path) : (props.title ?? t("Untitled")),
@@ -231,17 +231,21 @@ export function DocEditor(props: DocEditorProps): JSX.Element {
       const copy = await commands.createBlock("doc", title);
       await commands.saveDoc(copy.id, null, text, [], null);
       notifyDataChanged();
-      showToast(t("This note changed elsewhere; your edits are in {title}.", { title }), "error");
+      const message = deleted
+        ? t("This note was deleted elsewhere; your edits are in {title}.", { title })
+        : t("This note changed elsewhere; your edits are in {title}.", { title });
+      showToast(message, "error");
     } catch (failure) {
       showError(failure, t("Couldn't save your edits."));
     }
   };
 
+  let deletedElsewhere = false;
   const save = async (retryOnConflict = true) => {
     clearTimeout(timer);
     timer = undefined;
     pendingSaves.delete(flushSave);
-    if (!editor || conflict()) return;
+    if (!editor || conflict() || deletedElsewhere) return;
     const markdown = editor.getMarkdown();
     // Opening a doc replays its content into the editor; that alone is not an edit.
     if (markdown === lastSaved || readOnly()) return;
@@ -290,6 +294,16 @@ export function DocEditor(props: DocEditorProps): JSX.Element {
           console.error("get_doc failed after a conflict", reloadError);
           setSaveState("error");
         }
+        return;
+      }
+      if ((error as { kind?: string }).kind === "NotFound") {
+        // One copy only: locked first, so nothing typed afterwards is left out of it.
+        deletedElsewhere = true;
+        editor?.setEditable(false, false);
+        const latest = editor?.getMarkdown() ?? markdown;
+        lastSaved = latest;
+        await keepAsCopy(frontMatter + latest, true);
+        setSaveState("saved");
         return;
       }
       console.error("save_doc failed", error);

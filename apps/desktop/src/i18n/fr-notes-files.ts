@@ -9,6 +9,10 @@ export const FR_NOTES_FILES: Readonly<Record<string, string>> = {
   "Pick a folder of the notes folder.": "Choisis un dossier du dossier de notes.",
   "This note changed elsewhere; your edits are in {title}.":
     "Cette note a changé ailleurs ; tes modifications sont dans {title}.",
+  "This note was deleted elsewhere; your edits are in {title}.":
+    "Cette note a été supprimée ailleurs ; tes modifications sont dans {title}.",
+  "This base changed elsewhere; your edits are in {path}.":
+    "Cette base a changé ailleurs ; tes modifications sont dans {path}.",
   "Couldn't save your edits.": "Impossible d'enregistrer tes modifications.",
   "File not found": "Fichier introuvable",
 };

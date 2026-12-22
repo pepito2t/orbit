@@ -400,6 +400,11 @@ pub(crate) async fn apply(
                 (None, true)
             }
         };
+        if local.is_none() && orbit_docs::is_evicted(&vault.root, &path) {
+            // Only iCloud's placeholder is here: its content is unknown until it downloads.
+            failed.insert(name);
+            continue;
+        }
         let local_hash = local.as_deref().map(hash);
         let changed_here = unreadable
             || match &base {
@@ -473,7 +478,8 @@ pub(crate) async fn first_pull(
     vaults: &[VaultDir],
 ) -> Result<(), SyncError> {
     let mut new = Vec::new();
-    for vault in vaults {
+    // A missing folder could take nothing in: pulling for it would refetch everything each round.
+    for vault in vaults.iter().filter(|vault| vault.root.is_dir()) {
         if !store.sync().vault_pulled(&vault.name).await? {
             new.push(vault.clone());
         }

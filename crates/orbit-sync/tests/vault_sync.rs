@@ -22,6 +22,7 @@ struct Server {
     batch_sizes: Vec<usize>,
     /// Entity pulls starting at or past this sequence number fail.
     fail_pulls_from: Option<i64>,
+    entity_pulls: usize,
 }
 
 type Shared = Arc<Mutex<Server>>;
@@ -72,7 +73,8 @@ async fn pull(
     State(server): State<Shared>,
     Query(query): Query<PullQuery>,
 ) -> (StatusCode, Json<Value>) {
-    let server = server.lock().unwrap();
+    let mut server = server.lock().unwrap();
+    server.entity_pulls += usize::from(query.entity.is_some());
     if query.entity.is_some()
         && server
             .fail_pulls_from
@@ -290,6 +292,37 @@ async fn a_note_evicted_by_icloud_is_not_deleted_elsewhere() {
 }
 
 #[tokio::test]
+async fn a_remote_edit_to_an_evicted_note_waits_for_its_download() {
+    let (client, server) = start().await;
+    let (here, there) = (
+        Store::in_memory().await.unwrap(),
+        Store::in_memory().await.unwrap(),
+    );
+    let (notes, elsewhere) = (vault("Notes"), vault("Notes"));
+    write(&notes.root, "Plan.md", "v1");
+    sync(&here, &client, std::slice::from_ref(&notes)).await;
+    sync(&there, &client, std::slice::from_ref(&elsewhere)).await;
+
+    let (local, placeholder) = (
+        elsewhere.root.join("Plan.md"),
+        elsewhere.root.join(".Plan.md.icloud"),
+    );
+    std::fs::rename(&local, &placeholder).unwrap();
+    write(&notes.root, "Plan.md", "v2");
+    sync(&here, &client, std::slice::from_ref(&notes)).await;
+    sync(&there, &client, std::slice::from_ref(&elsewhere)).await;
+    assert!(!elsewhere.root.join("Plan (conflict).md").exists());
+
+    std::fs::rename(&placeholder, &local).unwrap();
+    sync(&there, &client, std::slice::from_ref(&elsewhere)).await;
+    assert_eq!(std::fs::read_to_string(&local).unwrap(), "v2");
+    assert_eq!(
+        on_server(&server, "Notes", "Plan.md"),
+        Some(Some("v2".into()))
+    );
+}
+
+#[tokio::test]
 async fn an_emptied_vault_folder_deletes_nothing_but_one_delete_goes_through() {
     let (client, server) = start().await;
     let store = Store::in_memory().await.unwrap();
@@ -334,6 +367,21 @@ async fn a_missing_vault_folder_is_skipped_and_the_rest_syncs() {
         on_server(&server, "Notes", "Plan.md"),
         Some(Some("plan".into()))
     );
+}
+
+#[tokio::test]
+async fn a_missing_vault_folder_is_not_pulled_again_every_round() {
+    let (client, server) = start().await;
+    server.lock().unwrap().records.push(json!({
+        "entity": VAULT_NOTE, "key": key("Gone", "Plan.md"),
+        "data": { "markdown": "plan" }, "seq": 1
+    }));
+    let store = Store::in_memory().await.unwrap();
+    let gone = vault("Gone");
+    std::fs::remove_dir_all(&gone.root).unwrap();
+    sync(&store, &client, std::slice::from_ref(&gone)).await;
+    sync(&store, &client, std::slice::from_ref(&gone)).await;
+    assert_eq!(server.lock().unwrap().entity_pulls, 0);
 }
 
 #[tokio::test]

@@ -168,6 +168,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             notes::notes_folder_available,
             notes::notes_folder_removed,
             notes::retry_notes_folder,
+            notes::confirm_notes_deleted,
             search::search,
             notifications::notification_settings,
             notifications::set_notification_settings,
