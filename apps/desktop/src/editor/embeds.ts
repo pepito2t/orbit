@@ -20,7 +20,7 @@ export interface EmbedRenderer {
 const renderers: EmbedRenderer[] = [];
 
 /**
- * Lets another view draw `![[…]]` embeds in docs, e.g. `.base` or `.csv` files. The latest
+ * Lets another view draw `![[…]]` embeds in docs, e.g. `.base` files. The latest
  * registration wins; unmatched embeds show as a chip. Returns the unregister function.
  */
 export function registerEmbed(renderer: EmbedRenderer): () => void {

@@ -2,13 +2,11 @@ import ChevronRight from "lucide-solid/icons/chevron-right";
 import FileText from "lucide-solid/icons/file-text";
 import PanelLeft from "lucide-solid/icons/panel-left";
 import Plus from "lucide-solid/icons/plus";
-import Sheet from "lucide-solid/icons/sheet";
 import SquareCheck from "lucide-solid/icons/square-check";
 import SquareKanban from "lucide-solid/icons/square-kanban";
 import { createResource, For, type JSX, Show } from "solid-js";
 import { type BlockKind, commands } from "../bindings";
 import { t } from "../i18n";
-import { createSheet } from "../sheet/new-sheet";
 import { Avatar } from "../ui/Avatar";
 import { FoldButton } from "../ui/FoldButton";
 import { iconButton, listRow, primaryButton, secondaryButton } from "../ui/inputs";
@@ -340,15 +338,6 @@ function NotesSections(props: { module: ModuleId }): JSX.Element {
         </button>
         <button type="button" onClick={() => setCreateKind("doc")} class={newButton}>
           <span class="truncate">{t("New doc")}</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => void createSheet()}
-          class={`${iconButton} size-8 shrink-0 border border-border bg-elev-2`}
-          title={t("New sheet")}
-          aria-label={t("New sheet")}
-        >
-          <Sheet size={14} />
         </button>
       </div>
       <nav aria-label={t("Notes")} class="flex min-h-0 flex-col gap-1 overflow-y-auto">

@@ -18,9 +18,6 @@ function tree(notePath: string, plainFiles: string[]): VaultTree {
   };
 }
 
-// jsdom has no layout: give the sheet grid a width so its columns are drawn.
-Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, value: 800 });
-
 afterEach(() => {
   clearMocks();
   document.body.innerHTML = "";
@@ -52,15 +49,7 @@ describe("resolveEmbed", () => {
 });
 
 describe("file embeds in a note", () => {
-  it("draws an embedded sheet from the note's vault and removes it with the note", async () => {
-    mockIPC((command, args) => {
-      if (command === "vault_trees") return [tree("Notes/Plan.md", ["Notes/Budget.csv"])];
-      if (command === "read_plain_file") {
-        expect(args).toEqual({ vault: "v1", path: "Notes/Budget.csv" });
-        return { text: "item,cost\nrent,=1000+200\n", modified_ms: 1000 };
-      }
-      return null;
-    });
+  it("shows an embedded sheet by its name and keeps the note's text", () => {
     const unregister = registerFileEmbeds();
     const element = document.createElement("div");
     document.body.append(element);
@@ -69,24 +58,21 @@ describe("file embeds in a note", () => {
       extensions: editorExtensions({ loroDoc: null, wikiTargets: new Map(), docId: NOTE }),
     });
     editor.commands.setContent("Costs:\n\n![[Budget.csv]]", { contentType: "markdown" });
-
-    await waitFor(() =>
-      expect(element.querySelector('[data-cell="1:1"]')?.textContent).toBe("1200"),
-    );
+    expect(element.querySelector(".orbit-embed-chip")?.textContent).toBe("Budget.csv");
     expect(editor.getMarkdown()).toContain("![[Budget.csv]]");
     editor.destroy();
-    expect(document.querySelector("[data-cell]")).toBeNull();
     unregister();
   });
 
-  it("keeps an embedded sheet across data changes and lists the vaults once for all embeds", async () => {
+  it("keeps an embedded base across data changes and lists the vaults once for all embeds", async () => {
     let listings = 0;
     mockIPC((command) => {
       if (command === "vault_trees") {
         listings += 1;
-        return [tree("Plan.md", ["Budget.csv", "Costs.csv"])];
+        return [tree("Plan.md", ["Books.base", "Films.base"])];
       }
-      if (command === "read_plain_file") return { text: "a\n1\n", modified_ms: 1000 };
+      if (command === "read_plain_file") return { text: "views: []\n", modified_ms: 1000 };
+      if (command === "note_rows") return [];
       return null;
     });
     const unregister = registerFileEmbeds();
@@ -96,7 +82,7 @@ describe("file embeds in a note", () => {
       element,
       extensions: editorExtensions({ loroDoc: null, wikiTargets: new Map(), docId: NOTE }),
     });
-    editor.commands.setContent("![[Budget.csv]]\n\n![[Costs.csv]]", { contentType: "markdown" });
+    editor.commands.setContent("![[Books.base]]\n\n![[Films.base]]", { contentType: "markdown" });
     await waitFor(() => expect(element.querySelectorAll('[role="grid"]')).toHaveLength(2));
     expect(listings).toBe(1);
     const grid = element.querySelector('[role="grid"]');

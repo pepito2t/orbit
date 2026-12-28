@@ -1,6 +1,8 @@
 /** French texts for vault files that are no docs (bases, spreadsheets). */
 export const FR_NOTES_FILES: Readonly<Record<string, string>> = {
-  "Orbit can't open this file yet": "Orbit ne sait pas encore ouvrir ce fichier",
+  "{title} (my edits)": "{title} (mes modifications)",
+  "This file opens in its own app": "Ce fichier s'ouvre dans son application",
+  "Couldn't open this file.": "Impossible d'ouvrir ce fichier.",
   "This file is not UTF-8 text.": "Ce fichier n'est pas du texte UTF-8.",
   "No free name for this file.": "Aucun nom libre pour ce fichier.",
   "Docs are created as docs.": "Les docs se créent comme des docs.",
@@ -14,5 +16,6 @@ export const FR_NOTES_FILES: Readonly<Record<string, string>> = {
   "This base changed elsewhere; your edits are in {path}.":
     "Cette base a changé ailleurs ; tes modifications sont dans {path}.",
   "Couldn't save your edits.": "Impossible d'enregistrer tes modifications.",
+  "Open the link": "Ouvrir le lien",
   "File not found": "Fichier introuvable",
 };

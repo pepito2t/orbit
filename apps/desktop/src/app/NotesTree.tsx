@@ -22,7 +22,7 @@ import { dropHover, dropZone } from "./drop";
 import { errorMessage } from "./errors";
 import { buildTree, type TreeFolder } from "./notes-tree";
 import { persistedSet } from "./persisted-set";
-import type { PlainKind } from "./plain-files";
+import { openInItsApp, type PlainKind } from "./plain-files";
 import { activeRoute, openBlock, openFile, setSettingsOpen, setSettingsSection } from "./state";
 import { removeVault, removeVaultMessage, removeVaultTitle, vaultLabel } from "./vault-removal";
 
@@ -683,7 +683,11 @@ function FolderContents(props: {
             <button
               type="button"
               aria-current={activeFile() === file.path ? "page" : undefined}
-              onClick={(event) => openFile(props.vault, file.path, event.metaKey || event.ctrlKey)}
+              onClick={(event) =>
+                file.kind === "csv"
+                  ? void openInItsApp(props.vault, file.path)
+                  : openFile(props.vault, file.path, event.metaKey || event.ctrlKey)
+              }
               class={`${row} aria-[current=page]:bg-selected`}
               style={indent(props.depth)}
             >

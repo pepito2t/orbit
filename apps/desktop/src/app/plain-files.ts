@@ -1,5 +1,6 @@
 import { commands, type FileKind } from "../bindings";
 import { t } from "../i18n";
+import { showError } from "./state";
 
 export type PlainKind = Exclude<FileKind, "markdown">;
 
@@ -15,6 +16,15 @@ export function fileTitle(path: string): string {
   const name = path.slice(path.lastIndexOf("/") + 1);
   const dot = name.lastIndexOf(".");
   return dot > 0 ? name.slice(0, dot) : name;
+}
+
+/** Opens a file Orbit has no view for in the system's app for it. */
+export async function openInItsApp(vault: string, path: string): Promise<void> {
+  try {
+    await commands.openPlainFile(vault, path);
+  } catch (failure) {
+    showError(failure, t("Couldn't open this file."));
+  }
 }
 
 export function isConflict(failure: unknown): boolean {
