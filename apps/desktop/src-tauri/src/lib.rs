@@ -38,7 +38,6 @@ mod media_cache;
 mod meeting_notes;
 mod meetings;
 mod microsoft;
-mod note_properties;
 mod note_trash;
 mod note_tree;
 mod notes;
@@ -157,13 +156,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             note_tree::rename_note_entry,
             note_tree::move_note_entry,
             note_tree::trash_note_entry,
-            plain_files::read_plain_file,
-            plain_files::write_plain_file,
-            plain_files::create_plain_file,
             plain_files::open_plain_file,
-            note_properties::note_rows,
-            note_properties::set_note_properties,
-            note_properties::create_note_with_properties,
             notes::notes_folder,
             notes::move_notes_folder,
             notes::notes_folder_available,

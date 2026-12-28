@@ -150,26 +150,11 @@ export const commands = {
 	renameNoteEntry: (vault: string, path: string, name: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("rename_note_entry", { vault, path, name }, options),
 	moveNoteEntry: (vault: string, path: string, into: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("move_note_entry", { vault, path, into }, options),
 	trashNoteEntry: (vault: string, path: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("trash_note_entry", { vault, path }, options),
-	/**  A plain file of a vault (or of the notes folder), with its time. */
-	readPlainFile: (vault: string, path: string, options?: InvokeOptions) => __TAURI_INVOKE<PlainFileText>("read_plain_file", { vault, path }, options),
 	/**
-	 *  Replaces a plain file's text; `Conflict` when it changed since `expected_modified_ms`.
-	 *  Returns the new file time.
+	 *  Opens a spreadsheet in the system's app for it; a base, which often has none, is shown in
+	 *  its folder.
 	 */
-	writePlainFile: (vault: string, path: string, text: string, expectedModifiedMs: number | null, options?: InvokeOptions) => __TAURI_INVOKE<number | null>("write_plain_file", { vault, path, text, expectedModifiedMs }, options),
-	/**
-	 *  A new plain file of `kind` named after `title` in `folder` (`/`-separated, empty for the
-	 *  top). Returns its path inside the vault.
-	 */
-	createPlainFile: (vault: string, folder: string, title: string, kind: FileKind, text: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("create_plain_file", { vault, folder, title, kind, text }, options),
-	/**  Opens a plain file Orbit has no view for (a spreadsheet) in the system's app for it. */
 	openPlainFile: (vault: string, path: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_plain_file", { vault, path }, options),
-	/**  Every note of a folder (the notes folder or a vault) with its properties, read from disk. */
-	noteRows: (vault: string, options?: InvokeOptions) => __TAURI_INVOKE<NoteRow_Serialize[]>("note_rows", { vault }, options),
-	/**  Replaces a note's properties with `properties` (YAML, without `---` lines). */
-	setNoteProperties: (id: string, properties: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_note_properties", { id, properties }, options),
-	/**  A new note named `title` in `folder` of `vault`, with `properties`: a base's new row. */
-	createNoteWithProperties: (vault: string, folder: string, title: string, properties: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("create_note_with_properties", { vault, folder, title, properties }, options),
 	/**  Where the notes folder is, `None` before it is set up. */
 	notesFolder: (options?: InvokeOptions) => __TAURI_INVOKE<string | null>("notes_folder", undefined, options),
 	/**
@@ -1717,16 +1702,6 @@ export type FeedItem_Serialize = {
 	unread: boolean,
 };
 
-/**
- *  The files a vault scan picks up (ADR 0065). Markdown files are docs; the other kinds are
- *  plain files the folder tree lists, a view opens and vault file sync carries whole.
- */
-export type FileKind = "markdown" | 
-/**  An Obsidian Bases view: YAML filters, sorts and columns over the folder's notes. */
-"base" | 
-/**  A spreadsheet. */
-"csv";
-
 export type FileView = FileView_Serialize | FileView_Deserialize;
 
 export type FileView_Deserialize = {
@@ -2726,34 +2701,6 @@ export type NewMailAccount = {
 	smtp_security: MailSecurity,
 };
 
-export type NoteRow = NoteRow_Serialize | NoteRow_Deserialize;
-
-export type NoteRow_Deserialize = {
-	id: string,
-	/**  Inside the folder, `/`-separated. */
-	path: string,
-	/**  The front matter's YAML, without its `---` lines nor Orbit's `orbit-*` keys. */
-	properties: string,
-	/**  Milliseconds fit exactly in an f64. */
-	modified_ms: number | null,
-	/**  `None` where the disk does not record it. */
-	created_ms?: number | null,
-	size: number | null,
-};
-
-export type NoteRow_Serialize = {
-	id: string,
-	/**  Inside the folder, `/`-separated. */
-	path: string,
-	/**  The front matter's YAML, without its `---` lines nor Orbit's `orbit-*` keys. */
-	properties: string,
-	/**  Milliseconds fit exactly in an f64. */
-	modified_ms: number | null,
-	/**  `None` where the disk does not record it. */
-	created_ms: number | null,
-	size: number | null,
-};
-
 /**  What the actions of a notification need beyond its block. */
 export type NoticeData = NoticeData_Serialize | NoticeData_Deserialize;
 
@@ -2979,15 +2926,6 @@ export type PipelinesView_Serialize = {
 	/**  `owner/name` on the forge. */
 	project: string,
 	pipelines: PipelineView_Serialize[],
-};
-
-export type PlainFileText = {
-	text: string,
-	/**
-	 *  File time when it was read; `write_plain_file` refuses to write if it changed since.
-	 *  Milliseconds fit exactly in an f64.
-	 */
-	modified_ms: number | null,
 };
 
 /**
@@ -3835,7 +3773,7 @@ export type VaultTree = {
 	files: TreeFile[],
 	/**  Every visible subfolder, empty ones included, `/`-separated. */
 	folders: string[],
-	/**  Paths of its files that are no docs (`.base`, `.csv`), opened by their own view. */
+	/**  Paths of its files that are no docs (`.base`, `.csv`), opened outside Orbit. */
 	plain_files: string[],
 };
 

@@ -1,6 +1,6 @@
 # 0066 — Bases: tables over the notes' front matter
 
-- Status: accepted
+- Status: superseded by [0090](0090-bases-stay-in-obsidian.md)
 - Date: 2026-12-13
 - Builds on ADR 0065 (plain file kinds)
 

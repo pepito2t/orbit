@@ -36,13 +36,13 @@ impl Vault {
 }
 
 /// The files a vault scan picks up (ADR 0065). Markdown files are docs; the other kinds are
-/// plain files the folder tree lists, a view opens and vault file sync carries whole.
+/// plain files the folder tree lists and vault file sync carries whole.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum FileKind {
     Markdown,
-    /// An Obsidian Bases view: YAML filters, sorts and columns over the folder's notes.
+    /// An Obsidian Bases view.
     Base,
     /// A spreadsheet.
     Csv,

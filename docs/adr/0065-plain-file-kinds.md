@@ -1,6 +1,6 @@
 # 0065 — Plain file kinds: `.base` and `.csv` next to the docs
 
-- Status: accepted; `.csv` files open in their own app since [0089](0089-sheets-open-in-their-own-app.md)
+- Status: accepted; no kind has a view in Orbit any more, see [0089](0089-sheets-open-in-their-own-app.md) and [0090](0090-bases-stay-in-obsidian.md)
 - Date: 2026-12-13
 - Extends ADR 0009 (Markdown vaults), ADR 0026 (docs as Markdown files) and ADR 0014 (sync)
 

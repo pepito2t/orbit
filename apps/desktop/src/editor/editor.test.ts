@@ -1,7 +1,6 @@
 import { Editor } from "@tiptap/core";
 import { LoroDoc } from "loro-crdt";
 import { afterEach, describe, expect, it } from "vitest";
-import { registerEmbed } from "./embeds";
 import { editorExtensions } from "./extensions";
 import { insertFiles } from "./image";
 
@@ -202,26 +201,21 @@ describe("formatting commands write Obsidian Markdown", () => {
 });
 
 describe("embeds", () => {
-  it("draws ![[…]] with the renderer registered for its file", () => {
-    const drawn: string[] = [];
-    const unregister = registerEmbed({
-      matches: (target) => target.endsWith(".base"),
-      mount: ({ target, raw, dom }) => {
-        drawn.push(`${target}|${raw}`);
-        dom.textContent = "vue";
-        return () => drawn.push("gone");
-      },
-    });
+  it("shows ![[…]] as chips and keeps their text", () => {
     const editor = makeEditor();
-    editor.commands.setContent("![[Projets.base#Tableau]] et ![[schema.png]]", {
-      contentType: "markdown",
-    });
-    expect(drawn).toEqual(["Projets.base|Projets.base#Tableau"]);
-    expect(editor.view.dom.querySelector(".orbit-embed-chip")?.textContent).toBe("schema.png");
-    expect(editor.getMarkdown().trim()).toBe("![[Projets.base#Tableau]] et ![[schema.png]]");
-    editor.destroy();
-    expect(drawn).toContain("gone");
-    unregister();
+    const text = "![[Projets.base#Tableau]] et ![[Budget.csv|Le budget]]";
+    editor.commands.setContent(text, { contentType: "markdown" });
+    const chips = [...editor.view.dom.querySelectorAll(".orbit-embed-chip")];
+    expect(chips.map((chip) => chip.textContent)).toEqual(["Projets.base", "Le budget"]);
+    expect(editor.getMarkdown().trim()).toBe(text);
+  });
+
+  it("keeps a base block as a code block", () => {
+    const editor = makeEditor();
+    const text = "```base\nviews:\n  - type: table\n```";
+    editor.commands.setContent(text, { contentType: "markdown" });
+    expect(editor.view.dom.querySelector("pre")?.textContent).toContain("type: table");
+    expect(editor.getMarkdown().trim()).toBe(text);
   });
 });
 

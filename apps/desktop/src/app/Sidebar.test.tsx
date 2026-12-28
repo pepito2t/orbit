@@ -4,7 +4,7 @@ import { Show } from "solid-js";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Block_Serialize } from "../bindings";
 import { repoAddRequest, requestRepoAdd } from "./git";
-import { initialLayout, navigate } from "./layout";
+import { initialLayout } from "./layout";
 import { pendingSaves } from "./pending-saves";
 import { Sidebar } from "./Sidebar";
 import { activeRoute, setSidebarOpen, sidebarOpen, updateLayout } from "./state";
@@ -92,15 +92,6 @@ describe("Sidebar", () => {
     expect(screen.getByRole("complementary", { name: "Sidebar Notes" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Docs" }).getAttribute("aria-current")).toBe("page");
     expect(screen.getByRole("button", { name: /^Tasks/ }).getAttribute("aria-current")).toBeNull();
-  });
-
-  it("marks no part as current while a base is open", () => {
-    mockData([]);
-    updateLayout(() =>
-      navigate(initialLayout(), { type: "file", vault: "v1", path: "Books.base" }),
-    );
-    render(() => <Sidebar module="docs" />);
-    expect(screen.getByRole("button", { name: "Docs" }).getAttribute("aria-current")).toBeNull();
   });
 
   it("shows the mailboxes, not recents, under Mail", async () => {

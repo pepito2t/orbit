@@ -137,7 +137,6 @@ const RESEARCH = addBlock(3, "doc", "Onboarding research summary", 60 * 20);
 const PRICING_COPY = addBlock(4, "doc", "Pricing page copy", 60 * 26, { unread: true });
 const ROADMAP = addBlock(5, "doc", "Q1 roadmap", 60 * 50, { in_vault: true });
 addBlock(6, "doc", "Support playbook", 60 * 74, { in_vault: true });
-const READING_TRACKER = addBlock(7, "doc", "Reading tracker", 60 * 80, { in_vault: true });
 
 const PRICING_TASK = addBlock(10, "task", "Finalize pricing tiers", 18, {
   status: "in_progress",
@@ -269,37 +268,6 @@ Research backing the new onboarding: ${link(RESEARCH)}.`,
 - ${link(RENAME_BUG)} stays the top bug.`,
   [RESEARCH]: `Twelve interviews, three patterns. People want their first doc to exist before they sign up.`,
   [PRICING_COPY]: `Three tiers: Solo, Team, Business. Lead with the free trial.`,
-  [READING_TRACKER]: `Books for the team shelf, by status.
-
-\`\`\`base
-filters:
-  and:
-    - file.inFolder("Reading")
-    - file.ext == "md"
-properties:
-  file.name:
-    displayName: Book
-  note.author:
-    displayName: Author
-  note.rating:
-    displayName: Rating
-views:
-  - type: table
-    name: Shelf
-    groupBy:
-      property: status
-      direction: ASC
-    order:
-      - file.name
-      - author
-      - rating
-      - started
-    columnSize:
-      file.name: 260
-      note.author: 180
-\`\`\`
-
-Ask in #reading before buying a copy.`,
   [ROADMAP]: `Offline mode, shared inboxes, calendar scheduling links. The ==offline mode== ships first, <span style="color: var(--color-green)">on track</span>.
 
 > [!tip] Scope
@@ -1934,64 +1902,6 @@ const VAULTS: Vault[] = [
   { id: "vault-notes", path: "/Users/alex/Notes", name: "Notes", notes: false },
 ];
 
-const READING_BASE = `filters:
-  and:
-    - file.inFolder("Reading")
-views:
-  - type: table
-    name: All books
-    order:
-      - file.name
-      - status
-      - author
-      - rating
-      - started
-      - tags
-      - owned
-    sort:
-      - property: rating
-        direction: DESC
-    columnSize:
-      file.name: 230
-  - type: cards
-    name: By status
-    order:
-      - file.name
-      - author
-      - rating
-      - tags
-    groupBy:
-      property: status
-      direction: ASC
-`;
-
-const READING_NOTES: [string, string][] = [
-  [
-    "The Design of Everyday Things",
-    "status: Done\nauthor: Don Norman\nrating: 5\nstarted: 2026-09-02\ntags:\n  - design\nowned: true\n",
-  ],
-  [
-    "Shape Up",
-    "status: Reading\nauthor: Ryan Singer\nrating: 4\nstarted: 2026-11-20\ntags:\n  - product\n  - work\nowned: false\n",
-  ],
-  [
-    "Thinking in Systems",
-    "status: To read\nauthor: Donella Meadows\ntags:\n  - systems\nowned: true\n",
-  ],
-  [
-    "The Mom Test",
-    "status: Done\nauthor: Rob Fitzpatrick\nrating: 4\nstarted: 2026-06-14\ntags:\n  - product\nowned: true\n",
-  ],
-  [
-    "Working in Public",
-    "status: Reading\nauthor: Nadia Eghbal\nrating: 3\nstarted: 2026-12-01\ntags:\n  - open source\nowned: false\n",
-  ],
-  [
-    "A Pattern Language",
-    "status: To read\nauthor: Christopher Alexander\ntags:\n  - design\n  - architecture\nowned: false\n",
-  ],
-];
-
 const USER: OrbitUser_Serialize = {
   github_id: 1,
   login: "alex-morgan",
@@ -2521,20 +2431,7 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
   rename_note_entry: () => null,
   move_note_entry: () => null,
   trash_note_entry: () => null,
-  read_plain_file: () => ({ text: READING_BASE, modified_ms: 1 }),
-  write_plain_file: () => 0,
-  create_plain_file: () => "Untitled.base",
-  note_rows: () =>
-    READING_NOTES.map(([title, properties], index) => ({
-      id: `reading-${index}`,
-      path: `Reading/${title}.md`,
-      properties,
-      modified_ms: Date.parse("2026-12-01T09:00:00Z") + index * 3_600_000,
-      created_ms: null,
-      size: 1200 + index * 90,
-    })),
-  set_note_properties: () => null,
-  create_note_with_properties: () => "reading-new",
+  open_plain_file: () => null,
   forge_pipelines: () => [],
   notes_folder: () => "/Users/alex/Documents/Orbit",
   move_notes_folder: () => null,

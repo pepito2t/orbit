@@ -397,7 +397,6 @@ export function DocEditor(props: DocEditorProps): JSX.Element {
         mentionSuggestion: mentionSuggestion({ inVault: vault !== null, selfId: props.blockId }),
         placeholder: props.placeholder,
         resolveFile,
-        docId: props.blockId,
         extra: [SlashCommands, DocShortcuts, LivePreview],
       }),
       editorProps: {
