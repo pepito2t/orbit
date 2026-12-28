@@ -11,7 +11,6 @@ import { layout } from "./state";
 const GIT_PLACE_LABELS: Partial<Record<GitPlace["kind"], string>> = {
   changes: "Changes",
   history: "History",
-  stash: "Stash",
   pipelines: "Pipelines",
 };
 

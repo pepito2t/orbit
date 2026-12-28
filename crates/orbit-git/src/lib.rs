@@ -14,10 +14,7 @@ use std::time::Duration;
 
 pub use diff::{parse_diff, partial_patch, FileDiff, Hunk, Line, LineKind};
 pub use graph::{lanes, GraphRow};
-pub use ops::{
-    forge_host, forge_path, is_commit_id, parse_blame, valid_ref_name, BlameLine, Operation,
-    Outcome, Stash, Tag,
-};
+pub use ops::{forge_host, forge_path, is_commit_id, valid_ref_name, Operation, Outcome, Tag};
 pub use remote::{file_time, list_files, read_files, write_file, RemoteFile, RemoteListing};
 
 /// Network operations (fetch, pull, push) give up after this.

@@ -18,8 +18,6 @@ import {
   runGit,
   setGitPlace,
   showActions,
-  stashActions,
-  stashAll,
   tagActions,
 } from "./git";
 import { setSidebarOpen, sidebarOpen } from "./state";
@@ -75,7 +73,7 @@ function showRef(title: string, place: GitPlace, actions: GitAction[]): void {
 const subTrigger = `${menuItem} justify-between data-[expanded]:bg-hover`;
 
 /** The repo's remote actions behind `···`, with what is waiting either way, then its secondary
- * views: its forge items and CI/CD, remote branches, tags and stashes. */
+ * views: its forge items and CI/CD, remote branches and tags. */
 export function RepoMenu(props: { path: string; status?: StatusView }): JSX.Element {
   const ahead = () => props.status?.ahead ?? 0;
   const behind = () => props.status?.behind ?? 0;
@@ -115,9 +113,6 @@ export function RepoMenu(props: { path: string; status?: StatusView }): JSX.Elem
             </DropdownMenu.Item>
             <DropdownMenu.Item class={menuItem} onSelect={() => remoteAction(props.path, "push")}>
               {ahead() > 0 ? t("Push ({count} ahead)", { count: ahead() }) : t("Push")}
-            </DropdownMenu.Item>
-            <DropdownMenu.Item class={menuItem} onSelect={() => stashAll(props.path)}>
-              {t("Stash all changes…")}
             </DropdownMenu.Item>
             <Show when={(ready(refs)?.forge_repos ?? []).length > 0}>
               <DropdownMenu.Separator class="my-1 border-border" />
@@ -167,27 +162,6 @@ export function RepoMenu(props: { path: string; status?: StatusView }): JSX.Elem
                         }
                       >
                         <span class="truncate">{tag.name}</span>
-                      </DropdownMenu.Item>
-                    )}
-                  </RefMenu>
-                  <RefMenu label={t("Stashes")} items={loaded().stashes}>
-                    {(stash) => (
-                      <DropdownMenu.Item
-                        class={menuItem}
-                        onSelect={() =>
-                          showRef(
-                            stash.message,
-                            {
-                              kind: "stash",
-                              index: stash.index,
-                              commit: stash.commit,
-                              message: stash.message,
-                            },
-                            stashActions(props.path, stash),
-                          )
-                        }
-                      >
-                        <span class="truncate">{stash.message}</span>
                       </DropdownMenu.Item>
                     )}
                   </RefMenu>

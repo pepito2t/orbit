@@ -1479,14 +1479,6 @@ const REFS: RefsView_Serialize = {
     { name: "v2.0.0-beta.3", commit: `e7f31b8${"0".repeat(33)}`, message: "Beta 3" },
     { name: "v1.9.2", commit: `b8a1c3e${"0".repeat(33)}`, message: "" },
   ],
-  stashes: [
-    {
-      index: 0,
-      commit: `5f2d9a1${"0".repeat(33)}`,
-      message: "WIP on feat/offline-sync: jitter experiments",
-      at: Math.round(NOW / 1000) - 7200,
-    },
-  ],
   fetched_at: Math.round(NOW / 1000) - 120,
 };
 

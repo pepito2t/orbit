@@ -82,7 +82,6 @@ const refs: RefsView = {
   remote_urls: [{ name: "origin", url: "git@github.com:orbit/app.git" }],
   forge_repos: ["orbit/app"],
   tags: [{ name: "v1", commit: "aaaa111", message: "" }],
-  stashes: [{ index: 0, commit: "5a5h", message: "On main: wip", at: 0 }],
   fetched_at: null,
 };
 
@@ -219,20 +218,6 @@ describe("Forges module", () => {
     const selected = await screen.findByRole("option", { name: /Feature/, selected: true });
     expect(selected).toBeTruthy();
   });
-  it("reaches a stash and what it can do from the repo menu", async () => {
-    const calls: unknown[] = [];
-    mockGit({}, calls);
-    renderModule();
-    await pick("Repo actions", "On main: wip", "Stashes");
-    fireEvent.click(await screen.findByText("Apply and keep the stash"));
-    await waitFor(() =>
-      expect(calls).toContainEqual([
-        "git_stash",
-        { repo: "/r/orbit", action: { kind: "apply", index: 0, commit: "5a5h" } },
-      ]),
-    );
-  });
-
   it("opens the repo's CI/CD from its menu", async () => {
     const calls: unknown[] = [];
     mockGit({}, calls);

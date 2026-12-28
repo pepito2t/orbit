@@ -1,8 +1,7 @@
-//! Everything beyond staging and committing: branches, tags, stashes, discarding, search,
-//! comparing, blame, and the operations that can stop on conflicts (merge, rebase…).
+//! Everything beyond staging and committing: branches, tags, discarding, search,
+//! comparing, and the operations that can stop on conflicts (merge, revert).
 //! Every name or id reaches git only once validated: nothing can pass for an option.
 
-use std::collections::HashMap;
 use std::path::Path;
 
 use crate::{parse_diff, parse_log, Commit, FileDiff, GitError, Repo, LOG_FORMAT};
@@ -35,7 +34,8 @@ pub fn split_remote_branch<'a>(
     Ok((remote, branch))
 }
 
-/// A merge, rebase, cherry-pick or revert that stopped and waits for the user.
+/// An operation that stopped and waits for the user. Orbit starts merges and reverts; a rebase
+/// or cherry-pick comes from a terminal, and can still be continued or aborted here.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Operation {
     Merge,
@@ -58,27 +58,6 @@ pub struct Tag {
     /// The commit it points to (through the tag object for an annotated tag).
     pub commit: String,
     pub message: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Stash {
-    /// `n` in `stash@{n}`.
-    pub index: u32,
-    /// The stash's own commit: `n` moves when another stash is pushed or dropped.
-    pub commit: String,
-    pub message: String,
-    /// Unix seconds.
-    pub at: i64,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BlameLine {
-    pub commit: String,
-    pub author: String,
-    /// Unix seconds.
-    pub at: i64,
-    pub summary: String,
-    pub text: String,
 }
 
 /// A branch or tag name as `git check-ref-format --branch` would accept it; anything that
@@ -155,42 +134,6 @@ pub fn forge_host(url: &str) -> Option<String> {
     let host = authority.rsplit('@').next()?;
     let host = host.split(':').next()?;
     (!host.is_empty()).then(|| host.to_ascii_lowercase())
-}
-
-/// `git blame --porcelain`: each commit's details come once, on its first line group.
-pub fn parse_blame(output: &str) -> Vec<BlameLine> {
-    let mut details: HashMap<String, (String, i64, String)> = HashMap::new();
-    let mut current = String::new();
-    let mut lines = Vec::new();
-    for line in output.lines() {
-        if let Some(text) = line.strip_prefix('\t') {
-            let (author, at, summary) = details.get(&current).cloned().unwrap_or_default();
-            lines.push(BlameLine {
-                commit: current.clone(),
-                author,
-                at,
-                summary,
-                text: text.to_owned(),
-            });
-            continue;
-        }
-        let (key, value) = line.split_once(' ').unwrap_or((line, ""));
-        if key.len() >= 40 && key.chars().all(|c| c.is_ascii_hexdigit()) {
-            current = key.to_owned();
-            details.entry(current.clone()).or_default();
-            continue;
-        }
-        let Some(entry) = details.get_mut(&current) else {
-            continue;
-        };
-        match key {
-            "author" => entry.0 = value.to_owned(),
-            "author-time" => entry.1 = value.parse().unwrap_or_default(),
-            "summary" => entry.2 = value.to_owned(),
-            _ => {}
-        }
-    }
-    lines
 }
 
 impl Repo {
@@ -334,88 +277,6 @@ impl Repo {
         Ok(())
     }
 
-    pub fn stashes(&self) -> Result<Vec<Stash>, GitError> {
-        let output = self.git(&["stash", "list", "--format=%gd%x00%H%x00%ct%x00%gs"])?;
-        Ok(output
-            .lines()
-            .filter_map(|line| {
-                let mut parts = line.split('\0');
-                let index = parts
-                    .next()?
-                    .strip_prefix("stash@{")?
-                    .strip_suffix('}')?
-                    .parse()
-                    .ok()?;
-                let commit = parts.next()?.to_owned();
-                let at = parts.next()?.parse().unwrap_or_default();
-                Some(Stash {
-                    index,
-                    commit,
-                    at,
-                    message: parts.next().unwrap_or_default().to_owned(),
-                })
-            })
-            .collect())
-    }
-
-    /// Puts every change aside, untracked files included, leaving a clean work tree.
-    pub fn stash_push(&self, message: &str) -> Result<(), GitError> {
-        let message = format!("--message={}", message.trim());
-        let mut args = vec!["stash", "push", "--include-untracked", "--quiet"];
-        if message != "--message=" {
-            args.push(&message);
-        }
-        // Stash cleans untracked files through the `:/` magic pathspec, which literal mode breaks.
-        let env: Vec<(&str, &str)> = crate::GIT_ENV
-            .into_iter()
-            .filter(|(name, _)| *name != "GIT_LITERAL_PATHSPECS")
-            .collect();
-        crate::run(self.command(&args, &env), None, &[]).map(drop)
-    }
-
-    /// `pop`: also drops the stash, unless applying it hit conflicts.
-    pub fn stash_apply(&self, index: u32, commit: &str, pop: bool) -> Result<(), GitError> {
-        let name = self.stash_still_at(index, commit)?;
-        let action = if pop { "pop" } else { "apply" };
-        self.git(&["stash", action, "--quiet", &name]).map(drop)
-    }
-
-    pub fn stash_drop(&self, index: u32, commit: &str) -> Result<(), GitError> {
-        let name = self.stash_still_at(index, commit)?;
-        self.git(&["stash", "drop", "--quiet", &name]).map(drop)
-    }
-
-    /// `stash@{index}`, once checked to still be the stash the user picked.
-    fn stash_still_at(&self, index: u32, commit: &str) -> Result<String, GitError> {
-        let name = format!("stash@{{{index}}}");
-        let current = match self.git(&["rev-parse", "--verify", "--quiet", &name]) {
-            Ok(current) => current,
-            // No stash at that index any more.
-            Err(GitError::Failed { .. }) => String::new(),
-            Err(error) => return Err(error),
-        };
-        if current.trim() != commit {
-            return Err(GitError::Failed {
-                message: "The stashes changed in the meantime: pick it again.".into(),
-            });
-        }
-        Ok(name)
-    }
-
-    pub fn stash_diff(&self, index: u32) -> Result<Vec<FileDiff>, GitError> {
-        let name = format!("stash@{{{index}}}");
-        Ok(parse_diff(&self.git(&[
-            "stash",
-            "show",
-            "--patch",
-            "--include-untracked",
-            "--no-color",
-            "--no-ext-diff",
-            "--no-textconv",
-            &name,
-        ])?))
-    }
-
     /// Newest first.
     pub fn tags(&self) -> Result<Vec<Tag>, GitError> {
         let output = self.git(&[
@@ -523,32 +384,10 @@ impl Repo {
         ])?))
     }
 
-    /// Who last changed each line: in the work tree, or as of `commit`.
-    pub fn blame(&self, path: &str, commit: Option<&str>) -> Result<Vec<BlameLine>, GitError> {
-        let mut args = vec!["blame", "--porcelain", "--no-textconv"];
-        if let Some(commit) = commit {
-            check_id(commit)?;
-            args.push(commit);
-        }
-        args.extend(["--", path]);
-        Ok(parse_blame(&self.git(&args)?))
-    }
-
     /// Brings `branch` into the current one (a merge commit unless it fast-forwards).
     pub fn merge(&self, branch: &str) -> Result<Outcome, GitError> {
         check_name(branch)?;
         self.stoppable(&["merge", "--no-edit", branch])
-    }
-
-    /// Replays the current branch on top of `onto`.
-    pub fn rebase(&self, onto: &str) -> Result<Outcome, GitError> {
-        check_name(onto)?;
-        self.stoppable(&["rebase", onto])
-    }
-
-    pub fn cherry_pick(&self, commit: &str) -> Result<Outcome, GitError> {
-        check_id(commit)?;
-        self.stoppable(&["cherry-pick", commit])
     }
 
     pub fn revert(&self, commit: &str) -> Result<Outcome, GitError> {
@@ -734,23 +573,5 @@ mod tests {
         for bad in ["", "abc", "xyz1234", "-abc1234", "HEAD"] {
             assert!(!is_commit_id(bad), "{bad}");
         }
-    }
-
-    #[test]
-    fn reads_porcelain_blame() {
-        let a = "a".repeat(40);
-        let b = "b".repeat(40);
-        let output = format!(
-            "{a} 1 1 2\nauthor Camille\nauthor-time 1796600000\nsummary Premier\nfilename f\n\tun\n\
-{a} 2 2\n\tdeux\n{b} 3 3 1\nauthor Thomas\nauthor-time 1796700000\nsummary Second\nfilename f\n\ttrois\n"
-        );
-        let lines = parse_blame(&output);
-        assert_eq!(lines.len(), 3);
-        assert_eq!(
-            (lines[1].author.as_str(), lines[1].text.as_str()),
-            ("Camille", "deux")
-        );
-        assert_eq!(lines[2].summary, "Second");
-        assert_eq!(lines[2].at, 1_796_700_000);
     }
 }

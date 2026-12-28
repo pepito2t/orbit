@@ -578,15 +578,11 @@ export const commands = {
 	gitBranch: (repo: string, action: BranchAction_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("git_branch", { repo, action }, options),
 	/**  Throws away the work tree changes of these files (untracked ones are deleted). */
 	gitDiscard: (repo: string, files: string[], options?: InvokeOptions) => __TAURI_INVOKE<null>("git_discard", { repo, files }, options),
-	gitStash: (repo: string, action: StashAction, options?: InvokeOptions) => __TAURI_INVOKE<null>("git_stash", { repo, action }, options),
-	gitStashDiff: (repo: string, index: number, options?: InvokeOptions) => __TAURI_INVOKE<DiffView_Serialize[]>("git_stash_diff", { repo, index }, options),
 	gitTag: (repo: string, action: TagAction, options?: InvokeOptions) => __TAURI_INVOKE<null>("git_tag", { repo, action }, options),
 	/**  Commits whose message or author contains `query`, or whose id starts with it; no graph. */
 	gitSearch: (repo: string, query: string, options?: InvokeOptions) => __TAURI_INVOKE<CommitView[]>("git_search", { repo, query }, options),
 	/**  What changed from one commit to another. */
 	gitCompare: (repo: string, from: string, to: string, options?: InvokeOptions) => __TAURI_INVOKE<DiffView_Serialize[]>("git_compare", { repo, from, to }, options),
-	/**  Who last changed each line of `file`: in the work tree, or as of `commit`. */
-	gitBlame: (repo: string, file: string, commit: string | null, options?: InvokeOptions) => __TAURI_INVOKE<BlameLineView[]>("git_blame", { repo, file, commit }, options),
 	gitOperation: (repo: string, action: OperationAction, options?: InvokeOptions) => __TAURI_INVOKE<OutcomeView>("git_operation", { repo, action }, options),
 	gitRemote: (repo: string, action: RemoteAction, options?: InvokeOptions) => __TAURI_INVOKE<null>("git_remote", { repo, action }, options),
 	joinMeeting: (url: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("join_meeting", { url }, options),
@@ -874,15 +870,6 @@ export type BadgeStyles_Serialize = {
 	tasks: BadgeStyle,
 	forges: BadgeStyle,
 	agent: BadgeStyle,
-};
-
-export type BlameLineView = {
-	/**  Empty for a line not committed yet. */
-	short: string,
-	author: string,
-	at: number | null,
-	summary: string,
-	text: string,
 };
 
 export type Block = Block_Serialize | Block_Deserialize;
@@ -2875,9 +2862,7 @@ export type NotificationsEvent_Serialize = {
 /**  Operations that may stop on conflicts, and what to do once they have. */
 export type OperationAction = 
 /**  Into the current branch. */
-{ kind: "merge"; branch: string } | 
-/**  The current branch, on top of `onto`. */
-{ kind: "rebase"; onto: string } | { kind: "cherry_pick"; commit: string } | { kind: "revert"; commit: string } | { kind: "continue" } | { kind: "abort" } | 
+{ kind: "merge"; branch: string } | { kind: "revert"; commit: string } | { kind: "continue" } | { kind: "abort" } | 
 /**  `origin/feature`: removes the branch on the server, for everyone. */
 { kind: "delete_remote_branch"; name: string };
 
@@ -3138,7 +3123,6 @@ export type RefsView_Deserialize = {
 	/**  What the remotes point to on a forge (`owner/name`): the repo's PRs and issues. */
 	forge_repos: string[],
 	tags: TagView[],
-	stashes: StashView[],
 	/**  The last successful fetch or pull from Orbit, in Unix seconds. */
 	fetched_at?: number | null,
 };
@@ -3152,7 +3136,6 @@ export type RefsView_Serialize = {
 	/**  What the remotes point to on a forge (`owner/name`): the repo's PRs and issues. */
 	forge_repos: string[],
 	tags: TagView[],
-	stashes: StashView[],
 	/**  The last successful fetch or pull from Orbit, in Unix seconds. */
 	fetched_at: number | null,
 };
@@ -3393,18 +3376,6 @@ export type Skill = {
 export type SshKey = {
 	path: string,
 	loaded: boolean,
-};
-
-export type StashAction = 
-/**  Every change, untracked files included. */
-{ kind: "push"; message: string } | { kind: "apply"; index: number; commit: string } | { kind: "pop"; index: number; commit: string } | { kind: "drop"; index: number; commit: string };
-
-export type StashView = {
-	index: number,
-	/**  Sent back with an action: the index alone may point to another stash by then. */
-	commit: string,
-	message: string,
-	at: number | null,
 };
 
 export type StatusView = StatusView_Serialize | StatusView_Deserialize;

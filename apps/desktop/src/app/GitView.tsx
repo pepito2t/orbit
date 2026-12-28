@@ -22,9 +22,7 @@ import { GitHistory } from "./GitHistory";
 import { GitPipelines } from "./GitPipelines";
 import { GitRemoteDialog } from "./GitRemoteDialog";
 import { GitSshOverview } from "./GitSshOverview";
-import { GitStash } from "./GitStash";
 import {
-  type GitPlace,
   gitRepoIn,
   gitVersion,
   INBOX_HOME,
@@ -280,18 +278,6 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
                   <GitPipelines path={path} />
                 </RepoColumn>
               </Match>
-              <Match when={stashOf(place())} keyed>
-                {(stash) => (
-                  <RepoColumn title={stash.message} path={path} status={ready(status)}>
-                    <GitStash
-                      path={path}
-                      index={stash.index}
-                      commit={stash.commit}
-                      message={stash.message}
-                    />
-                  </RepoColumn>
-                )}
-              </Match>
             </Switch>
           </>
         )}
@@ -311,8 +297,6 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
     </section>
   );
 }
-
-const stashOf = (place: GitPlace) => (place.kind === "stash" ? place : false);
 
 /** A repo view without a header of its own: its title, the branch and the remote actions. */
 function RepoColumn(props: {

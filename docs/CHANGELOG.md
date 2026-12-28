@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **A simpler Git client.** Stash, blame, rebase and cherry-pick are gone: do them in your terminal or editor (ADR 0088). Stashes you already have stay in the repository (`git stash list`), and a rebase or cherry-pick stopped on a conflict can still be continued or aborted in Orbit.
 - Fix: mail purged by the server from Spam or Trash no longer comes back in Archive and search, and a sent reply draft no longer lingers in its conversation.
 - Fix: a mail whose send may have gone through (lost server answer) is no longer sent again automatically: Orbit asks you to look in Sent first.
 - Fix: a sent copy is filed in Sent once, a draft discarded while it was being saved leaves no copy on the server, and a moved mail without a Message-ID is not shown twice.

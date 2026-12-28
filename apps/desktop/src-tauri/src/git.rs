@@ -687,16 +687,6 @@ pub struct TagView {
 }
 
 #[derive(Debug, Serialize, specta::Type)]
-pub struct StashView {
-    pub index: u32,
-    /// Sent back with an action: the index alone may point to another stash by then.
-    pub commit: String,
-    pub message: String,
-    #[specta(type = f64)]
-    pub at: i64,
-}
-
-#[derive(Debug, Serialize, specta::Type)]
 pub struct RemoteView {
     pub name: String,
     /// Without a password or token it may hold.
@@ -726,7 +716,6 @@ pub struct RefsView {
     /// What the remotes point to on a forge (`owner/name`): the repo's PRs and issues.
     pub forge_repos: Vec<String>,
     pub tags: Vec<TagView>,
-    pub stashes: Vec<StashView>,
     /// The last successful fetch or pull from Orbit, in Unix seconds.
     #[specta(type = Option<f64>)]
     pub fetched_at: Option<i64>,
@@ -736,13 +725,8 @@ pub struct RefsView {
 #[specta::specta]
 pub async fn git_refs(store: State<'_, Store>, repo: String) -> Result<RefsView, CommandError> {
     let path = registered(&store, &repo).await?;
-    let (branches, urls, tags, stashes) = with_repo(path, |repo| {
-        Ok((
-            repo.branches()?,
-            repo.remote_urls()?,
-            repo.tags()?,
-            repo.stashes()?,
-        ))
+    let (branches, urls, tags) = with_repo(path, |repo| {
+        Ok((repo.branches()?, repo.remote_urls()?, repo.tags()?))
     })
     .await?;
     let fetched: HashMap<String, i64> = store.setting(FETCHED_SETTING).await?;
@@ -779,15 +763,6 @@ pub async fn git_refs(store: State<'_, Store>, repo: String) -> Result<RefsView,
                 name: tag.name,
                 commit: tag.commit,
                 message: tag.message,
-            })
-            .collect(),
-        stashes: stashes
-            .into_iter()
-            .map(|stash| StashView {
-                index: stash.index,
-                commit: stash.commit,
-                message: stash.message,
-                at: stash.at,
             })
             .collect(),
         fetched_at: fetched.get(&repo).copied(),
@@ -855,59 +830,6 @@ pub async fn git_discard(
 
 #[derive(Debug, Deserialize, specta::Type)]
 #[serde(tag = "kind", rename_all = "snake_case")]
-pub enum StashAction {
-    /// Every change, untracked files included.
-    Push {
-        message: String,
-    },
-    Apply {
-        index: u32,
-        commit: String,
-    },
-    Pop {
-        index: u32,
-        commit: String,
-    },
-    Drop {
-        index: u32,
-        commit: String,
-    },
-}
-
-#[tauri::command]
-#[specta::specta]
-pub async fn git_stash(
-    store: State<'_, Store>,
-    repo: String,
-    action: StashAction,
-) -> Result<(), CommandError> {
-    let path = registered(&store, &repo).await?;
-    with_repo(path, move |repo| match action {
-        StashAction::Push { message } => repo.stash_push(&message),
-        StashAction::Apply { index, commit } => repo.stash_apply(index, &commit, false),
-        StashAction::Pop { index, commit } => repo.stash_apply(index, &commit, true),
-        StashAction::Drop { index, commit } => repo.stash_drop(index, &commit),
-    })
-    .await
-}
-
-#[tauri::command]
-#[specta::specta]
-pub async fn git_stash_diff(
-    store: State<'_, Store>,
-    repo: String,
-    index: u32,
-) -> Result<Vec<DiffView>, CommandError> {
-    let path = registered(&store, &repo).await?;
-    Ok(with_repo(path, move |repo| repo.stash_diff(index))
-        .await?
-        .into_iter()
-        .map(diff_view)
-        .collect())
-}
-
-#[derive(Debug, Deserialize, specta::Type)]
-#[serde(tag = "kind", rename_all = "snake_case")]
 pub enum TagAction {
     /// With a message, an annotated tag.
     Create {
@@ -956,49 +878,6 @@ pub async fn git_compare(
         .collect())
 }
 
-#[derive(Debug, Serialize, specta::Type)]
-pub struct BlameLineView {
-    /// Empty for a line not committed yet.
-    pub short: String,
-    pub author: String,
-    #[specta(type = f64)]
-    pub at: i64,
-    pub summary: String,
-    pub text: String,
-}
-
-/// Who last changed each line of `file`: in the work tree, or as of `commit`.
-#[tauri::command]
-#[specta::specta]
-pub async fn git_blame(
-    store: State<'_, Store>,
-    repo: String,
-    file: String,
-    commit: Option<String>,
-) -> Result<Vec<BlameLineView>, CommandError> {
-    let path = registered(&store, &repo).await?;
-    if !is_inside(&file) {
-        return Err(CommandError::invalid("Path outside the repository."));
-    }
-    Ok(
-        with_repo(path, move |repo| repo.blame(&file, commit.as_deref()))
-            .await?
-            .into_iter()
-            .map(|line| BlameLineView {
-                short: if line.commit.chars().all(|c| c == '0') {
-                    String::new()
-                } else {
-                    line.commit.chars().take(7).collect()
-                },
-                author: line.author,
-                at: line.at,
-                summary: line.summary,
-                text: line.text.trim_end_matches('\r').to_owned(),
-            })
-            .collect(),
-    )
-}
-
 /// Operations that may stop on conflicts, and what to do once they have.
 #[derive(Debug, Deserialize, specta::Type)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -1006,13 +885,6 @@ pub enum OperationAction {
     /// Into the current branch.
     Merge {
         branch: String,
-    },
-    /// The current branch, on top of `onto`.
-    Rebase {
-        onto: String,
-    },
-    CherryPick {
-        commit: String,
     },
     Revert {
         commit: String,
@@ -1043,8 +915,6 @@ pub async fn git_operation(
     let path = registered(&store, &repo).await?;
     let outcome = with_repo(path, move |repo| match action {
         OperationAction::Merge { branch } => repo.merge(&branch),
-        OperationAction::Rebase { onto } => repo.rebase(&onto),
-        OperationAction::CherryPick { commit } => repo.cherry_pick(&commit),
         OperationAction::Revert { commit } => repo.revert(&commit),
         OperationAction::Continue => repo.continue_operation(),
         OperationAction::Abort => repo.abort_operation().map(|()| Outcome::Done),
