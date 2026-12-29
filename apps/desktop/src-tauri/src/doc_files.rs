@@ -145,7 +145,6 @@ async fn existing_file(
 ) -> Result<PathBuf, CommandError> {
     let folder = folder_of(store, root, id).await?;
     let file = attachment_file(&folder, link).ok_or(CommandError::NotFound)?;
-    // Files are not synced: a doc opened on another device links to files it lacks.
     if tokio::fs::metadata(&file).await.is_err() {
         return Err(CommandError::NotFound);
     }

@@ -144,7 +144,7 @@ export function DocEditor(props: DocEditorProps): JSX.Element {
   };
 
   /**
-   * A newer version of an Orbit doc (another device, through sync): merged into the open
+   * A newer version of an Orbit doc (an edit of its file, merged by the renderer): merged into the open
    * CRDT, so text typed here and not yet saved stays. Returns false when it cannot be
    * merged (no snapshot: Markdown written by Claude), and the caller reloads instead.
    */
@@ -166,7 +166,7 @@ export function DocEditor(props: DocEditorProps): JSX.Element {
   };
 
   /**
-   * Text written elsewhere (Obsidian, Claude, another device). Never drops text typed here and
+   * Text written elsewhere (Obsidian, Claude). Never drops text typed here and
    * not saved yet: it is merged, kept when only the version moved, or left for the user to pick.
    */
   const receive = async (payload: DocPayload_Serialize, retrySave: boolean) => {
@@ -432,7 +432,7 @@ export function DocEditor(props: DocEditorProps): JSX.Element {
       showVaultText(props.payload.markdown, vault.modified_ms);
     } else if (!props.payload.snapshot) {
       // Markdown without a current snapshot (imported, or written by Claude) is recorded as an
-      // edit on top of the previous history if any, so other devices merge it without duplicates.
+      // edit on top of the previous history if any.
       editor.commands.setContent(props.payload.markdown, {
         contentType: "markdown",
         emitUpdate: false,

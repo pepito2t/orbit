@@ -26,13 +26,11 @@ impl SqliteVaults {
         row.map(into_vault).transpose()
     }
 
-    /// Stops using the notes folder. Unlike `remove`, its docs stay: they are Orbit's docs and
-    /// sync as blocks, so deleting them would delete them on every device. Only their bindings
-    /// to files go, and its other files are fetched whole again if a notes folder comes back.
+    /// Stops using the notes folder. Unlike `remove`, its docs stay: they are Orbit's docs. Only
+    /// their bindings to files go.
     pub async fn forget_notes_folder(&self) -> Result<(), StoreError> {
         let mut transaction = crate::begin_write(&self.pool).await?;
         for statement in [
-            "DELETE FROM vault_sync_base WHERE vault IN (SELECT name FROM vaults WHERE notes = 1)",
             "DELETE FROM vault_files WHERE vault_id IN (SELECT id FROM vaults WHERE notes = 1)",
             "DELETE FROM vaults WHERE notes = 1",
         ] {
@@ -216,13 +214,6 @@ impl VaultRepository for SqliteVaults {
 
     async fn remove(&self, id: Uuid) -> Result<(), StoreError> {
         let mut transaction = crate::begin_write(&self.pool).await?;
-        // Added again later, it is fetched whole again: the cursor is past what changed meanwhile.
-        sqlx::query(
-            "DELETE FROM vault_sync_base WHERE vault = (SELECT name FROM vaults WHERE id = ?)",
-        )
-        .bind(id.to_string())
-        .execute(&mut *transaction)
-        .await?;
         sqlx::query(
             "DELETE FROM blocks WHERE id IN (SELECT block_id FROM vault_files WHERE vault_id = ?)",
         )

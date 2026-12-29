@@ -3,7 +3,6 @@ use orbit_core::{DocContent, Link, Uuid, VaultFile};
 use sqlx::SqlitePool;
 
 use crate::codec::{from_millis, ids_json, parse_uuid, to_millis};
-use crate::sync::quiet;
 use crate::StoreError;
 
 /// A doc's body as the app's renderer needs it (ADR 0026).
@@ -13,16 +12,14 @@ pub struct DocToRender {
     pub snapshot: Option<Vec<u8>>,
     pub base_snapshot: Option<Vec<u8>>,
     pub markdown: String,
-    /// `markdown` was not rendered here from `snapshot`.
+    /// `markdown` was not rendered from `snapshot`: only on docs merged by the sync Orbit used
+    /// to have (ADR 0094).
     pub stale: bool,
     /// The doc's file, edited elsewhere, not merged yet.
     pub file_edit: Option<String>,
     /// The version this device last wrote the file from, or merged an edit of it into (JSON
     /// frontiers).
     pub file_frontiers: Option<String>,
-    /// The file's `orbit-version` line when `file_edit` was read: the version its text was
-    /// written from, maybe on another device.
-    pub file_version: Option<String>,
     /// Save time in ms: the version a render is based on.
     pub updated_at: i64,
 }
@@ -36,7 +33,6 @@ struct RenderRow {
     markdown_stale: bool,
     file_edit: Option<String>,
     file_frontiers: Option<String>,
-    file_version: Option<String>,
     updated_at: i64,
 }
 
@@ -52,7 +48,6 @@ impl TryFrom<RenderRow> for DocToRender {
             stale: row.markdown_stale,
             file_edit: row.file_edit,
             file_frontiers: row.file_frontiers,
-            file_version: row.file_version,
             updated_at: row.updated_at,
         })
     }
@@ -95,9 +90,7 @@ impl SqliteDocs {
         Ok(row.and_then(|(snapshot,)| snapshot))
     }
 
-    /// Doc blocks that are not a file yet, oldest id first (the same order on every device, so
-    /// two devices give the same doc the same file name). Left out: archived docs, and docs
-    /// whose Markdown was not rendered here (until the app renders it).
+    /// Doc blocks that are not a file yet, oldest id first. Left out: archived docs, and docs whose Markdown was not rendered here (until the app renders it).
     pub async fn docs_without_file(&self) -> Result<Vec<Uuid>, StoreError> {
         let rows: Vec<(String,)> = sqlx::query_as(
             "SELECT b.id FROM blocks b
@@ -123,7 +116,7 @@ impl SqliteDocs {
     ) -> Result<Vec<DocToRender>, StoreError> {
         let rows: Vec<RenderRow> = sqlx::query_as(
             "SELECT d.block_id, d.snapshot, d.base_snapshot, d.markdown, d.markdown_stale,
-                    d.file_edit, d.file_frontiers, d.file_version, d.updated_at
+                    d.file_edit, d.file_frontiers, d.updated_at
              FROM doc_contents d
              JOIN blocks b ON b.id = d.block_id
              LEFT JOIN vault_files f ON f.block_id = d.block_id
@@ -146,7 +139,7 @@ impl SqliteDocs {
     pub async fn render_state(&self, block: Uuid) -> Result<Option<DocToRender>, StoreError> {
         let row: Option<RenderRow> = sqlx::query_as(
             "SELECT block_id, snapshot, base_snapshot, markdown, markdown_stale, file_edit,
-                    file_frontiers, file_version, updated_at
+                    file_frontiers, updated_at
              FROM doc_contents WHERE block_id = ?",
         )
         .bind(block.to_string())
@@ -155,8 +148,8 @@ impl SqliteDocs {
         row.map(DocToRender::try_from).transpose()
     }
 
-    /// The app rendered the snapshot as `markdown`. Derived here, so not sent to other devices
-    /// (each renders its own), and the save time stays: an open editor is not disturbed.
+    /// The app rendered the snapshot as `markdown`. The save time stays: an open editor is
+    /// not disturbed.
     pub async fn set_rendered(
         &self,
         block: Uuid,
@@ -164,21 +157,19 @@ impl SqliteDocs {
         links: &[Link],
     ) -> Result<(), StoreError> {
         let mut transaction = crate::begin_write(&self.pool).await?;
-        quiet(&mut transaction, true).await?;
         sqlx::query("UPDATE doc_contents SET markdown = ?, markdown_stale = 0 WHERE block_id = ?")
             .bind(markdown)
             .bind(block.to_string())
             .execute(&mut *transaction)
             .await?;
         write_links(&mut transaction, block, links).await?;
-        quiet(&mut transaction, false).await?;
         transaction.commit().await?;
         Ok(())
     }
 
     /// Records the file body edited elsewhere (`None`: merged or dropped). Device-local state.
     pub async fn set_file_edit(&self, block: Uuid, body: Option<&str>) -> Result<(), StoreError> {
-        self.update_quietly(
+        self.set_text(
             "UPDATE doc_contents SET file_edit = ? WHERE block_id = ?",
             body,
             block,
@@ -191,13 +182,13 @@ impl SqliteDocs {
     /// seen. Taken only while the time Orbit recorded is still `read_from`; otherwise Orbit wrote
     /// the file since the scan read it, nothing changes, and false is returned (the next scan
     /// reads the file again).
-    /// `file_edit`: the body waiting to be merged (`None`: the file says what the doc says), with
-    /// the file's `orbit-version`. `markdown_only`: the new body of a doc without a CRDT yet.
+    /// `file_edit`: the body waiting to be merged (`None`: the file says what the doc says).
+    /// `markdown_only`: the new body of a doc without a CRDT yet.
     pub async fn take_file(
         &self,
         file: &VaultFile,
         read_from: i64,
-        file_edit: Option<(&str, Option<&str>)>,
+        file_edit: Option<&str>,
         markdown_only: Option<(&DocContent, &[Link])>,
     ) -> Result<bool, StoreError> {
         let mut transaction = crate::begin_write(&self.pool).await?;
@@ -216,22 +207,18 @@ impl SqliteDocs {
         if let Some((content, links)) = markdown_only {
             upsert(&mut transaction, content, links).await?;
         }
-        let (body, version) = file_edit.unzip();
-        quiet(&mut transaction, true).await?;
-        sqlx::query("UPDATE doc_contents SET file_edit = ?, file_version = ? WHERE block_id = ?")
-            .bind(body)
-            .bind(version.flatten())
+        sqlx::query("UPDATE doc_contents SET file_edit = ? WHERE block_id = ?")
+            .bind(file_edit)
             .bind(file.block_id.to_string())
             .execute(&mut *transaction)
             .await?;
-        quiet(&mut transaction, false).await?;
         transaction.commit().await?;
         Ok(true)
     }
 
     /// Clears the file edit if it is still `body` (a newer one may have arrived meanwhile).
     pub async fn clear_file_edit(&self, block: Uuid, body: &str) -> Result<(), StoreError> {
-        self.update_quietly(
+        self.set_text(
             "UPDATE doc_contents SET file_edit = NULL WHERE file_edit = ? AND block_id = ?",
             Some(body),
             block,
@@ -245,7 +232,7 @@ impl SqliteDocs {
         block: Uuid,
         frontiers: Option<&str>,
     ) -> Result<(), StoreError> {
-        self.update_quietly(
+        self.set_text(
             "UPDATE doc_contents SET file_frontiers = ? WHERE block_id = ?",
             frontiers,
             block,
@@ -253,27 +240,23 @@ impl SqliteDocs {
         .await
     }
 
-    async fn update_quietly(
+    async fn set_text(
         &self,
         statement: &str,
         value: Option<&str>,
         block: Uuid,
     ) -> Result<(), StoreError> {
-        let mut transaction = crate::begin_write(&self.pool).await?;
-        quiet(&mut transaction, true).await?;
         sqlx::query(sqlx::AssertSqlSafe(statement))
             .bind(value)
             .bind(block.to_string())
-            .execute(&mut *transaction)
+            .execute(&self.pool)
             .await?;
-        quiet(&mut transaction, false).await?;
-        transaction.commit().await?;
         Ok(())
     }
 
     /// Saves only over the version the editor started from: `expected` is the save time in ms
     /// it read, `None` for a doc without a body yet. False, and nothing written, when another
-    /// write (a sync, Claude) got there first.
+    /// write (Claude) got there first.
     pub async fn save_if_version(
         &self,
         content: &DocContent,

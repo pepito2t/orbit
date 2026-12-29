@@ -77,51 +77,12 @@ function parseFrontiers(json: string | null): Frontiers | null {
   }
 }
 
-/** A file's `orbit-version` line (`counter@peer,…`), as Loro frontiers. */
-function parseVersion(line: string | null): Frontiers | null {
-  if (!line) return null;
-  const ids: Frontiers = [];
-  for (const id of line.split(",")) {
-    const match = /^(\d+)@(\d+)$/.exec(id.trim());
-    if (!match) return null;
-    ids.push({ peer: match[2] as `${number}`, counter: Number(match[1]) });
-  }
-  return ids;
-}
-
-const knows = (doc: LoroDoc, frontiers: Frontiers) => {
-  const version = doc.oplogVersion();
-  return frontiers.every(({ peer, counter }) => (version.get(peer) ?? 0) > counter);
-};
-
-/** Whether version `a` has everything version `b` has. */
-const includes = (doc: LoroDoc, a: Frontiers, b: Frontiers) =>
-  knows(doc, a) && (doc.cmpFrontiers(a, b) ?? -1) >= 0;
-
-const sameText = (rendered: Rendered | null, markdown: string) =>
-  rendered?.markdown.trimEnd() === markdown.trimEnd();
-
 /**
- * An edit made to the doc's file elsewhere, merged as an edit on the version the file was
- * written from: changes made meanwhile on other devices stay (ADR 0026). That version is the
- * file's `orbit-version` line, or the later one this device recorded for the file (an edit
- * merged without rewriting the file leaves the line behind). A file without the line is an edit
- * on the recorded version. `null`: wait until this device has the file's version.
+ * An edit made to the doc's file elsewhere, merged as an edit on the version Orbit recorded for
+ * the file, so what was typed in Orbit meanwhile stays (ADR 0026).
  */
-function mergeFileEdit(doc: LoroDoc, fileEdit: string, item: DocRender) {
+function mergeFileEdit(doc: LoroDoc, fileEdit: string, base: Frontiers | null) {
   const before = doc.frontiers();
-  const written = parseVersion(item.file_version);
-  const recorded = parseFrontiers(item.file_frontiers);
-  if (written) {
-    // Written on a device whose edits have not arrived yet: they come as CRDT edits too, and
-    // taking the file now would apply them twice.
-    if (!knows(doc, written)) return null;
-    // That version as Orbit wrote it (a copy, maybe older): nothing to merge.
-    if (sameText(renderDoc(doc.forkAt(written)), fileEdit)) {
-      return { changed: false, alone: sameFrontiers(before, written) };
-    }
-  }
-  const base = written && !(recorded && includes(doc, recorded, written)) ? written : recorded;
   let fork: LoroDoc;
   try {
     fork = base ? doc.forkAt(base) : doc.fork();
@@ -157,8 +118,8 @@ export function renderItem(item: DocRender): RenderResult {
   }
   const doc = LoroDoc.fromSnapshot(new Uint8Array(item.snapshot));
   if (item.file_edit !== null) {
-    const merged = mergeFileEdit(doc, item.file_edit, item);
-    if (merged === null || merged === "lossy") return merged;
+    const merged = mergeFileEdit(doc, item.file_edit, parseFrontiers(item.file_frontiers));
+    if (merged === "lossy") return merged;
     const rendered = renderDoc(doc);
     if (!rendered) return null;
     return {

@@ -22,7 +22,7 @@ const FILE_NAME: &str = "settings.json";
 const DEBOUNCE: Duration = Duration::from_millis(300);
 
 /// The `app_settings` keys that live in the file instead, and where (ADR 0042).
-const FILE_KEYS: &[(&str, &str)] = &[("notifications", "/notifications"), ("sync", "/sync")];
+const FILE_KEYS: &[(&str, &str)] = &[("notifications", "/notifications")];
 
 fn file_pointer(key: &str) -> Option<&'static str> {
     FILE_KEYS
@@ -490,7 +490,7 @@ mod tests {
             json!({ "ai": { "providers": [{ "id": "x" }] } })
         );
         std::fs::write(&file.path, "{ oops").unwrap();
-        assert!(file.set_at("/sync", json!({ "url": null })).is_err());
+        assert!(file.set_at("/language", json!("en")).is_err());
         assert_eq!(std::fs::read_to_string(&file.path).unwrap(), "{ oops");
         std::fs::remove_dir_all(dir).ok();
     }
@@ -522,39 +522,45 @@ mod tests {
         use orbit_store::SettingsSource;
         let dir = scratch();
         let store = orbit_store::Store::in_memory().await.unwrap();
-        store
-            .set_setting("sync", &json!({ "url": "https://sync.example" }))
-            .await
-            .unwrap();
         store.set_setting("git_repos", &json!(["a"])).await.unwrap();
-        let file = Arc::new(SettingsFile::open(
-            &dir,
-            &json!({ "notifications": { "rules": [] } }),
-        ));
         store
             .set_setting("notifications", &json!({ "rules": ["old"] }))
             .await
             .unwrap();
+        let file = Arc::new(SettingsFile::open(&dir, &json!({})));
         file.adopt_database_values(&store).await;
-        // A value already in the file wins over the database's.
         assert_eq!(
             file.value(),
-            json!({ "notifications": { "rules": [] }, "sync": { "url": "https://sync.example" } })
+            json!({ "notifications": { "rules": ["old"] } })
         );
-        assert_eq!(store.setting::<Value>("sync").await.unwrap(), Value::Null);
+        assert_eq!(
+            store.setting::<Value>("notifications").await.unwrap(),
+            Value::Null
+        );
         assert_eq!(
             store.setting::<Value>("git_repos").await.unwrap(),
             json!(["a"])
         );
 
+        // A value already in the file wins over the database's.
+        store
+            .set_setting("notifications", &json!({ "rules": ["older"] }))
+            .await
+            .unwrap();
+        file.adopt_database_values(&store).await;
+        assert_eq!(
+            file.value(),
+            json!({ "notifications": { "rules": ["old"] } })
+        );
+
         let store = store.with_settings_source(file.clone());
         store
-            .set_setting("sync", &json!({ "url": "https://other.example" }))
+            .set_setting("notifications", &json!({ "rules": [] }))
             .await
             .unwrap();
         assert_eq!(
-            file.get("sync"),
-            Some(Some(json!({ "url": "https://other.example" })))
+            file.get("notifications"),
+            Some(Some(json!({ "rules": [] })))
         );
         assert_eq!(file.get("git_repos"), None);
         std::fs::remove_dir_all(dir).ok();

@@ -89,7 +89,7 @@ export function App(): JSX.Element {
     window.addEventListener("keydown", onKeyDown);
     document.addEventListener(RESTORE_FOCUS_EVENT, onRestoreFocus);
     // A vault note changed on disk: refresh lists, pills and open notes. Doc files edited
-    // elsewhere and docs from other devices are rendered into the notes folder.
+    // elsewhere are merged into their docs.
     void renderPendingDocs();
     keepListening(
       "workspace changes",

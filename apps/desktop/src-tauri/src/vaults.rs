@@ -534,7 +534,7 @@ pub async fn vault_trees(store: State<'_, Store>) -> Result<Vec<VaultTree>, Comm
     Ok(trees)
 }
 
-/// Other devices recognise a vault by its name: two with one name would mix their notes.
+/// Two vaults with one name could not be told apart in the Notes tree.
 fn name_taken(vaults: &[Vault], name: &str) -> bool {
     vaults
         .iter()
@@ -710,7 +710,7 @@ mod tests {
         assert!(!name_taken(&vaults, "Work"));
         assert!(
             !name_taken(&vaults, "orbit/notes"),
-            "the notes folder never syncs by name"
+            "the notes folder is shown as Orbit's own"
         );
     }
 

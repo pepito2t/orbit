@@ -1,12 +1,11 @@
 //! Files of a vault that are no docs (`.base`, `.csv`, ADR 0065): listed in the tree, opened
 //! outside Orbit. The folder is their only record.
 
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use orbit_core::ports::VaultRepository;
 use orbit_core::{FileKind, Uuid};
 use orbit_store::Store;
-use orbit_sync::safe_rel_path;
 use tauri::{AppHandle, State};
 
 use crate::error::CommandError;
@@ -22,10 +21,32 @@ async fn vault_root(store: &Store, vault: Uuid) -> Result<PathBuf, CommandError>
     crate::remote_folders::local_root(&vault)
 }
 
+/// The path inside the vault, if it is safe: relative, no `..`, no hidden part, a
+/// plain file kind. The page names the path, so it is checked before anything is opened.
+fn safe_rel_path(path: &str) -> Option<PathBuf> {
+    if path.is_empty()
+        || path.len() > 1024
+        || !FileKind::of(path).is_some_and(|kind| FileKind::PLAIN.contains(&kind))
+        || path.contains(['\\', '\0', ':'])
+    {
+        return None;
+    }
+    let mut out = PathBuf::new();
+    for part in path.split('/') {
+        if part.is_empty() || part == "." || part == ".." || part.starts_with('.') {
+            return None;
+        }
+        out.push(part);
+    }
+    out.components()
+        .all(|component| matches!(component, Component::Normal(_)))
+        .then_some(out)
+}
+
 /// The file `rel_path` of `root`, if it is a plain file kind and stays inside the folder once
 /// symlinks are resolved: the page never names a file outside the vault.
 fn inside(root: &Path, rel_path: &str) -> Result<PathBuf, CommandError> {
-    let rel = safe_rel_path(rel_path, &FileKind::PLAIN).ok_or(CommandError::NotFound)?;
+    let rel = safe_rel_path(rel_path).ok_or(CommandError::NotFound)?;
     let path = root.join(rel);
     let real_root = std::fs::canonicalize(root)?;
     let real_parent = path
@@ -81,7 +102,16 @@ mod tests {
             inside(&root, "Projets/Budget.csv").unwrap(),
             root.join("Projets/Budget.csv")
         );
-        for path in ["Plan.md", "../x.base", ".obsidian/x.base", "/etc/x.csv"] {
+        for path in [
+            "",
+            "Plan.md",
+            "../x.base",
+            ".obsidian/x.base",
+            "/etc/x.csv",
+            "C:/x.csv",
+            "a\\..\\x.csv",
+            "a//b.csv",
+        ] {
             assert!(inside(&root, path).is_err(), "{path}");
         }
         #[cfg(unix)]

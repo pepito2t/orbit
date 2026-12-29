@@ -788,7 +788,7 @@ const SHOTS: Shot[] = [
     prepare: async (page) => {
       await visible(page.getByRole("listbox", { name: "Home" }));
       await openSettings(page, "Orbit account");
-      await visible(page.getByText("Sync between devices").first());
+      await visible(page.getByText(/Your identity in Orbit/).first());
     },
     crops: [{ name: "dialog", target: (page) => page.getByRole("dialog"), margin: 0 }],
   },

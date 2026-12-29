@@ -34,18 +34,22 @@ async fn count(pool: &SqlitePool, table: &str) -> i64 {
     n
 }
 
-/// A workspace stopped at migration 13, with data in every table hanging off `blocks`.
-async fn populated_v13(path: &Path) {
-    let pool = raw(path).await;
+async fn migrate_to(pool: &SqlitePool, version: i64) {
     let mut migrator = sqlx::migrate!("./migrations");
     let all: Vec<_> = migrator
         .migrations
         .iter()
-        .filter(|m| m.version <= 13)
+        .filter(|m| m.version <= version)
         .cloned()
         .collect();
     migrator.migrations = std::borrow::Cow::Owned(all);
-    migrator.run(&pool).await.unwrap();
+    migrator.run(pool).await.unwrap();
+}
+
+/// A workspace stopped at migration 13, with data in every table hanging off `blocks`.
+async fn populated_v13(path: &Path) {
+    let pool = raw(path).await;
+    migrate_to(&pool, 13).await;
     for statement in [
         "INSERT INTO blocks (id, kind, title, search_title, created_at, updated_at) VALUES
             ('b1', 'task', 'Livrer', 'livrer', 1, 1), ('b2', 'doc', 'Plan', 'plan', 1, 2)",
@@ -89,7 +93,9 @@ async fn rebuilding_blocks_keeps_every_row_link_and_trigger() {
     for table in CHILDREN {
         counts.push(count(&before, table).await);
     }
-    let schema_before = schema_of_blocks(&before).await;
+    let mut schema_before = schema_of_blocks(&before).await;
+    // Migration 51 drops the triggers of the former sync.
+    schema_before.retain(|(_, name)| !name.ends_with("_synced"));
     before.close().await;
 
     let store = Store::open(&path).await.unwrap();
@@ -125,16 +131,12 @@ async fn rebuilding_blocks_keeps_every_row_link_and_trigger() {
         .unwrap();
     assert!(!sql.contains("CHECK"));
 
-    // Writes still reach the change counter, the search queue and the sync outbox.
+    // Writes still reach the change counter, and the search queue.
     let (version,): (i64,) = sqlx::query_as("SELECT version FROM change_counter")
         .fetch_one(&after)
         .await
         .unwrap();
     sqlx::query("DELETE FROM index_queue")
-        .execute(&after)
-        .await
-        .unwrap();
-    sqlx::query("DELETE FROM sync_outbox")
         .execute(&after)
         .await
         .unwrap();
@@ -148,7 +150,6 @@ async fn rebuilding_blocks_keeps_every_row_link_and_trigger() {
         .unwrap();
     assert!(bumped > version);
     assert_eq!(count(&after, "index_queue").await, 1);
-    assert_eq!(count(&after, "sync_outbox").await, 1);
     // A new kind is accepted; deleting a block still cascades to its children.
     sqlx::query("INSERT INTO blocks (id, kind, title, created_at, updated_at) VALUES ('b3', 'pull_request', 'PR', 1, 1)")
         .execute(&after)
@@ -160,6 +161,47 @@ async fn rebuilding_blocks_keeps_every_row_link_and_trigger() {
         .unwrap();
     assert_eq!(count(&after, "properties").await, 0);
     assert_eq!(count(&after, "links").await, 0);
+    std::fs::remove_dir_all(path.parent().unwrap()).ok();
+}
+
+#[tokio::test]
+async fn dropping_the_former_sync_keeps_the_workspace() {
+    let path = temp_db();
+    populated_v13(&path).await;
+    let before = raw(&path).await;
+    migrate_to(&before, 50).await;
+    sqlx::query("UPDATE blocks SET title = 'Livrer v2' WHERE id = 'b1'")
+        .execute(&before)
+        .await
+        .unwrap();
+    assert!(count(&before, "sync_outbox").await > 0);
+    let mut counts = Vec::new();
+    for table in CHILDREN {
+        counts.push(count(&before, table).await);
+    }
+    before.close().await;
+
+    drop(Store::open(&path).await.unwrap());
+
+    let after = raw(&path).await;
+    for (table, expected) in CHILDREN.iter().zip(&counts) {
+        assert_eq!(count(&after, table).await, *expected, "{table}");
+    }
+    let left: Vec<(String,)> = sqlx::query_as(
+        "SELECT name FROM sqlite_master WHERE name GLOB 'sync_*' OR name GLOB '*_synced'
+            OR name = 'vault_sync_base'",
+    )
+    .fetch_all(&after)
+    .await
+    .unwrap();
+    assert!(left.is_empty(), "{left:?}");
+    for statement in [
+        "UPDATE blocks SET title = 'Livrer v3' WHERE id = 'b1'",
+        "UPDATE doc_contents SET markdown = 'Plan v2' WHERE block_id = 'b2'",
+        "DELETE FROM block_tags WHERE block_id = 'b1'",
+    ] {
+        sqlx::query(statement).execute(&after).await.unwrap();
+    }
     std::fs::remove_dir_all(path.parent().unwrap()).ok();
 }
 

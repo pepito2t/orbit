@@ -1,6 +1,5 @@
 //! The Orbit account: who uses this app, signed in with GitHub. Required before anything
-//! else; kept locally afterwards so the app works offline. The sync server (Phase 3) will
-//! receive this identity to find or create the user's row.
+//! else; kept locally afterwards so the app works offline.
 
 use std::sync::Mutex;
 
@@ -10,15 +9,14 @@ use tauri::{AppHandle, State};
 use tauri_plugin_opener::OpenerExt;
 use tokio::sync::Notify;
 
-use crate::device_flow::{self, DeviceCode, DeviceFlowError, Endpoints, Granted};
+use crate::device_flow::{self, DeviceCode, DeviceFlowError, Endpoints};
 use crate::error::CommandError;
-use crate::github_token::Credential;
 use crate::mail::MailSecrets;
 
 const USER_SETTING: &str = "orbit_user";
 const CLIENT_SETTING: &str = "github_client";
-/// The Orbit account's GitHub token in the keychain.
-pub(crate) const TOKEN_KEY: &str = "github:token";
+/// The GitHub token earlier versions kept in the keychain; signing out still removes it.
+const TOKEN_KEY: &str = "github:token";
 
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 pub struct OrbitUser {
@@ -80,12 +78,12 @@ impl DeviceSignIn {
         Ok(code)
     }
 
-    /// Waits for approval on github.com and returns the tokens.
+    /// Waits for approval on github.com and returns the token.
     pub(crate) async fn wait_token(
         &self,
         endpoints: &Endpoints,
         client_id: &str,
-    ) -> Result<Granted, CommandError> {
+    ) -> Result<String, CommandError> {
         let code = self
             .pending
             .lock()
@@ -231,34 +229,26 @@ pub async fn start_github_sign_in(
         .await
 }
 
-/// Waits for approval on github.com, then stores the token (keychain) and the user.
+/// Waits for approval on github.com, reads the profile and stores it. The token is not
+/// kept: nothing asks GitHub again.
 #[tauri::command]
 #[specta::specta]
 pub async fn finish_github_sign_in(
     store: State<'_, Store>,
-    secrets: State<'_, MailSecrets>,
     github_state: State<'_, DeviceSignIn>,
 ) -> Result<OrbitUser, CommandError> {
     let client_id = client_id(&store)
         .await?
         .ok_or_else(|| CommandError::invalid("GitHub Client ID missing."))?;
     let endpoints = Endpoints::github();
-    let granted = github_state.wait_token(&endpoints, &client_id).await?;
-    let expires_in = granted.expires_in;
-    // Kept with its refresh token when it expires, so sync renews it (`github_token`).
-    let credential = Credential::granted(granted, &client_id);
-    let profile = device_flow::fetch_user(&endpoints, credential.access())
+    let token = github_state.wait_token(&endpoints, &client_id).await?;
+    let profile = device_flow::fetch_user(&endpoints, &token)
         .await
         .map_err(sign_in_error)?;
     let avatar = match &profile.avatar_url {
         Some(url) => crate::google::picture_data(url).await,
         None => None,
     };
-    let stored = credential.encode().map_err(CommandError::internal)?;
-    secrets
-        .0
-        .set(TOKEN_KEY, &stored)
-        .map_err(CommandError::internal)?;
     let user = OrbitUser {
         github_id: profile.id,
         login: profile.login,
@@ -267,7 +257,7 @@ pub async fn finish_github_sign_in(
         avatar,
     };
     store.set_setting(USER_SETTING, &Some(&user)).await?;
-    tracing::info!(login = %user.login, ?expires_in, "signed in with GitHub");
+    tracing::info!(login = %user.login, "signed in with GitHub");
     Ok(user)
 }
 
@@ -286,9 +276,7 @@ pub async fn cancel_github_sign_in(
 pub async fn sign_out(
     store: State<'_, Store>,
     secrets: State<'_, MailSecrets>,
-    sync_state: State<'_, crate::sync::SyncState>,
 ) -> Result<(), CommandError> {
-    crate::sync::sign_out(&store, secrets.0.as_ref(), &sync_state).await;
     secrets
         .0
         .delete(TOKEN_KEY)

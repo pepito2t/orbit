@@ -6,8 +6,7 @@ let again = false;
 
 /**
  * Renders the docs the store lists (ADR 0026): builds the CRDT of Markdown-only docs, merges
- * edits made to doc files elsewhere, and renders Markdown that came from other devices before
- * it reaches a file. Runs in the main window only; the editor code loads only when needed.
+ * edits made to doc files elsewhere, and renders docs the former sync merged (ADR 0094). Runs in the main window only; the editor code loads only when needed.
  */
 export async function renderPendingDocs(): Promise<void> {
   if (running) {

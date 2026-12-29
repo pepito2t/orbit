@@ -44,7 +44,7 @@ export const commands = {
 	docsToRender: (skip: string[], options?: InvokeOptions) => __TAURI_INVOKE<DocRender_Serialize[]>("docs_to_render", { skip }, options),
 	/**
 	 *  Saves what the renderer made of a doc: a new snapshot (Markdown or a file edit merged into
-	 *  the CRDT, sent to other devices) or only the rendered Markdown (kept on this device).
+	 *  the CRDT) or only the rendered Markdown.
 	 *  `file_edit`: the file body merged, cleared unless the file changed again. `write_file`:
 	 *  false when the file already says it all (the edit alone was merged), so the user's bytes
 	 *  stay. Refused as `Conflict` when the doc was saved since `version`.
@@ -343,20 +343,14 @@ export const commands = {
 	setGithubClientId: (clientId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_github_client_id", { clientId }, options),
 	/**  Asks GitHub for a code, opens github.com/login/device, and returns the code to show. */
 	startGithubSignIn: (options?: InvokeOptions) => __TAURI_INVOKE<DeviceCodeView>("start_github_sign_in", undefined, options),
-	/**  Waits for approval on github.com, then stores the token (keychain) and the user. */
+	/**
+	 *  Waits for approval on github.com, reads the profile and stores it. The token is not
+	 *  kept: nothing asks GitHub again.
+	 */
 	finishGithubSignIn: (options?: InvokeOptions) => __TAURI_INVOKE<OrbitUser_Serialize>("finish_github_sign_in", undefined, options),
 	cancelGithubSignIn: (options?: InvokeOptions) => __TAURI_INVOKE<null>("cancel_github_sign_in", undefined, options),
 	/**  Forgets the GitHub session on this device. Workspace data stays. */
 	signOut: (options?: InvokeOptions) => __TAURI_INVOKE<null>("sign_out", undefined, options),
-	syncStatus: (options?: InvokeOptions) => __TAURI_INVOKE<SyncStatus_Serialize>("sync_status", undefined, options),
-	/**  `None` turns sync off. Only HTTPS, except to this machine (a local test server). */
-	setSyncUrl: (url: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_sync_url", { url }, options),
-	syncNow: (options?: InvokeOptions) => __TAURI_INVOKE<null>("sync_now", undefined, options),
-	/**
-	 *  The person's answer when signed in as another user of the server: this device's workspace
-	 *  is sent to that account. The account is the live session's, never one the page names.
-	 */
-	uploadWorkspaceToAccount: (options?: InvokeOptions) => __TAURI_INVOKE<null>("upload_workspace_to_account", undefined, options),
 	calendarAccounts: (options?: InvokeOptions) => __TAURI_INVOKE<CalendarAccountView_Serialize[]>("calendar_accounts", undefined, options),
 	calendars: (account: string | null, options?: InvokeOptions) => __TAURI_INVOKE<CalendarView_Serialize[]>("calendars", { account }, options),
 	setCalendarShown: (id: string, shown: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_calendar_shown", { id, shown }, options),
@@ -829,7 +823,7 @@ export type DocPayload_Deserialize = {
 	snapshot?: number[] | null,
 	/**
 	 *  Without `snapshot`, the history the Markdown was written over (Claude through MCP): the
-	 *  editor applies the Markdown on top of it, so merging with other devices duplicates nothing.
+	 *  editor applies the Markdown on top of it, so its history stays whole.
 	 */
 	base_snapshot?: number[] | null,
 	markdown: string,
@@ -849,7 +843,7 @@ export type DocPayload_Serialize = {
 	snapshot: number[] | null,
 	/**
 	 *  Without `snapshot`, the history the Markdown was written over (Claude through MCP): the
-	 *  editor applies the Markdown on top of it, so merging with other devices duplicates nothing.
+	 *  editor applies the Markdown on top of it, so its history stays whole.
 	 */
 	base_snapshot: number[] | null,
 	markdown: string,
@@ -882,8 +876,6 @@ export type DocRender_Deserialize = {
 	 *  (JSON).
 	 */
 	file_frontiers?: string | null,
-	/**  The file's `orbit-version` line (`counter@peer,…`) when `file_edit` was read. */
-	file_version?: string | null,
 	version: number | null,
 };
 
@@ -902,8 +894,6 @@ export type DocRender_Serialize = {
 	 *  (JSON).
 	 */
 	file_frontiers: string | null,
-	/**  The file's `orbit-version` line (`counter@peer,…`) when `file_edit` was read. */
-	file_version: string | null,
 	version: number | null,
 };
 
@@ -2073,32 +2063,6 @@ export type SshKey = {
 export type StorageService = "mail" | "calendar" | "telegram" | "whatsapp" | 
 /**  Docs, tasks, search and everything else, with what removed modules left (ADRs 0092 and 0093). */
 "workspace";
-
-export type SyncStatus = SyncStatus_Serialize | SyncStatus_Deserialize;
-
-export type SyncStatus_Deserialize = {
-	url?: string | null,
-	last_sync_at?: string | null,
-	last_error?: string | null,
-	pending: number | null,
-	/**
-	 *  Signed in as this other user of the same server: sync waits for the person to choose
-	 *  between sending them this workspace and keeping it on this device.
-	 */
-	other_user?: string | null,
-};
-
-export type SyncStatus_Serialize = {
-	url: string | null,
-	last_sync_at: string | null,
-	last_error: string | null,
-	pending: number | null,
-	/**
-	 *  Signed in as this other user of the same server: sync waits for the person to choose
-	 *  between sending them this workspace and keeping it on this device.
-	 */
-	other_user: string | null,
-};
 
 export type Tag = {
 	id: string,

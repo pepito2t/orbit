@@ -442,13 +442,6 @@ async fn notes_folder_docs_are_orbit_docs_and_sync_as_blocks() {
         "mentioned as an orbit:// link, renamable"
     );
     assert!(store.docs().docs_without_file().await.unwrap().is_empty());
-    let pending = store.sync().changes(500).await.unwrap();
-    assert!(
-        pending
-            .iter()
-            .any(|c| c.entity == "block" && c.key == doc.id.to_string()),
-        "unlike vault notes, the block syncs"
-    );
 
     store
         .vaults()
@@ -484,14 +477,14 @@ async fn a_file_edit_is_taken_only_while_orbit_has_not_written_the_file_since() 
 
     // The scan read the file at time 2, but an editor save wrote it at time 3 meanwhile.
     store.vaults().upsert_file(&file(3)).await.unwrap();
-    let edit = Some(("Plan two", Some("4@1")));
+    let edit = Some("Plan two");
     assert!(!store
         .docs()
         .take_file(&file(2), 1, edit, None)
         .await
         .unwrap());
     let state = store.docs().render_state(doc.id).await.unwrap().unwrap();
-    assert_eq!((state.file_edit, state.file_version), (None, None));
+    assert_eq!(state.file_edit, None);
     let recorded = store.vaults().file_of_block(doc.id).await.unwrap().unwrap();
     assert_eq!(recorded.modified_ms, 3);
 
@@ -503,7 +496,6 @@ async fn a_file_edit_is_taken_only_while_orbit_has_not_written_the_file_since() 
         .unwrap());
     let state = store.docs().render_state(doc.id).await.unwrap().unwrap();
     assert_eq!(state.file_edit.as_deref(), Some("Plan two"));
-    assert_eq!(state.file_version.as_deref(), Some("4@1"));
     let recorded = store.vaults().file_of_block(doc.id).await.unwrap().unwrap();
     assert_eq!(recorded.modified_ms, 4);
 }

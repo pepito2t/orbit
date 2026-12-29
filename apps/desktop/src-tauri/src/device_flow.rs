@@ -110,20 +110,9 @@ pub async fn request_code(
     serde_json::from_str(&body).map_err(|error| DeviceFlowError::Protocol(error.to_string()))
 }
 
-/// What the token endpoint hands over. Tokens expire, with a refresh token for the next pair,
-/// when the OAuth App has token expiration on. No `Debug`: it would print the tokens.
-#[derive(Deserialize)]
-pub struct Granted {
-    pub access_token: String,
-    pub refresh_token: Option<String>,
-    pub expires_in: Option<u64>,
-}
-
 #[derive(Deserialize)]
 struct TokenAnswer {
     access_token: Option<String>,
-    refresh_token: Option<String>,
-    expires_in: Option<u64>,
     error: Option<String>,
     interval: Option<u64>,
 }
@@ -134,7 +123,7 @@ pub async fn poll_token(
     client_id: &str,
     code: &DeviceCode,
     cancel: &Notify,
-) -> Result<Granted, DeviceFlowError> {
+) -> Result<String, DeviceFlowError> {
     let deadline = tokio::time::Instant::now() + Duration::from_secs(code.expires_in);
     let mut interval = Duration::from_secs(code.interval);
     let client = http()?;
@@ -158,13 +147,7 @@ pub async fn poll_token(
         // A lost answer is asked again at the next tick, until the code expires (RFC 8628).
         let Some(answer) = answer else { continue };
         match (answer.access_token, answer.error.as_deref()) {
-            (Some(access_token), _) => {
-                return Ok(Granted {
-                    access_token,
-                    refresh_token: answer.refresh_token,
-                    expires_in: answer.expires_in,
-                })
-            }
+            (Some(access_token), _) => return Ok(access_token),
             (None, Some("authorization_pending")) => {}
             (None, Some("slow_down")) => {
                 interval = Duration::from_secs(answer.interval.unwrap_or(interval.as_secs() + 5));
@@ -205,37 +188,6 @@ async fn ask_token(
         .await
         .inspect_err(|error| tracing::warn!(%error, "unreadable token poll answer, retrying"))
         .ok()
-}
-
-/// Trades a refresh token for a new pair; the old one stops working. A 4xx with an `error`
-/// (e.g. `invalid_grant`: revoked) is `Refused`; a 429 or 5xx is worth another try later.
-pub async fn refresh_token(
-    token_url: &str,
-    client_id: &str,
-    refresh_token: &str,
-) -> Result<Granted, DeviceFlowError> {
-    let response = http()?
-        .post(token_url)
-        .header(reqwest::header::ACCEPT, "application/json")
-        .form(&[
-            ("client_id", client_id),
-            ("refresh_token", refresh_token),
-            ("grant_type", "refresh_token"),
-        ])
-        .send()
-        .await?;
-    let status = response.status();
-    if status.is_server_error() || status == reqwest::StatusCode::TOO_MANY_REQUESTS {
-        return Err(DeviceFlowError::Network(format!("HTTP {status}")));
-    }
-    let body = response.text().await?;
-    if let Ok(refusal) = serde_json::from_str::<Refusal>(&body) {
-        return Err(DeviceFlowError::Refused(refusal.error));
-    }
-    if !status.is_success() {
-        return Err(DeviceFlowError::Network(format!("HTTP {status}")));
-    }
-    serde_json::from_str(&body).map_err(|error| DeviceFlowError::Protocol(error.to_string()))
 }
 
 #[derive(Deserialize)]
@@ -374,8 +326,7 @@ mod tests {
         assert_eq!(code.user_code, "WDJB-MJHT");
         let token = poll_token(&endpoints(&base), "Iv1.test", &code, &Notify::new())
             .await
-            .unwrap()
-            .access_token;
+            .unwrap();
         assert_eq!(token, "gho_x");
         let user = fetch_user(&endpoints(&base), &token).await.unwrap();
         assert_eq!(
@@ -541,7 +492,7 @@ mod tests {
         let granted = poll_token(&endpoints, "Iv1.test", &code(0, 900), &Notify::new())
             .await
             .unwrap();
-        assert_eq!(granted.access_token, "gho_x");
+        assert_eq!(granted, "gho_x");
     }
 
     #[tokio::test]
@@ -555,7 +506,7 @@ mod tests {
         let granted = poll_token(&endpoints, "Iv1.test", &code(0, 900), &Notify::new())
             .await
             .unwrap();
-        assert_eq!(granted.access_token, "gho_x");
+        assert_eq!(granted, "gho_x");
         assert!(started.elapsed() >= Duration::from_secs(1));
     }
 

@@ -13,7 +13,6 @@ const PLAN = {
   stale: false,
   file_edit: null,
   file_frontiers: null,
-  file_version: null,
   version: 7,
 };
 

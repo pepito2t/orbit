@@ -26,12 +26,11 @@ Solo developer. Knows TypeScript, Python and Bash well, and is learning Rust. Co
 | Typed IPC | tauri-specta (generates TS types from Rust) | No front/back drift |
 | Local storage | SQLite via sqlx (versioned migrations, WAL mode) | Local-first |
 | Full-text search | tantivy | Target < 50 ms |
-| Collaborative documents | ProseMirror/Tiptap (core, no React) + Loro (CRDT, Rust crate loro + loro-crdt on the JS side) | Rich editing + future sync/merge |
+| Collaborative documents | ProseMirror/Tiptap (core, no React) + Loro (CRDT, Rust crate loro + loro-crdt on the JS side) | Rich editing + merging edits made to the files |
 | Long lists | @tanstack/solid-virtual | 60 fps on 10k+ items |
 | Email | async-imap + lettre (SMTP) + mail-parser; Google sign-in (OAuth, XOAUTH2) | IMAP (Gmail first, Infomaniak and other compatible providers) |
 | Secrets | keyring crate (OS keychain) | Never a plaintext password/token in SQLite |
 | MCP | MCP server via the official Rust SDK rmcp | An external client (Claude Code, Claude Desktop…) reads and writes the workspace |
-| Server sync | Axum + Postgres, deployed on Dokploy (Traefik, HTTPS, users sign in with GitHub) | Multi-device; local SQLite remains the reference |
 | Quality | cargo clippy -D warnings, rustfmt, Biome (TS), Vitest, cargo nextest | |
 | CI | GitHub Actions, macOS / Windows / Ubuntu matrix, tauri build | |
 
@@ -68,7 +67,7 @@ orbit/
 Principles:
 
 - **Hexagonal architecture**: orbit-core depends on nothing; the adapters (SQLite, IMAP) implement traits defined in the core.
-- **Local-first**: everything works offline; the network is used for mail sync and multi-device sync (Phase 3). Local SQLite remains the source of truth; the sync server exchanges an operation log (fed by the event bus) and the Loro docs. The client never connects directly to the server database.
+- **Local-first**: everything works offline; the network is used for mail and the other linked services. Local SQLite is the source of truth, and Orbit has no server (ADR 0094).
 - **Optimistic UI**: every action (archive, mark done, change a status) is applied instantly in the UI, persisted in the background, and undoable.
 - **Notifications**: one notification kind per type of event, fed by the event bus. Delivered as OS banners (Tauri `notification` plugin), or as a toast when Orbit is in front, according to per-kind rules (banner / off), with quiet hours and a Do not disturb mode. There is no in-app notification center (ADR 0037).
 - **Events**: every mutation emits an event (BlockCreated, BlockUpdated, MentionAdded, MailReceived…) consumed by the search indexer and the Home feed.
@@ -172,15 +171,11 @@ Work phase by phase. At the end of each phase: green tests, clean clippy, the ap
 - Settings (`⌘,`): light / dark / system theme, reconfigurable shortcuts, Markdown vaults, Claude connection (MCP), data. Each phase adds its own section (mail accounts, calendars).
 - MCP server built into the binary (`--mcp --db <database>`): search, read, create and update tasks and docs (ADR 0010).
 
-### Phase 3 — Multi-device sync
+### Phase 3 — Multi-device sync (removed)
 
-- `orbit-server` (Axum + Postgres) deployed on Dokploy, behind Traefik, HTTPS.
-- **Orbit accounts: GitHub sign-in is required.** On first launch, a welcome screen asks to "Continue with GitHub" (device flow of a GitHub OAuth App: a code to enter on github.com, no secret in the app). Nothing else is accessible before that. The session is then kept (token in the keychain): the app stays usable offline without asking to sign in again.
-- The server receives the GitHub token, verifies the user with GitHub (`GET /user`), creates or finds their `users` row (GitHub id, login, name, avatar, primary email) and issues its own short-lived tokens (≤ 15 min) with refresh-token rotation. Each user only sees their own data.
-- Local operation log (mutations from the event bus), incremental push/pull, conflict resolution documented in an ADR; docs synced via Loro (their Markdown files merge back through Loro, ADR 0026).
-- The app stays 100% functional offline; sync resumes on reconnection.
-- **Orbit Cloud for vaults**: notes stay `.md` files on each machine (local source of truth, Obsidian keeps working); their content is also pushed to the hosted database and pulled down to the other devices, which rewrite the file. A vault syncs without Dropbox/iCloud/Git.
-- ✅ Criterion: two devices edit offline, reconnect and converge to the same state (reproducible integration test).
+Sync between devices through a hosted server was built, then removed (ADR 0094). The sign-in stays:
+
+- **Orbit accounts: GitHub sign-in is required.** On first launch, a welcome screen asks to "Continue with GitHub" (device flow of a GitHub OAuth App: a code to enter on github.com, no secret in the app). Nothing else is accessible before that. The profile is then kept: the app stays usable offline without asking to sign in again.
 
 ### Phase 4 — Unified search + Home
 

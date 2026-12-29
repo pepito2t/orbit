@@ -13,7 +13,6 @@ license = "AGPL-3.0-only"
 orbit-core = { path = "crates/orbit-core" }
 orbit-store = { path = "crates/orbit-store" }
 orbit-docs = { path = "crates/orbit-docs" }
-orbit-sync = { path = "crates/orbit-sync" }
 
 anyhow = "1"
 serde = { version = "1", features = ["derive"] }

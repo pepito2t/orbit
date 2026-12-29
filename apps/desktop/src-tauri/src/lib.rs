@@ -15,7 +15,6 @@ mod docs;
 mod drop;
 mod error;
 mod event_notices;
-mod github_token;
 mod google;
 mod indexer;
 mod link_preview;
@@ -40,7 +39,6 @@ mod remote_folders;
 mod search;
 mod settings_file;
 mod storage;
-mod sync;
 mod telegram;
 mod tray;
 mod trello;
@@ -209,10 +207,6 @@ fn specta_builder() -> Builder<tauri::Wry> {
             account::finish_github_sign_in,
             account::cancel_github_sign_in,
             account::sign_out,
-            sync::sync_status,
-            sync::set_sync_url,
-            sync::sync_now,
-            sync::upload_workspace_to_account,
             calendar::calendar_accounts,
             calendar::calendars,
             calendar::set_calendar_shown,
@@ -336,7 +330,6 @@ fn start_secret_workers(app: &tauri::AppHandle) {
             Err(error) => tracing::error!(%error, "keychain warm-up stopped"),
         }
         mail::start(&app);
-        sync::start(&app);
         calendar::start(&app);
         telegram::start(&app);
     });
@@ -407,7 +400,6 @@ pub fn run() -> anyhow::Result<()> {
         .manage(vaults::VaultWatchers::default())
         .manage(mail::credentials::GoogleState::default())
         .manage(account::DeviceSignIn::default())
-        .manage(sync::SyncState::default())
         .manage(calendar::CalendarState::default())
         .manage(mail::MailSecrets(std::sync::Arc::from(
             mail::secrets::from_env(),
@@ -464,7 +456,7 @@ pub fn run() -> anyhow::Result<()> {
                 || settings_file::initial(icon, app_icon, meeting_notes),
                 |file| file.value(),
             );
-            // Notifications and sync settings move from SQLite into the file (ADR 0042).
+            // Notification settings move from SQLite into the file (ADR 0042).
             let store = match (store, &file) {
                 (Ok(store), Some(file)) => {
                     tauri::async_runtime::block_on(file.adopt_database_values(&store));

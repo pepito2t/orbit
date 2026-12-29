@@ -10,7 +10,7 @@ When you connect a Google account, Orbit asks for:
 - **Google Calendar** (`https://www.googleapis.com/auth/calendar`): to show your events, create and change them, and answer invitations.
 - **Your email address and basic profile** (`openid`, `email`, `profile`): to show which account is connected.
 
-Orbit talks to Google directly from your computer. Your mail and events are stored on your computer only, and the sign-in tokens in your operating system's keychain. Nothing is sent to Orbit's developers or to anyone else. Orbit's multi-device sync never includes mail.
+Orbit talks to Google directly from your computer. Your mail and events are stored on your computer only, and the sign-in tokens in your operating system's keychain. Nothing is sent to Orbit's developers or to anyone else.
 
 Orbit's use and transfer of information received from Google APIs adheres to the [Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy), including the Limited Use requirements.
 
@@ -33,7 +33,6 @@ Always:
 
 When you use it:
 
-- **Sync**: your docs, tasks and tags go to the sync server you choose, signed in with your GitHub account. Mail stays on each device. Sync is **not end-to-end encrypted**: the connection to the server is encrypted (HTTPS), but the server stores your docs, notes, tasks and tags as readable data, so whoever runs it (or gets into it) can read them. Use a server you run or trust, or leave sync off.
 - **Telegram**: when you sign in, Orbit talks to Telegram's servers directly from your computer, as your account: it reads your chats and their recent messages, sends what you write and the files you pick or drop on a chat, and marks chats read. Messages stay in memory and are never indexed or synced; a notification's text is kept in Orbit's local database. The sign-in is kept in your operating system's keychain; signing out deletes it.
 - **WhatsApp**: when you link it, Orbit connects to WhatsApp's servers from your computer as a linked device of your phone, with an unofficial client: it receives your new messages and the recent history your phone sends once, sends what you write and the files you pick or drop on a chat, marks chats read, shows you online while a chat is open on screen, and asks for chats' profile photos. Messages stay in memory and are never indexed or synced; a notification's text is kept in Orbit's local database. The chat list (names, unread counts, no messages), the names from your phone's address book that WhatsApp shares with linked devices, and the device's encryption keys are kept in Orbit's data folder; signing out unlinks the device and deletes them. WhatsApp may restrict or ban accounts that use unofficial clients.
 - **Pictures you send** on Telegram or WhatsApp leave without their metadata, the same way on macOS, Windows and Linux; the file on your computer is not changed, and the image itself is not re-encoded.

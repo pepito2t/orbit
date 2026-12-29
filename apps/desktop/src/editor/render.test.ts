@@ -25,19 +25,12 @@ function item(fields: Partial<DocRender_Serialize>): DocRender_Serialize {
     stale: false,
     file_edit: null,
     file_frontiers: null,
-    file_version: null,
     version: 1,
     ...fields,
   };
 }
 
 const snapshot = (doc: LoroDoc) => Array.from(doc.export({ mode: "snapshot" }));
-/** The `orbit-version` line Rust writes for the doc's version (`note_version_of`). */
-const versionLine = (doc: LoroDoc) =>
-  doc
-    .frontiers()
-    .map(({ peer, counter }) => `${counter}@${peer}`)
-    .join(",");
 const markdownOf = (doc: LoroDoc) => renderDoc(doc)?.markdown;
 
 function edit(doc: LoroDoc, markdown: string): void {
@@ -52,7 +45,6 @@ describe("doc renderer", () => {
     const base = LoroDoc.fromSnapshot(readFileSync(`${FIXTURES}/base.loro`));
     const written = JSON.parse('[{"counter":3,"peer":"1"}]');
     expect(base.frontiers()).toEqual(written);
-    expect(versionLine(base)).toBe("3@1");
     expect(base.forkAt(written).getText("text").toString()).toBe("Plan");
   });
 
@@ -65,10 +57,10 @@ describe("doc renderer", () => {
     expect(result.writeFile).toBe(true);
   });
 
-  it("merges a file edit with edits another device made meanwhile", () => {
+  it("merges a file edit with edits made meanwhile", () => {
     const base = docWith("# Plan\n\nAlpha\n\nBravo\n\nCharlie", 1n);
     const fileFrontiers = JSON.stringify(base.frontiers());
-    // Another device edits Bravo; it reaches this device before the file edit is merged.
+    // Bravo is edited in another history, imported before the file edit is merged.
     const other = LoroDoc.fromSnapshot(base.export({ mode: "snapshot" }));
     other.setPeerId(2n);
     edit(other, "# Plan\n\nAlpha\n\nBravo two\n\nCharlie");
@@ -84,7 +76,7 @@ describe("doc renderer", () => {
     expect(result.writeFile).toBe(true);
     expect(result.fileEdit).toBe(fileEdit);
 
-    // The other device gets both edits too.
+    // The other history gets both edits too.
     other.import(new Uint8Array(result.snapshot ?? []));
     expect(markdownOf(other)).toBe("# Plan\n\nAlpha one\n\nBravo two\n\nCharlie");
   });
@@ -109,92 +101,6 @@ describe("doc renderer", () => {
     expect([touched.snapshot, touched.writeFile]).toEqual([null, false]);
   });
 
-  it("waits for the edits of a file written on another device instead of applying them twice", () => {
-    const base = docWith("# Plan\n\nAlpha", 1n);
-    const onA = LoroDoc.fromSnapshot(base.export({ mode: "snapshot" }));
-    onA.setPeerId(2n);
-    edit(onA, "# Plan\n\nAlpha one");
-    // iCloud brings A's file to B before Orbit sync brings A's edit.
-    const onB = LoroDoc.fromSnapshot(base.export({ mode: "snapshot" }));
-    const fromA = {
-      file_edit: "# Plan\n\nAlpha one\n",
-      file_version: versionLine(onA),
-      file_frontiers: JSON.stringify(base.frontiers()),
-    };
-    expect(renderItem(item({ snapshot: snapshot(onB), ...fromA }))).toBeNull();
-
-    onB.import(onA.export({ mode: "update" }));
-    const result = renderItem(item({ snapshot: snapshot(onB), ...fromA }));
-    if (!result || result === "lossy") throw new Error("not taken");
-    expect([result.snapshot, result.writeFile]).toEqual([null, false]);
-    expect(result.markdown.trimEnd()).toBe("# Plan\n\nAlpha one");
-    expect(markdownOf(onB)?.trimEnd()).toBe("# Plan\n\nAlpha one");
-  });
-
-  it("merges an edit of a file written on another device on that device's version", () => {
-    const base = docWith("# Plan\n\nAlpha", 1n);
-    const onA = LoroDoc.fromSnapshot(base.export({ mode: "snapshot" }));
-    onA.setPeerId(2n);
-    edit(onA, "# Plan\n\nAlpha one");
-    const onB = LoroDoc.fromSnapshot(base.export({ mode: "snapshot" }));
-    onB.import(onA.export({ mode: "update" }));
-    // A's file, edited in another editor before B's scan read it.
-    const result = renderItem(
-      item({
-        snapshot: snapshot(onB),
-        file_edit: "# Plan\n\nAlpha one extra\n",
-        file_version: versionLine(onA),
-        file_frontiers: JSON.stringify(base.frontiers()),
-      }),
-    );
-    if (!result || result === "lossy") throw new Error("not merged");
-    expect(result.markdown.trimEnd()).toBe("# Plan\n\nAlpha one extra");
-  });
-
-  it("merges a second save of a file whose first edit left its line behind", () => {
-    const base = docWith("# Plan\n\nAlpha", 1n);
-    const line = versionLine(base);
-    const first = renderItem(
-      item({
-        snapshot: snapshot(base),
-        file_edit: "# Plan\n\nAlpha one\n",
-        file_version: line,
-        file_frontiers: JSON.stringify(base.frontiers()),
-      }),
-    );
-    if (!first || first === "lossy" || !first.snapshot) throw new Error("not merged");
-    expect(first.writeFile).toBe(false);
-    const merged = LoroDoc.fromSnapshot(new Uint8Array(first.snapshot));
-
-    const second = renderItem(
-      item({
-        snapshot: first.snapshot,
-        file_edit: "# Plan\n\nAlpha one two\n",
-        file_version: line,
-        file_frontiers: JSON.stringify(merged.frontiers()),
-      }),
-    );
-    if (!second || second === "lossy") throw new Error("not merged");
-    expect(second.markdown.trimEnd()).toBe("# Plan\n\nAlpha one two");
-  });
-
-  it("keeps the typing when an older copy of the file comes back", () => {
-    const base = docWith("# Plan\n\nAlpha", 1n);
-    const typed = LoroDoc.fromSnapshot(base.export({ mode: "snapshot" }));
-    edit(typed, "# Plan\n\nAlpha typed");
-    const result = renderItem(
-      item({
-        snapshot: snapshot(typed),
-        file_edit: "# Plan\n\nAlpha\n",
-        file_version: versionLine(base),
-        file_frontiers: JSON.stringify(typed.frontiers()),
-      }),
-    );
-    if (!result || result === "lossy") throw new Error("not taken");
-    expect([result.snapshot, result.writeFile]).toEqual([null, true]);
-    expect(result.markdown.trimEnd()).toBe("# Plan\n\nAlpha typed");
-  });
-
   it("does not merge a file edit whose text the editor would lose", () => {
     const base = docWith("Alpha", 1n);
     const html = "Alpha\n\n<details>\n<summary>Plus</summary>\n\nCaché\n\n</details>";
@@ -206,7 +112,7 @@ describe("doc renderer", () => {
     expect(result).toBe("lossy");
   });
 
-  it("renders Markdown that came with a sync from the CRDT itself", () => {
+  it("renders a stale Markdown copy from the CRDT itself", () => {
     const base = docWith("# Plan\n\n- one\n- two", 1n);
     const result = renderItem(item({ snapshot: snapshot(base), markdown: "lagging", stale: true }));
     if (!result || result === "lossy") throw new Error("not rendered");

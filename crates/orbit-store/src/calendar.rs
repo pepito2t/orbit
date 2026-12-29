@@ -1,5 +1,5 @@
 //! Calendars and the events of the synced window. Per device: each one reads Google itself,
-//! so nothing here enters multi-device sync or MCP.
+//! so nothing here enters MCP.
 
 use orbit_core::Uuid;
 use sqlx::SqlitePool;

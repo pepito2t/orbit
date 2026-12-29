@@ -97,15 +97,6 @@ export const PART3: Readonly<Record<string, string>> = {
   "Searchable, mentionable with @. Orbit writes to the files themselves and keeps your [[wiki]] links.":
     "Cherchables, mentionnables avec @. Orbit écrit dans les fichiers eux-mêmes et garde tes liens [[wiki]].",
   Vault: "Coffre",
-  "Sync your devices": "Synchroniser tes appareils",
-  "Your server's address": "L'adresse de ton serveur",
-  "Orbit Cloud runs on your server. Once it's online, paste its https address here: the connection uses your Orbit account.":
-    "Orbit Cloud tourne sur ton serveur. Une fois en ligne, colle son adresse https ici : la connexion utilise ton compte Orbit.",
-  "https://sync…": "https://sync…",
-  "Your devices converge": "Tes appareils convergent",
-  "Docs, tasks and vaults sync; two offline edits are merged without loss. Mail stays on each device.":
-    "Docs, tâches et coffres se synchronisent ; deux modifications hors ligne sont fusionnées sans perte. Le mail reste sur chaque appareil.",
-  Sync: "Sync",
   Views: "Vues",
   History: "Historique",
   push: "push",
@@ -143,7 +134,6 @@ export const PART3: Readonly<Record<string, string>> = {
   "Account connected": "Compte connecté",
   "Couldn't remove this account.": "Impossible de retirer ce compte.",
   "Synced {time}": "Synchronisé {time}",
-  "First sync…": "Première synchronisation…",
   Cancel: "Annuler",
   "Checking…": "Vérification…",
   Connect: "Connecter",
