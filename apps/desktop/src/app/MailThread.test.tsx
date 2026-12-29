@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from "@solidjs/testing-library";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import type { MailView } from "../bindings";
 import { createKeymap } from "../keymap/keymap";
@@ -220,7 +221,9 @@ describe("MailThread reading", () => {
     const quote = "Yes.\n\nOn Dec 7, 2026, Maya wrote:\n> Really?";
     show(() => thread(5, (index) => ({ html: "", body: index === 0 ? quote : `Body ${index}.` })));
     await screen.findByText("Body 4.");
-    fireEvent.click(screen.getByRole("button", { name: "Print" }));
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "More actions" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Print" }));
     await waitFor(() => expect(printed).toHaveLength(1));
     for (const text of ["> Really?", "Body 1.", "Body 2.", "Body 3.", "Body 4."]) {
       expect(printed[0]).toContain(text);

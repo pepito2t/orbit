@@ -132,6 +132,19 @@ describe("MailInlineReply", () => {
     await waitFor(() => expect(box.selectionStart).toBe(21));
   });
 
+  it("grows with the text, up to a limit", async () => {
+    setup();
+    const box = await screen.findByRole("textbox", { name: "Reply" });
+    const typed = (value: string, height: number) => {
+      Object.defineProperty(box, "scrollHeight", { configurable: true, value: height });
+      fireEvent.input(box, { target: { value } });
+    };
+    typed("One\nTwo\nThree", 72);
+    expect(box.style.height).toBe("72px");
+    typed("A long answer", 900);
+    expect(box.style.height).toBe("240px");
+  });
+
   it("keeps what was typed as the conversation's draft and gives it back on return", async () => {
     const saves: unknown[] = [];
     const discarded: unknown[] = [];
