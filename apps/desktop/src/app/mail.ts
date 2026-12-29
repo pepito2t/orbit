@@ -417,6 +417,12 @@ export interface Snoozable {
 /** The conversations to snooze together; `null` keeps the snooze dialog closed. */
 export const [snoozing, setSnoozing] = createSignal<readonly Snoozable[] | null>(null);
 
+/** The last snooze (or, with no `until`, the last return), told to the lists before they reload. */
+export const [lastSnooze, setLastSnooze] = createSignal<{
+  ids: readonly string[];
+  until: Date | null;
+} | null>(null);
+
 export function setMailPlace(place: MailPlace): void {
   setPlaceSignal(place);
   remember(PLACE_KEY, place);

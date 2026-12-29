@@ -4,7 +4,7 @@ import { t } from "../i18n";
 import { Dialog } from "../ui/Dialog";
 import { smallButton } from "../ui/inputs";
 import { notifyDataChanged } from "./blocks";
-import { type Snoozable, setSnoozing, snoozing } from "./mail";
+import { type Snoozable, setLastSnooze, setSnoozing, snoozing } from "./mail";
 import { formatWhen, nextMondayAt, todayAt, tomorrowAt } from "./reminders";
 import { pushUndo, showError } from "./state";
 
@@ -17,6 +17,7 @@ async function snooze(threads: readonly Snoozable[], until: Date | null): Promis
   const failed = results.find((result) => result.status === "rejected");
   if (failed) showError(failed.reason, t("Couldn't snooze."));
   if (done.length === 0) return;
+  setLastSnooze({ ids: done.map((thread) => thread.id), until });
   notifyDataChanged();
   const label = until
     ? t("Snoozed until {time}", { time: formatWhen(until) })
