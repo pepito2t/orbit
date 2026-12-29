@@ -167,7 +167,7 @@ pub async fn list_favorites(store: &Store) -> Result<Vec<BlockSummary>, StoreErr
         .get_many(&ids)
         .await?
         .into_iter()
-        .filter(|block| block.archived_at.is_none())
+        .filter(|block| block.archived_at.is_none() && !block.kind.is_removed())
         .collect();
     let mut favorites = summarize(store, blocks).await?;
     favorites.sort_by_key(|a| std::cmp::Reverse(a.block.updated_at));
@@ -287,16 +287,12 @@ async fn index_sources(
         .filter(|id| !found.contains(id))
         .collect();
     for block in blocks {
-        if block.is_archived() {
+        if block.is_archived() || block.kind.is_removed() {
             removed.push(block.id);
             continue;
         }
         let body = if block.kind == BlockKind::MailThread {
             store.mail().thread_text(block.id).await?
-        } else if block.kind == BlockKind::AgentChat {
-            store.agents().chat_text(block.id).await?
-        } else if block.kind == BlockKind::CodeSession {
-            store.code().session_text(block.id).await?
         } else if matches!(block.kind, BlockKind::Issue | BlockKind::PullRequest) {
             store
                 .forge()
@@ -360,6 +356,7 @@ pub async fn home_feed(
                 (r.read_at IS NULL OR r.read_at < b.updated_at) AS unread
          FROM blocks b LEFT JOIN block_reads r ON r.block_id = b.id
          WHERE b.archived_at IS NULL AND b.done_at IS NULL
+           AND b.kind NOT IN ('agent_chat', 'code_session')
            -- Noise mail (newsletters, receipts) stays in the Mail module; snoozed mail waits.
            AND NOT EXISTS (SELECT 1 FROM mail_threads t
                            WHERE t.block_id = b.id

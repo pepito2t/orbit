@@ -122,29 +122,7 @@ export const PART3: Readonly<Record<string, string>> = {
   "Space stages a file, Enter opens the line-by-line diff, c writes the commit.":
     "Espace indexe un fichier, Entrée ouvre le diff ligne à ligne, c écrit le commit.",
   Repo: "Dépôt",
-  "Add an AI provider": "Ajouter un fournisseur IA",
-  "An API key": "Une clé API",
-  "Create a key with the provider of your choice. Ollama runs on your computer and doesn't need one.":
-    "Crée une clé chez le fournisseur de ton choix. Ollama tourne sur ton ordinateur et n'en demande pas.",
-  Anthropic: "Anthropic",
-  OpenAI: "OpenAI",
-  Ollama: "Ollama",
-  "API keys": "API keys",
-  "Create key": "Create key",
-  "Locally, with Ollama": "En local, avec Ollama",
-  "Install Ollama and download a model: Orbit talks to it at http://localhost:11434/v1, nothing leaves your machine.":
-    "Installe Ollama, télécharge un modèle : Orbit lui parle sur http://localhost:11434/v1, rien ne quitte ta machine.",
   "Copy the command": "Copier la commande",
-  "Pick the provider, the model, paste the key. It goes in the keychain.":
-    "Choisis le fournisseur, le modèle, colle la clé. Elle va dans le trousseau.",
-  "API key": "Clé API",
-  "Mail and calendar: your choice": "Mail et agenda : à toi de choisir",
-  "When ticked, the agent can read your mail or calendar, and what it reads goes to that provider. When unticked, it doesn't have those tools.":
-    "Coché, l'agent peut lire ton mail ou ton agenda, et ce qu'il lit part chez ce fournisseur. Décoché, il n'a pas ces outils.",
-  "Read my mail": "Lecture de mes mails",
-  "What are we working on?": "Sur quoi on travaille ?",
-  "In Home (with nothing selected). Every action that changes your workspace is shown to you first: accept or decline it.":
-    "Dans Home (rien de sélectionné). Chaque action qui modifie ton espace t'est montrée avant : accepte-la ou refuse-la.",
   Agent: "Agent",
   "Plug Claude into Orbit": "Brancher Claude sur Orbit",
   "A command to paste": "Une commande à coller",
@@ -168,8 +146,8 @@ export const PART3: Readonly<Record<string, string>> = {
     "Orbit Cloud tourne sur ton serveur. Une fois en ligne, colle son adresse https ici : la connexion utilise ton compte Orbit.",
   "https://sync…": "https://sync…",
   "Your devices converge": "Tes appareils convergent",
-  "Docs, tasks and vaults sync; two offline edits are merged without loss. Mail and agent conversations stay on each device.":
-    "Docs, tâches et coffres se synchronisent ; deux modifications hors ligne sont fusionnées sans perte. Le mail et les conversations d'agent restent sur chaque appareil.",
+  "Docs, tasks and vaults sync; two offline edits are merged without loss. Mail stays on each device.":
+    "Docs, tâches et coffres se synchronisent ; deux modifications hors ligne sont fusionnées sans perte. Le mail reste sur chaque appareil.",
   Sync: "Sync",
   Conflicts: "Conflits",
   Staged: "Indexés",
@@ -353,7 +331,6 @@ export const PART3: Readonly<Record<string, string>> = {
   List: "Liste",
   Home: "Accueil",
   Calendar: "Calendrier",
-  Agents: "Agents",
   Conversation: "Conversation",
   "Couldn't create it. Try again.": "La création a échoué. Réessaie.",
   "New task": "Nouvelle tâche",
@@ -394,7 +371,6 @@ export const PART3: Readonly<Record<string, string>> = {
   "First item in the list": "Premier élément de la liste",
   "Undo last action": "Annuler la dernière action",
   Notifications: "Notifications",
-  "Agent (panel)": "Agent (panneau)",
   Settings: "Réglages",
   "New message": "Nouveau message",
   "Sync mail": "Synchroniser le mail",

@@ -1,7 +1,6 @@
 import X from "lucide-solid/icons/x";
 import { type JSX, Show } from "solid-js";
 import { t } from "../i18n";
-import { AgentView } from "./AgentView";
 import { BlockView } from "./BlockView";
 import { CalendarView } from "./CalendarView";
 import { DocTabs } from "./DocTabs";
@@ -82,9 +81,6 @@ export function PaneView(props: PaneViewProps): JSX.Element {
       <Show when={moduleId() === "forges"}>
         <GitView paneIndex={props.index} focused={focused()} />
       </Show>
-      <Show when={moduleId() === "agent"}>
-        <AgentView />
-      </Show>
       <Show
         when={
           moduleId() !== "home" &&
@@ -95,7 +91,6 @@ export function PaneView(props: PaneViewProps): JSX.Element {
           moduleId() !== "whatsapp" &&
           moduleId() !== "calendar" &&
           moduleId() !== "forges" &&
-          moduleId() !== "agent" &&
           moduleId()
         }
         keyed

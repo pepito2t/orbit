@@ -5,7 +5,8 @@
 use orbit_core::ports::{BlockRepository, DocRepository};
 use orbit_core::{Block, BlockKind, DocContent, OffsetDateTime, TaskStatus, Uuid};
 use orbit_store::workspace::{
-    home_feed, set_archived, set_task_status, take_index_batch, touch, ReadFilter,
+    create_block, home_feed, list_favorites, set_archived, set_favorite, set_task_status,
+    take_index_batch, touch, ReadFilter,
 };
 use orbit_store::Store;
 
@@ -162,4 +163,37 @@ async fn a_failed_index_batch_goes_back_to_the_queue() {
     assert!(take_index_batch(&store, 10).await.is_err());
     assert_eq!(store.take_index_queue(10).await.unwrap(), vec![doc.id]);
     std::fs::remove_dir_all(&dir).ok();
+}
+
+#[tokio::test]
+async fn blocks_of_removed_modules_stay_stored_and_show_nowhere() {
+    let store = Store::in_memory().await.unwrap();
+    let doc = create_block(&store, BlockKind::Doc, "Budget")
+        .await
+        .unwrap();
+    let mut removed = Vec::new();
+    for kind in BlockKind::ALL.into_iter().filter(|kind| kind.is_removed()) {
+        let block = create_block(&store, kind, "Budget").await.unwrap();
+        set_favorite(&store, block.id, true).await.unwrap();
+        removed.push(block.id);
+    }
+    assert!(!removed.is_empty());
+
+    let ids = |blocks: Vec<Block>| blocks.iter().map(|block| block.id).collect::<Vec<_>>();
+    let blocks = store.blocks();
+    assert_eq!(ids(blocks.list(None, 1).await.unwrap()), [doc.id]);
+    assert_eq!(
+        ids(blocks.search_title("budget", 1).await.unwrap()),
+        [doc.id]
+    );
+    let feed = home_feed(&store, ReadFilter::All, &[], 1).await.unwrap();
+    assert_eq!(feed[0].0.block.id, doc.id);
+    assert!(list_favorites(&store).await.unwrap().is_empty());
+    let (indexed, dropped) = take_index_batch(&store, 100).await.unwrap();
+    assert_eq!(indexed.len(), 1);
+    assert_eq!(dropped.len(), removed.len());
+
+    for id in removed {
+        assert_eq!(blocks.get(id).await.unwrap().unwrap().title, "Budget");
+    }
 }

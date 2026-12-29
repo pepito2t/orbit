@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 use std::fmt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::{LazyLock, Mutex};
 use std::time::Duration;
@@ -12,6 +12,7 @@ use tokio::process::Command;
 use tokio::sync::OnceCell;
 
 const TIMEOUT: Duration = Duration::from_secs(5);
+const PATH_MARK: &str = "__ORBIT_PATH__";
 
 /// The login shell's PATH, asked once: Homebrew's `gh` is not on a Dock app's PATH.
 static PATH: OnceCell<String> = OnceCell::const_new();
@@ -95,8 +96,8 @@ pub(crate) async fn token(tool: Tool, host: &str, fresh: bool) -> Result<String,
             return Ok(token);
         }
     }
-    let path = PATH.get_or_init(crate::code::shell_path).await;
-    let program = orbit_code::find_named(tool.program(), path, &crate::code::home());
+    let path = PATH.get_or_init(shell_path).await;
+    let program = find_named(tool.program(), path, &home());
     let read = read(program.as_deref(), tool, host, TIMEOUT).await;
     if let Ok(mut tokens) = TOKENS.lock() {
         match &read {
@@ -105,6 +106,90 @@ pub(crate) async fn token(tool: Tool, host: &str, fresh: bool) -> Result<String,
         };
     }
     read
+}
+
+/// The PATH of the user's login shell, else Orbit's own: an app opened from the Dock lacks
+/// Homebrew's folders.
+async fn shell_path() -> String {
+    let current = std::env::var("PATH").unwrap_or_default();
+    if cfg!(windows) {
+        return current;
+    }
+    let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
+    login_path(Path::new(&shell), TIMEOUT)
+        .await
+        .unwrap_or(current)
+}
+
+fn home() -> PathBuf {
+    std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
+        .map(PathBuf::from)
+        .unwrap_or_default()
+}
+
+/// The PATH a login shell sets up, or `None` when the shell fails or takes longer than
+/// `timeout`. `shell` is the user's `$SHELL`.
+async fn login_path(shell: &Path, timeout: Duration) -> Option<String> {
+    let mut command = Command::new(shell);
+    // The marker skips whatever the shell's startup files print before.
+    command
+        .args(["-lic", &format!("printf '{PATH_MARK}%s' \"$PATH\"")])
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .kill_on_drop(true);
+    let output = tokio::time::timeout(timeout, command.output())
+        .await
+        .ok()?
+        .ok()?;
+    let text = String::from_utf8_lossy(&output.stdout);
+    let path = text.rsplit_once(PATH_MARK)?.1.trim();
+    (!path.is_empty()).then(|| path.to_owned())
+}
+
+/// Where installers put these CLIs, beyond the PATH.
+fn known_dirs(home: &Path) -> Vec<PathBuf> {
+    let mut dirs = vec![
+        PathBuf::from("/opt/homebrew/bin"),
+        PathBuf::from("/usr/local/bin"),
+        home.join(".local/bin"),
+    ];
+    if cfg!(windows) {
+        dirs.extend([
+            home.join("AppData/Local/Microsoft/WinGet/Links"),
+            home.join("scoop/shims"),
+        ]);
+        if let Some(programs) = std::env::var_os("ProgramFiles").map(PathBuf::from) {
+            dirs.extend([programs.join("GitHub CLI"), programs.join("glab")]);
+        }
+    }
+    dirs
+}
+
+fn is_executable(path: &Path) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        path.metadata()
+            .is_ok_and(|meta| meta.is_file() && meta.permissions().mode() & 0o111 != 0)
+    }
+    #[cfg(not(unix))]
+    {
+        path.is_file()
+    }
+}
+
+/// The CLI called `name`: the first match in the login PATH (`search_path`), then in the usual
+/// install folders under `home`.
+fn find_named(name: &str, search_path: &str, home: &Path) -> Option<PathBuf> {
+    let names = if cfg!(windows) {
+        vec![format!("{name}.exe"), format!("{name}.cmd")]
+    } else {
+        vec![name.to_owned()]
+    };
+    std::env::split_paths(search_path)
+        .chain(known_dirs(home))
+        .flat_map(|dir| names.iter().map(move |name| dir.join(name)))
+        .find(|candidate| is_executable(candidate))
 }
 
 /// Runs the CLI without a shell. A non-zero exit or an empty answer means signed out.
@@ -147,7 +232,6 @@ mod tests {
 
     use super::*;
     use std::os::unix::fs::PermissionsExt;
-    use std::path::PathBuf;
 
     fn fake(dir: &Path, name: &str, script: &str) -> PathBuf {
         let path = dir.join(name);
@@ -204,6 +288,36 @@ mod tests {
             read(Some(&dir.join("gone")), Tool::Gh, "github.com", wait).await,
             Err(CliError::NoAnswer(Tool::Gh))
         );
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[tokio::test]
+    async fn the_login_path_skips_what_startup_files_print() {
+        let dir = std::env::temp_dir().join(format!("orbit-shell-{}", orbit_core::Uuid::now_v7()));
+        std::fs::create_dir_all(&dir).unwrap();
+        // A fake shell: prints a banner, then runs the command it was given with sh.
+        let shell = fake(
+            &dir,
+            "fake-shell",
+            "echo 'Welcome!'\nPATH=/from/login:/usr/bin\nexport PATH\nshift\nexec /bin/sh -c \"$1\"",
+        );
+        let path = login_path(&shell, Duration::from_secs(5)).await;
+        assert_eq!(path.as_deref(), Some("/from/login:/usr/bin"));
+
+        let slow = fake(&dir, "slow-shell", "exec sleep 10");
+        assert_eq!(login_path(&slow, Duration::from_millis(200)).await, None);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_cli_is_found_on_the_login_path() {
+        let dir = std::env::temp_dir().join(format!("orbit-find-{}", orbit_core::Uuid::now_v7()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let gh = fake(&dir, "gh", "");
+        std::fs::write(dir.join("glab"), "").unwrap();
+        let path = dir.to_string_lossy();
+        assert_eq!(find_named("gh", &path, &dir), Some(gh));
+        assert_ne!(find_named("glab", &path, &dir), Some(dir.join("glab")));
         std::fs::remove_dir_all(dir).unwrap();
     }
 

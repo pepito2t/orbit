@@ -11,7 +11,7 @@ describe("Settings › Data", () => {
     let usage: ServiceStorage[] = [
       { service: "mail", data_bytes: 4 * 1024 * 1024, cache_bytes: 0 },
       { service: "telegram", data_bytes: 0, cache_bytes: 3 * 1024 * 1024 },
-      { service: "agent", data_bytes: 0, cache_bytes: 0 },
+      { service: "whatsapp", data_bytes: 0, cache_bytes: 0 },
     ];
     const cleared: unknown[] = [];
     mockIPC((command, args) => {
@@ -25,7 +25,7 @@ describe("Settings › Data", () => {
     render(() => <DataSettings />);
 
     expect(await screen.findByText("Mail")).toBeTruthy();
-    expect(screen.queryByText("Agent")).toBeNull();
+    expect(screen.queryByText("WhatsApp")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Clear the Telegram cache" }));
     await waitFor(() => expect(cleared).toEqual(["telegram"]));
     await waitFor(() =>

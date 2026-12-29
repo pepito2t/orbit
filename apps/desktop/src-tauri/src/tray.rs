@@ -14,11 +14,9 @@ use tauri::{AppHandle, Manager, Wry};
 use crate::notifications::{tr, Locale};
 
 const SHOW: &str = "tray-show";
-const AGENT: &str = "tray-agent";
 const QUIT: &str = "tray-quit";
 
 const SHOW_LABEL: &str = "Open Orbit";
-const AGENT_LABEL: &str = "Open the agent";
 const QUIT_LABEL: &str = "Quit Orbit";
 
 const TRAY_ID: &str = "orbit";
@@ -216,16 +214,14 @@ pub fn set_tray_attention(app: AppHandle, attention: Option<Attention>, animate:
 /// The menu entries, kept to relabel them when the language changes.
 pub(crate) struct TrayItems {
     show: MenuItem<Wry>,
-    agent: MenuItem<Wry>,
     quit: MenuItem<Wry>,
 }
 
 pub(crate) fn create(app: &AppHandle, choice: TrayIconChoice) -> tauri::Result<()> {
     let show = MenuItem::with_id(app, SHOW, SHOW_LABEL, true, None::<&str>)?;
-    let agent = MenuItem::with_id(app, AGENT, AGENT_LABEL, true, None::<&str>)?;
     let quit = MenuItem::with_id(app, QUIT, QUIT_LABEL, true, None::<&str>)?;
     let separator = PredefinedMenuItem::separator(app)?;
-    let menu = Menu::with_items(app, &[&show, &agent, &separator, &quit])?;
+    let menu = Menu::with_items(app, &[&show, &separator, &quit])?;
 
     let tray = TrayIconBuilder::with_id(TRAY_ID)
         .icon_templated(Image::from_bytes(MARK_PNG)?)
@@ -235,14 +231,6 @@ pub(crate) fn create(app: &AppHandle, choice: TrayIconChoice) -> tauri::Result<(
         .show_menu_on_left_click(cfg!(target_os = "macos"))
         .on_menu_event(|app, event| match event.id().as_ref() {
             SHOW => show_main(app),
-            AGENT => {
-                let app = app.clone();
-                tauri::async_runtime::spawn(async move {
-                    if let Err(error) = crate::windows::open_agent_window(app).await {
-                        tracing::warn!(?error, "cannot open the agent window from the tray");
-                    }
-                });
-            }
             QUIT => app.exit(0),
             _ => {}
         })
@@ -272,7 +260,7 @@ pub(crate) fn create(app: &AppHandle, choice: TrayIconChoice) -> tauri::Result<(
         }),
         blink: Mutex::new(None),
     });
-    app.manage(TrayItems { show, agent, quit });
+    app.manage(TrayItems { show, quit });
     Ok(())
 }
 
@@ -280,11 +268,7 @@ pub(crate) fn relabel(app: &AppHandle, locale: Locale) {
     let Some(items) = app.try_state::<TrayItems>() else {
         return;
     };
-    for (item, label) in [
-        (&items.show, SHOW_LABEL),
-        (&items.agent, AGENT_LABEL),
-        (&items.quit, QUIT_LABEL),
-    ] {
+    for (item, label) in [(&items.show, SHOW_LABEL), (&items.quit, QUIT_LABEL)] {
         if let Err(error) = item.set_text(tr(locale, label)) {
             tracing::warn!(%error, "cannot relabel the tray menu");
         }

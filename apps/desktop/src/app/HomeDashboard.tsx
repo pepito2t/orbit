@@ -1,5 +1,4 @@
 import { DropdownMenu } from "@kobalte/core/dropdown-menu";
-import Bot from "lucide-solid/icons/bot";
 import Circle from "lucide-solid/icons/circle";
 import GitPullRequest from "lucide-solid/icons/git-pull-request";
 import Plus from "lucide-solid/icons/plus";
@@ -38,7 +37,6 @@ import {
 import { OrbitRing, type Tint } from "../ui/OrbitRing";
 import { RowMenu, type RowMenuItem } from "../ui/RowMenu";
 import { SectionHeader } from "../ui/SectionHeader";
-import { agentVersion, openAgent, setPanelOpen } from "./agents";
 import { BlockIcon, dataVersion, displayTitle, notifyDataChanged } from "./blocks";
 import {
   agendaOrder,
@@ -249,8 +247,8 @@ function eventPlace(event: EventView): string {
   return length > 0 && length < 120 ? (duration ?? "") : "";
 }
 
-/** The app a card opens from its title; the agent card opens the agent panel instead. */
-const CARD_MODULE: Record<Exclude<CardId, "agents">, ModuleId> = {
+/** The app a card opens from its title. */
+const CARD_MODULE: Record<CardId, ModuleId> = {
   today: "calendar",
   due: "tasks",
   mail: "mail",
@@ -265,14 +263,12 @@ const CARD_TINT: Record<CardId, Tint> = {
   mail: "mail",
   forges: "forge",
   activity: "accent",
-  agents: "agent",
   notes: "doc",
 };
 
-const cardIcon = (id: CardId) => (id === "agents" ? Bot : moduleMeta(CARD_MODULE[id]).icon);
+const cardIcon = (id: CardId) => moduleMeta(CARD_MODULE[id]).icon;
 
 function cardTitle(id: CardId): string {
-  if (id === "agents") return t("Agents");
   if (id === "today") return t("Today");
   if (id === "due") return t("Due today");
   if (id === "mail") return t("Inbox");
@@ -391,11 +387,6 @@ export function HomeDashboard(props: HomeDashboardProps): JSX.Element {
     ({ day }) => loadDue(day),
   );
   const forges = cardResource("forges", when("forges", changes), loadForges);
-  const chats = cardResource(
-    "agents",
-    when("agents", () => ({ data: dataVersion(), agents: agentVersion() })),
-    () => commands.listBlocks("agent_chat", 1),
-  );
   const notes = cardResource("notes", when("notes", changes), () =>
     commands.listBlocks("doc", MAX_NOTES),
   );
@@ -525,31 +516,6 @@ export function HomeDashboard(props: HomeDashboardProps): JSX.Element {
         {props.activity}
       </section>
     ),
-    agents: () => (
-      <Show when={chats()}>
-        {(list) => (
-          <Card id="agents" onTitle={() => setPanelOpen(true)}>
-            <For each={list()}>
-              {(chat) => (
-                <button type="button" class={row} onClick={() => openAgent({ chat: chat.id })}>
-                  <BlockIcon kind="agent_chat" size={14} />
-                  <span class="min-w-0 flex-1 truncate">{displayTitle(chat)}</span>
-                  <span class={meta}>{relativeTime(new Date(chat.updated_at))}</span>
-                </button>
-              )}
-            </For>
-            <button
-              type="button"
-              class={`${row} text-muted hover:text-text`}
-              onClick={() => openAgent({})}
-            >
-              <Plus size={14} class="shrink-0" />
-              <span class="truncate">{t("New conversation")}</span>
-            </button>
-          </Card>
-        )}
-      </Show>
-    ),
     notes: () => (
       <Show when={notes()}>
         {(list) => (
@@ -580,7 +546,6 @@ export function HomeDashboard(props: HomeDashboardProps): JSX.Element {
     mail: () => Boolean(mail()),
     forges: () => Boolean(forges()),
     activity: () => true,
-    agents: () => Boolean(chats()),
     notes: () => Boolean(notes()),
   };
   const shown = (id: CardId) => !hidden(id) && rendered[id]();

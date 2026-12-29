@@ -1,7 +1,6 @@
 import Search from "lucide-solid/icons/search";
 import SquareTerminal from "lucide-solid/icons/square-terminal";
 import { createEffect, createSignal, createUniqueId, For, type JSX, on, Show } from "solid-js";
-import { askAgent } from "../app/agents";
 import { type Block, displayTitle } from "../app/blocks";
 import { RowIcon } from "../app/tasks";
 import { shortTime } from "../app/time-groups";
@@ -29,8 +28,6 @@ function groupLabel(kind: BlockKind): string {
     task: () => t("Tasks"),
     mail_thread: () => t("Mail"),
     mail: () => t("Mail"),
-    agent_chat: () => t("Conversations"),
-    code_session: () => t("Code sessions"),
     file: () => t("Files"),
     person: () => t("People"),
     issue: () => t("Issues"),
@@ -44,8 +41,6 @@ const KIND_TINT: Record<BlockKind, Tint> = {
   task: "task",
   mail_thread: "mail",
   mail: "mail",
-  agent_chat: "agent",
-  code_session: "agent",
   file: "file",
   person: "person",
   issue: "forge",
@@ -161,12 +156,6 @@ export function Palette(props: PaletteProps): JSX.Element {
     setFilter(null);
   };
 
-  const ask = () => {
-    const text = query().trim();
-    close();
-    setTimeout(() => askAgent(text), 0);
-  };
-
   const choose = (item: Item | undefined, inNewPane: boolean) => {
     if (!item) return;
     close();
@@ -184,9 +173,6 @@ export function Palette(props: PaletteProps): JSX.Element {
     if (next || previous) {
       event.preventDefault();
       if (count > 0) setActive((index) => (index + (next ? 1 : count - 1)) % count);
-    } else if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
-      event.preventDefault();
-      ask();
     } else if (event.key === "Enter") {
       event.preventDefault();
       choose(items()[active()], event.shiftKey);
@@ -323,21 +309,6 @@ export function Palette(props: PaletteProps): JSX.Element {
           <Kbd large>↵</Kbd>
           {t("open")}
         </span>
-        <span class="flex shrink-0 items-center gap-1.5 whitespace-nowrap">
-          <Shortcut keys="mod+enter" large />
-          {t("ask agent")}
-        </span>
-        <button
-          type="button"
-          onClick={ask}
-          class="ml-auto flex min-w-0 items-center gap-1.5 rounded-key px-1.5 py-0.5 text-accent hover:bg-hover"
-        >
-          <span class="truncate">
-            {query().trim()
-              ? t("Ask the agent about “{text}”", { text: query().trim() })
-              : t("Ask the agent")}
-          </span>
-        </button>
       </div>
     </Dialog>
   );

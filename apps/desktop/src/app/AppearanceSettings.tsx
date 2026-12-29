@@ -414,16 +414,12 @@ function AppIconPicker(): JSX.Element {
 }
 
 /**
- * Rail badges as counts (on) or dots (off). A module whose badge is off stays off, and the
- * agent's badge is left alone: it never has a count.
+ * Rail badges as counts (on) or dots (off). A module whose badge is off stays off.
  */
 function RailCountsRow(): JSX.Element {
   const [settings, { mutate }] = createResource(() => ipc.notificationSettings());
   const styles = () => ready(settings)?.badges;
-  const shown = (badges: BadgeStyles) =>
-    Object.entries(badges)
-      .filter(([key, style]) => key !== "agent" && style !== "none")
-      .map(([, style]) => style);
+  const shown = (badges: BadgeStyles) => Object.values(badges).filter((style) => style !== "none");
   const counts = (badges: BadgeStyles) => {
     const on = shown(badges);
     return on.length > 0 && on.every((style) => style === "number");
@@ -434,7 +430,7 @@ function RailCountsRow(): JSX.Element {
     const badges = Object.fromEntries(
       Object.entries(current.badges).map(([key, style]) => [
         key,
-        key === "agent" || style === "none" ? style : on ? "number" : "dot",
+        style === "none" ? style : on ? "number" : "dot",
       ]),
     ) as BadgeStyles;
     const next = { ...current, badges };

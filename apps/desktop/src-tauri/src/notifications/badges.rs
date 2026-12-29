@@ -5,8 +5,6 @@ use orbit_store::Store;
 use serde::Serialize;
 use tauri::State;
 
-use crate::agent::AgentState;
-use crate::code::CodeState;
 use crate::error::CommandError;
 
 /// An event this close to its start puts a dot on the Calendar icon.
@@ -22,8 +20,6 @@ pub struct BadgeCounts {
     pub invitations: u32,
     /// Review requests and the user's pull requests whose CI fails.
     pub forges: u32,
-    /// An agent (chat or coding session) waits for a confirmation.
-    pub agent_waiting: bool,
 }
 
 fn millis(at: OffsetDateTime) -> i64 {
@@ -50,11 +46,7 @@ async fn forge_count(store: &Store) -> Result<u32, CommandError> {
 
 #[tauri::command]
 #[specta::specta]
-pub async fn badge_counts(
-    store: State<'_, Store>,
-    agent: State<'_, AgentState>,
-    code: State<'_, CodeState>,
-) -> Result<BadgeCounts, CommandError> {
+pub async fn badge_counts(store: State<'_, Store>) -> Result<BadgeCounts, CommandError> {
     let now = OffsetDateTime::now_utc();
     Ok(BadgeCounts {
         mail: store.mail().unread_inbox_threads().await?,
@@ -72,6 +64,5 @@ pub async fn badge_counts(
         )
         .unwrap_or(u32::MAX),
         forges: forge_count(&store).await?,
-        agent_waiting: agent.waiting() || code.waiting(),
     })
 }

@@ -64,10 +64,6 @@ pub enum NotificationKind {
     WhatsAppDirect,
     #[serde(rename = "whatsapp.message")]
     WhatsAppMessage,
-    #[serde(rename = "agent.confirm")]
-    AgentConfirm,
-    #[serde(rename = "agent.done")]
-    AgentDone,
     #[serde(rename = "system.update")]
     SystemUpdate,
     #[serde(rename = "system.sync_error")]
@@ -81,7 +77,7 @@ pub enum NotificationKind {
 use NotificationKind as K;
 
 impl NotificationKind {
-    pub const ALL: [NotificationKind; 27] = [
+    pub const ALL: [NotificationKind; 25] = [
         K::MailImportant,
         K::MailDirect,
         K::MailVip,
@@ -103,8 +99,6 @@ impl NotificationKind {
         K::TelegramMessage,
         K::WhatsAppDirect,
         K::WhatsAppMessage,
-        K::AgentConfirm,
-        K::AgentDone,
         K::SystemUpdate,
         K::SystemSyncError,
         K::SystemReconnect,
@@ -134,8 +128,6 @@ impl NotificationKind {
             K::TelegramMessage => "telegram.message",
             K::WhatsAppDirect => "whatsapp.direct",
             K::WhatsAppMessage => "whatsapp.message",
-            K::AgentConfirm => "agent.confirm",
-            K::AgentDone => "agent.done",
             K::SystemUpdate => "system.update",
             K::SystemSyncError => "system.sync_error",
             K::SystemReconnect => "system.reconnect",
@@ -155,7 +147,7 @@ impl NotificationKind {
             _ => Delivery::System,
         };
         // Sound for what needs the user now.
-        let sound = matches!(self, K::MailVip | K::CalendarReminder | K::AgentConfirm);
+        let sound = matches!(self, K::MailVip | K::CalendarReminder);
         KindRule {
             kind: self,
             delivery,
@@ -188,7 +180,6 @@ pub struct BadgeStyles {
     pub calendar: BadgeStyle,
     pub tasks: BadgeStyle,
     pub forges: BadgeStyle,
-    pub agent: BadgeStyle,
 }
 
 /// No system banners during these hours, except what the user lets through.
@@ -274,10 +265,7 @@ impl Default for NotificationSettings {
             muted_accounts: Vec::new(),
             vip: Vec::new(),
             muted_senders: Vec::new(),
-            badges: BadgeStyles {
-                agent: BadgeStyle::Dot,
-                ..BadgeStyles::default()
-            },
+            badges: BadgeStyles::default(),
             summary_hour: 9,
             quiet_hours: QuietHours::default(),
             paused_until: None,
@@ -461,8 +449,9 @@ mod tests {
             "rules": [
                 { "kind": "mail.direct", "delivery": "in_app", "sound": true },
                 { "kind": "mail.vip", "delivery": "carrier_pigeon", "sound": true },
-                { "kind": "fax.received", "delivery": "system", "sound": true }
+                { "kind": "agent.confirm", "delivery": "system", "sound": true }
             ],
+            "badges": { "mail": "dot", "agent": "dot" },
             "vip": ["Camille@X.ch"]
         });
         let settings = NotificationSettings::from_stored(stored);
@@ -472,6 +461,7 @@ mod tests {
         assert!(settings.rule(K::MailDirect).sound);
         assert_eq!(settings.rule(K::TaskDue).delivery, Delivery::System);
         assert_eq!(settings.vip, ["Camille@X.ch"]);
+        assert_eq!(settings.badges.mail, BadgeStyle::Dot);
         assert_eq!(
             NotificationSettings::from_stored(Value::Null),
             NotificationSettings::default()

@@ -13,7 +13,6 @@ import { t } from "../i18n";
 import { closeOnEscape, DetailPane } from "../ui/DetailPane";
 import { smallButton } from "../ui/inputs";
 import { List } from "../ui/List";
-import { reportSelection } from "./agents";
 import { type Block, dataVersion, displayTitle, KIND_META, loadState, ready } from "./blocks";
 import type { ModuleId } from "./layout";
 import { personName } from "./mail";
@@ -46,13 +45,6 @@ export function ModuleView(props: ModuleViewProps): JSX.Element {
   });
   const selectedBlock = () => items()[selected()];
   const [shown, setShown] = createSignal(false);
-  reportSelection(
-    () => props.focused,
-    () => {
-      const block = selectedBlock();
-      return block ? { id: block.id, title: displayTitle(block), kind: block.kind } : null;
-    },
-  );
 
   createEffect(() => {
     if (blocks.state === "ready" && props.focused) {
@@ -168,36 +160,6 @@ async function loadPreview(block: Block): Promise<PreviewPart[]> {
     if (!last) return [];
     return [
       { label: last.outgoing ? t("Me") : personName(last.from), lines: previewLines(last.body, 8) },
-    ];
-  }
-  if (block.kind === "code_session") {
-    const items = (await commands.codeSession(block.id)).items;
-    const asked = items.map((item) => item.type).lastIndexOf("user");
-    const prompt = items[asked];
-    const answer = items
-      .slice(asked + 1)
-      .filter((item) => item.type === "text")
-      .at(-1);
-    return [
-      ...(prompt?.type === "user"
-        ? [{ label: t("You"), lines: previewLines(prompt.text, 4) }]
-        : []),
-      ...(answer?.type === "text"
-        ? [{ label: t("Agent"), lines: previewLines(answer.text, 10) }]
-        : []),
-    ];
-  }
-  if (block.kind === "agent_chat") {
-    const entries = (await commands.agentChat(block.id)).entries;
-    const asked = entries.map((entry) => entry.role).lastIndexOf("user");
-    if (asked === -1) return [];
-    const answer = entries
-      .slice(asked + 1)
-      .filter((entry) => entry.role === "assistant")
-      .at(-1);
-    return [
-      { label: t("You"), lines: previewLines(entries[asked]?.text ?? "", 4) },
-      ...(answer ? [{ label: t("Agent"), lines: previewLines(answer.text, 10) }] : []),
     ];
   }
   return [];

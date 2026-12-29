@@ -112,7 +112,6 @@ export function Rail(props: { activeModule?: ModuleId }): JSX.Element {
       ),
       whatsapp: whatsappBadge(whatsapp()?.unread, props.activeModule === "whatsapp"),
       telegram: telegramBadge(telegram()?.unread, props.activeModule === "telegram"),
-      agents: badges.badge("agents"),
     }),
   );
 

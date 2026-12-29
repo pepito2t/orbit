@@ -20,7 +20,6 @@ const settings: NotificationSettings_Serialize = {
     calendar: "number",
     tasks: "number",
     forges: "number",
-    agent: "dot",
   },
   summary_hour: 9,
   paused_until: null,

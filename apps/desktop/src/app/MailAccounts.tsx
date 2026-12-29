@@ -272,7 +272,7 @@ export function MailAccounts(): JSX.Element {
       </p>
       <p class="text-meta text-muted">
         {t(
-          "Passwords and sign-in tokens stay in your system keychain. Mail is never sent through MCP; an agent reads it only with the AI providers you allow.",
+          "Passwords and sign-in tokens stay in your system keychain. Mail is never sent through MCP.",
         )}
       </p>
     </section>

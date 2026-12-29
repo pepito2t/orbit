@@ -18,16 +18,7 @@ import { List } from "../ui/List";
 import type { Tint } from "../ui/OrbitRing";
 import { RowMenu, type RowMenuItem } from "../ui/RowMenu";
 import { SectionHeader } from "../ui/SectionHeader";
-import { reportSelection } from "./agents";
-import {
-  BlockIcon,
-  dataVersion,
-  displayTitle,
-  KIND_META,
-  loadState,
-  notifyDataChanged,
-  ready,
-} from "./blocks";
+import { BlockIcon, dataVersion, KIND_META, loadState, notifyDataChanged, ready } from "./blocks";
 import { HomeDashboard, type InboxGlance } from "./HomeDashboard";
 import { type FeedContext, feedDetail, feedTitle } from "./home-feed";
 import { BlockPreview } from "./ModuleView";
@@ -55,7 +46,7 @@ const READ_STATES: { value: ReadState; label: string }[] = [
   },
 ];
 const FOCUS_KEY = "orbit.home.focus";
-const KIND_FILTERS: BlockKind[] = ["doc", "mail_thread", "person", "agent_chat"];
+const KIND_FILTERS: BlockKind[] = ["doc", "mail_thread", "person"];
 const SHORT_LABELS: Partial<Record<BlockKind, string>> = { mail_thread: "Mail" };
 const FEED_ROW_HEIGHT = 46;
 const SECTION_TINTS: Tint[] = ["accent", "forge", "file", "agent"];
@@ -130,13 +121,6 @@ export function HomeView(props: HomeViewProps): JSX.Element {
     return count === 1 ? t("1 update") : t("{count} updates", { count });
   };
   const [shown, setShown] = createSignal(false);
-  reportSelection(
-    () => props.focused,
-    () => {
-      const block = current()?.summary.block;
-      return block ? { id: block.id, title: displayTitle(block), kind: block.kind } : null;
-    },
-  );
 
   createEffect(() => {
     if (feed.state === "ready" && props.focused) {

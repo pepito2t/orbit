@@ -524,11 +524,6 @@ export function MailCompose(): JSX.Element {
             {t("Some of this draft's formatting can't be kept: it is sent as shown below.")}
           </p>
         </Show>
-        <Show when={composing()?.byAgent}>
-          <p role="note" class="rounded-tile bg-accent-soft px-2.5 py-1.5 text-meta">
-            {t("Drafted by an agent: check the recipients and text before sending.")}
-          </p>
-        </Show>
         <Show when={(ready(accounts) ?? []).length > 1}>
           <label class={headerRow}>
             <span class={headerLabel}>{t("From")}</span>

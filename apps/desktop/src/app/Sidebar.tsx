@@ -12,7 +12,6 @@ import { FoldButton } from "../ui/FoldButton";
 import { iconButton, listRow, primaryButton, secondaryButton } from "../ui/inputs";
 import { createColumnWidth, ResizeHandle } from "../ui/ResizeHandle";
 import { SectionHeader } from "../ui/SectionHeader";
-import { AgentSidebar } from "./AgentView";
 import { dataVersion, displayTitle, ready } from "./blocks";
 import { CalendarSidebar } from "./CalendarSidebar";
 import { GitSidebar } from "./GitSidebar";
@@ -148,10 +147,6 @@ export function Sidebar(props: { module: ModuleId }): JSX.Element {
 
       <Show when={props.module === "calendar"}>
         <CalendarSidebar />
-      </Show>
-
-      <Show when={props.module === "agent"}>
-        <AgentSidebar />
       </Show>
 
       <Show when={hasRecents(props.module)}>

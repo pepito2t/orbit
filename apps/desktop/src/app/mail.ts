@@ -36,8 +36,6 @@ export interface ComposeInit {
   signed?: boolean;
   /** The forwarded message: its attachments, if any, are downloaded into the composer. */
   forwarding?: string;
-  /** Written by an agent: the user checks the recipients before sending. */
-  byAgent?: boolean;
   /** The server draft this continues: sending it moves that draft to the trash. */
   fromDraft?: string;
   /** Files already attached (a scheduled message being edited). */

@@ -7,7 +7,6 @@ const counts: BadgeCounts = {
   event_soon: false,
   invitations: 2,
   forges: 0,
-  agent_waiting: true,
 };
 
 describe("rail badges", () => {
@@ -19,7 +18,6 @@ describe("rail badges", () => {
       danger: false,
     });
     expect(waiting(counts, "forges")).toBeNull();
-    expect(waiting(counts, "agents")).toEqual({ value: null, danger: false });
   });
 
   it("hides what was seen until the count grows, and follows the style", () => {
@@ -30,8 +28,8 @@ describe("rail badges", () => {
     expect(visibleBadge(mail, 0, true, "number")).toBeNull();
     expect(visibleBadge(mail, 0, false, "dot")).toEqual({ value: null, danger: false });
     expect(visibleBadge(mail, 0, false, "none")).toBeNull();
-    const agent = waiting(counts, "agents");
-    expect(visibleBadge(agent, 5, false, "number")).toEqual({ value: null, danger: false });
+    const soon = waiting({ ...counts, event_soon: true }, "calendar");
+    expect(visibleBadge(soon, 5, false, "number")).toEqual({ value: null, danger: false });
   });
 });
 

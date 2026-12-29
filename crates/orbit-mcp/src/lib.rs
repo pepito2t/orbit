@@ -756,64 +756,6 @@ impl OrbitServer {
     }
 }
 
-/// A tool as described to MCP clients: name, description, JSON Schema of its input.
-pub struct ToolDescription {
-    pub name: String,
-    pub description: String,
-    pub schema: serde_json::Value,
-    /// Changes the workspace (an in-app agent asks the user first).
-    pub writes: bool,
-}
-
-/// Everything else counts as a write: a new tool asks the user until it is listed here.
-const READING_TOOLS: [&str; 4] = ["search_blocks", "read_block", "list_boards", "list_cards"];
-
-fn writes(tool: &str) -> bool {
-    !READING_TOOLS.contains(&tool)
-}
-
-impl OrbitServer {
-    /// The tools this server offers, for an in-app agent that calls them directly.
-    pub fn tools() -> Vec<ToolDescription> {
-        Self::tool_router()
-            .list_all()
-            .into_iter()
-            .map(|tool| ToolDescription {
-                writes: writes(&tool.name),
-                name: tool.name.into_owned(),
-                description: tool
-                    .description
-                    .map(|text| text.into_owned())
-                    .unwrap_or_default(),
-                schema: serde_json::Value::Object((*tool.input_schema).clone()),
-            })
-            .collect()
-    }
-
-    /// Runs a tool by name, its input checked against the tool's argument type.
-    pub async fn call(&self, name: &str, input: serde_json::Value) -> Result<String, String> {
-        fn args<T: serde::de::DeserializeOwned>(
-            input: serde_json::Value,
-        ) -> Result<Parameters<T>, String> {
-            serde_json::from_value(input)
-                .map(Parameters)
-                .map_err(|error| format!("invalid input: {error}"))
-        }
-        match name {
-            "search_blocks" => self.search_blocks(args(input)?).await,
-            "read_block" => self.read_block(args(input)?).await,
-            "list_boards" => self.list_boards().await,
-            "list_cards" => self.list_cards(args(input)?).await,
-            "create_card" => self.create_card(args(input)?).await,
-            "move_card" => self.move_card(args(input)?).await,
-            "archive_card" => self.archive_card(args(input)?).await,
-            "create_doc" => self.create_doc(args(input)?).await,
-            "append_to_doc" => self.append_to_doc(args(input)?).await,
-            other => Err(format!("unknown tool {other}")),
-        }
-    }
-}
-
 #[tool_handler(router = self.tool_router)]
 impl ServerHandler for OrbitServer {
     fn get_info(&self) -> ServerConfig {
@@ -840,13 +782,5 @@ mod tests {
         super::write_if_unchanged(&path, "Plan\n\nMardi\n", seen).unwrap();
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "Plan\n\nMardi\n");
         std::fs::remove_file(&path).unwrap();
-    }
-
-    #[test]
-    fn only_listed_tools_count_as_reads() {
-        assert!(!super::writes("search_blocks"));
-        assert!(!super::writes("list_cards"));
-        assert!(super::writes("create_card"));
-        assert!(super::writes("delete_block"), "an unknown tool asks first");
     }
 }

@@ -4,7 +4,7 @@ Unified workspace, mouse first with keyboard shortcuts as a bonus (inspired by m
 
 ## 1. Context and goal
 
-Orbit is a cross-platform desktop application (macOS, Windows, Linux; mobile later) that brings email, documents, tasks, search and AI agents into a single window, with all objects linked to each other through bidirectional @mentions.
+Orbit is a cross-platform desktop application (macOS, Windows, Linux; mobile later) that brings email, documents, tasks and search into a single window, with all objects linked to each other through bidirectional @mentions.
 
 The product inspiration is macro.com (an "all-in-one" keyboard-first workspace, heavily inspired by Superhuman and Linear). Its public documentation (https://docs.macro.com) can be consulted to understand the expected behaviors.
 
@@ -20,7 +20,7 @@ Solo developer. Knows TypeScript, Python and Bash well, and is learning Rust. Co
 | Layer | Choice | Why |
 |---|---|---|
 | Desktop shell | Tauri 2 | Cross-platform (mac/win/linux + iOS/Android later), light binary, Rust core |
-| Core / logic | Rust (Cargo workspace, edition 2021, tokio) | Performance, sync, indexing, IMAP, AI |
+| Core / logic | Rust (Cargo workspace, edition 2021, tokio) | Performance, sync, indexing, IMAP |
 | UI | SolidJS + TypeScript + Vite | Fine-grained reactivity without a VDOM, ideal for very fast lists |
 | Styles | Tailwind CSS v4 + CSS variables (tokens) | Clean light/dark themes |
 | Typed IPC | tauri-specta (generates TS types from Rust) | No front/back drift |
@@ -30,7 +30,7 @@ Solo developer. Knows TypeScript, Python and Bash well, and is learning Rust. Co
 | Long lists | @tanstack/solid-virtual | 60 fps on 10k+ items |
 | Email | async-imap + lettre (SMTP) + mail-parser; Google sign-in (OAuth, XOAUTH2) | IMAP (Gmail first, Infomaniak and other compatible providers) |
 | Secrets | keyring crate (OS keychain) | Never a plaintext password/token in SQLite |
-| AI | Multiple providers behind an `LlmProvider` port: native Anthropic adapter + OpenAI-compatible adapter (OpenRouter, Ollama, LM Studio, Mistral, OpenCode Zen…), via reqwest + SSE streaming; MCP server via the official Rust SDK rmcp | No mandated provider; agents with access to local data |
+| MCP | MCP server via the official Rust SDK rmcp | An external client (Claude Code, Claude Desktop…) reads and writes the workspace |
 | Server sync | Axum + Postgres, deployed on Dokploy (Traefik, HTTPS, users sign in with GitHub) | Multi-device; local SQLite remains the reference |
 | Quality | cargo clippy -D warnings, rustfmt, Biome (TS), Vitest, cargo nextest | |
 | CI | GitHub Actions, macOS / Windows / Ubuntu matrix, tauri build | |
@@ -48,7 +48,6 @@ orbit/
 │   ├── orbit-search/          # tantivy index, incremental indexing
 │   ├── orbit-docs/            # Loro docs, Markdown <-> ProseMirror JSON conversion
 │   ├── orbit-mail/            # IMAP/SMTP, sync, Signal/Noise classification
-│   ├── orbit-ai/              # Claude client, tools exposed to agents
 │   ├── orbit-mcp/             # MCP server exposing the workspace
 │   └── orbit-events/          # internal event bus (tokio broadcast)
 ├── apps/
@@ -58,7 +57,7 @@ orbit/
 │           ├── app/           # layout, splits, routing
 │           ├── keymap/        # shortcut registry + sequences (g h)
 │           ├── command/       # Cmd+K palette
-│           ├── modules/       # home, mail, docs, tasks, search, agent
+│           ├── modules/       # home, mail, docs, tasks, search
 │           ├── ui/            # components (List, Pill, Kbd, Tabs…)
 │           └── theme/         # tokens
 └── docs/
@@ -68,18 +67,18 @@ orbit/
 
 Principles:
 
-- **Hexagonal architecture**: orbit-core depends on nothing; the adapters (SQLite, IMAP, Claude) implement traits defined in the core.
-- **Local-first**: everything works offline; the network is used for mail sync, AI and multi-device sync (Phase 3). Local SQLite remains the source of truth; the sync server exchanges an operation log (fed by the event bus) and the Loro docs. The client never connects directly to the server database.
+- **Hexagonal architecture**: orbit-core depends on nothing; the adapters (SQLite, IMAP) implement traits defined in the core.
+- **Local-first**: everything works offline; the network is used for mail sync and multi-device sync (Phase 3). Local SQLite remains the source of truth; the sync server exchanges an operation log (fed by the event bus) and the Loro docs. The client never connects directly to the server database.
 - **Optimistic UI**: every action (archive, mark done, change a status) is applied instantly in the UI, persisted in the background, and undoable.
 - **Notifications**: one notification kind per type of event, fed by the event bus. Delivered as OS banners (Tauri `notification` plugin), or as a toast when Orbit is in front, according to per-kind rules (banner / off), with quiet hours and a Do not disturb mode. There is no in-app notification center (ADR 0037).
-- **Events**: every mutation emits an event (BlockCreated, BlockUpdated, MentionAdded, MailReceived…) consumed by the search indexer, the Home feed and, later, AI routines.
+- **Events**: every mutation emits an event (BlockCreated, BlockUpdated, MentionAdded, MailReceived…) consumed by the search indexer and the Home feed.
 
 ### Data model (core)
 
 Everything is a Block:
 
 ```
-Block { id: Uuid v7, kind: Doc | Task | MailThread | Mail | AgentChat | File | Person,
+Block { id: Uuid v7, kind: Doc | Task | MailThread | Mail | File | Person,
         title, created_at, updated_at, archived_at?, done_at? }
 Link  { source_block, target_block, context (text excerpt), created_at }   // @mentions -> backlinks
 Tag   { id, name, color }  + BlockTag (n-n)
@@ -170,7 +169,7 @@ Work phase by phase. At the end of each phase: green tests, clean clippy, the ap
 
 ### Cross-cutting — Settings and MCP server (shipped in Phase 2)
 
-- Settings (`⌘,`): light / dark / system theme, reconfigurable shortcuts, Markdown vaults, Claude connection (MCP), data. Each phase adds its own section (mail accounts, calendars, forges, LLM providers).
+- Settings (`⌘,`): light / dark / system theme, reconfigurable shortcuts, Markdown vaults, Claude connection (MCP), data. Each phase adds its own section (mail accounts, calendars, forges).
 - MCP server built into the binary (`--mcp --db <database>`): search, read, create and update tasks and docs (ADR 0010).
 
 ### Phase 3 — Multi-device sync
@@ -185,7 +184,7 @@ Work phase by phase. At the end of each phase: green tests, clean clippy, the ap
 
 ### Phase 4 — Unified search + Home
 
-- Incremental tantivy index (titles, doc bodies, tasks, mails, agent messages), fed by the event bus.
+- Incremental tantivy index (titles, doc bodies, tasks, mails), fed by the event bus.
 - `/` search: results < 50 ms on 50k items, filters by type and by tags (Any/All), exact search in quotes, preview `l` / close `h`.
 - Notifications: per-kind rules (banner / off), Do not disturb, rail badges. OS notifications via the Tauri `notification` plugin. First sources: task due dates.
 - Home: unified feed grouped by time ("A few minutes ago", "Last hour", "This morning", then by date) of recent and actionable items; `e` = done, `f` = filters (Unread / Read / All, type), undo.
@@ -194,7 +193,7 @@ Work phase by phase. At the end of each phase: green tests, clean clippy, the ap
 ### Phase 5 — Email
 
 - Multi-account IMAP/SMTP (credentials in the OS keychain), incremental sync (IDLE when available), threads, attachments stored as File blocks.
-- Unified inbox with Signal / Noise tabs: Noise = newsletters, receipts, notifications, promos (heuristics on List-Unsubscribe and Precedence headers, noreply senders, then optional AI classification). Right-click → reclassify the sender.
+- Unified inbox with Signal / Noise tabs: Noise = newsletters, receipts, notifications, promos (heuristics on List-Unsubscribe and Precedence headers, noreply senders). Right-click → reclassify the sender.
 - Superhuman-like triage: `j`/`k`, `e` archive, `h` snooze ("if no reply" / "no matter what"), Drafts / Sent / Scheduled / Archive / Trash folders.
 - Composer with a choice of sending address; @mention of a person = added to CC; @mention of a doc = link insertion.
 - "Turn into a task" (the mail becomes the task's linked source).
@@ -227,23 +226,9 @@ Work phase by phase. At the end of each phase: green tests, clean clippy, the ap
   - a commit, a branch or a file is a block: mentionable with `@`, linkable to tasks and to forge PRs.
 - ✅ Criterion (Git client): on a real repository, stage a few lines of a file, commit, rebase a branch with a conflict resolved in Orbit, push; `git log` on the command line shows the same result.
 
-### Phase 8 — AI agents
+### Phase 8 — AI agents (removed)
 
-- Agent panel (and a "What are we working on?" composer in Home when nothing is selected): Enter starts a chat, `@` references blocks, `/` attaches a "skill" (saved instructions).
-- Multi-provider streaming LLM client (Anthropic, OpenAI-compatible including OpenCode Zen, Ollama…); keys in the keychain; provider and model configurable per agent.
-- Tools exposed to the agent: search, read_block, create_task, update_task, create_doc, draft_email (never sends without confirmation), list_backlinks.
-- Agent chats are blocks (searchable, mentionable).
-- MCP server: already shipped in Phase 2 (ADR 0010); this phase adds the mail, calendar and agent tools.
-- ✅ Criterion: "Summarize X's mails from this week and create the matching tasks" works end to end, with confirmation before writing.
-
-### After Phase 8 — Code agents
-
-- "Chat | Code" toggle in the agent panel (and the detached window). Code drives a coding-agent CLI installed on the machine (Claude Code, Codex, opencode) in a repository of the Git client, optionally in its own worktree; three permission modes per session; the CLI's questions use the confirmation card; sessions are blocks (`code_session`), never synced nor shared. "Agent | Orchestrator": an orchestrator chat starts and follows several code sessions. Chat gains regenerate, branch and "continue with another model". See ADR 0022.
-- ✅ Criterion: in a real repository, a Claude Code, a Codex and an opencode session each fix a small bug in a separate copy, asking before running commands; "Review changes" shows their diffs.
-
-### Backlog (do not implement unless asked)
-
-Team chat/channels, calls, real-time multi-user collaboration (Loro + sync server), CRM built from mails, routines (agents triggered by events or cron), infinite canvas, Tauri mobile apps, snippets via `;`.
+The in-app assistant and the coding agents were built, then removed (ADR 0092). The MCP server (Phase 2, ADR 0010) stays: an external client such as Claude Code works in the workspace through it.
 
 ## 6. Performance budgets (to be tested)
 

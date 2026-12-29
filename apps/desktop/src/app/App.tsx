@@ -1,4 +1,4 @@
-import { emit, listen } from "@tauri-apps/api/event";
+import { listen } from "@tauri-apps/api/event";
 import CircleCheck from "lucide-solid/icons/circle-check";
 import CircleX from "lucide-solid/icons/circle-x";
 import Info from "lucide-solid/icons/info";
@@ -26,26 +26,11 @@ import { useNativeAppearance } from "../theme/appearance";
 import { RESTORE_FOCUS_EVENT } from "../ui/Dialog";
 import { Spinner } from "../ui/Feedback";
 import { ghostButton, primaryButton } from "../ui/inputs";
-import { AgentPanel } from "./AgentPanel";
-import { useAgentNotices } from "./agent-notices";
-import {
-  DOCK_EVENT,
-  listenToAgents,
-  listSelection,
-  ON_SCREEN_EVENT,
-  ON_SCREEN_REQUEST,
-  onScreen,
-  panelOpen,
-  setOnScreen,
-  setPanelOpen,
-} from "./agents";
-import { dataVersion, displayTitle, notifyDataChanged, ready } from "./blocks";
+import { dataVersion, notifyDataChanged, ready } from "./blocks";
 import { CreateDialog } from "./CreateDialog";
-import { listenToCode, OPEN_GIT_EVENT } from "./code";
 import { appCommands } from "./commands";
 import { listenToDrops } from "./drop";
 import { EventDialog } from "./EventDialog";
-import { openGitAt } from "./git";
 import { MailCompose } from "./MailCompose";
 import { MailSnoozeDialog } from "./MailSnoozeDialog";
 import { moduleForKind } from "./modules";
@@ -65,7 +50,6 @@ import {
   openBlock,
   paletteOpen,
   setPaletteOpen,
-  showError,
   sidebarOpen,
   toast,
 } from "./state";
@@ -88,7 +72,6 @@ export function App(): JSX.Element {
   const keymap = createKeymap(commands);
   useClockSync();
   useNotificationEvents();
-  useAgentNotices();
   useNativeAppearance();
   onMount(() => onCleanup(scheduleUpdateCheck()));
 
@@ -116,8 +99,6 @@ export function App(): JSX.Element {
       }),
     );
     keepListening("file drops", listenToDrops());
-    keepListening("agents", listenToAgents());
-    keepListening("code sessions", listenToCode());
     onCleanup(() => {
       window.removeEventListener("keydown", onKeyDownCapture, true);
       window.removeEventListener("keydown", onKeyDown);
@@ -146,33 +127,6 @@ export function App(): JSX.Element {
     },
     ({ id }) => ipc.getBlock(id),
   );
-
-  // What the agent sees: the block open in the focused pane, here and in the detached window.
-  createEffect(() => {
-    const route = activeRoute();
-    const block = route?.type === "block" ? ready(activeBlock) : null;
-    const seen = block
-      ? { id: block.id, title: displayTitle(block), kind: block.kind }
-      : route?.type === "module"
-        ? listSelection()
-        : null;
-    setOnScreen(seen);
-    void emit(ON_SCREEN_EVENT, seen).catch(() => {});
-  });
-  onMount(() => {
-    keepListening(
-      ON_SCREEN_REQUEST,
-      listen(ON_SCREEN_REQUEST, () => void emit(ON_SCREEN_EVENT, onScreen()).catch(() => {})),
-    );
-    keepListening(
-      DOCK_EVENT,
-      listen(DOCK_EVENT, () => setPanelOpen(true)),
-    );
-    keepListening(
-      OPEN_GIT_EVENT,
-      listen<string>(OPEN_GIT_EVENT, (event) => openGitAt(event.payload)),
-    );
-  });
 
   const activeModule = () => {
     const route = activeRoute();
@@ -204,19 +158,6 @@ export function App(): JSX.Element {
               {(pane) => <PaneView pane={pane()} index={layout.focused} />}
             </Show>
           </main>
-          <Show when={panelOpen()}>
-            <div class="w-[min(400px,40vw)] shrink-0 animate-pop-in airy:py-2 airy:pr-2">
-              <AgentPanel
-                onClose={() => setPanelOpen(false)}
-                onDetach={() => {
-                  setPanelOpen(false);
-                  ipc
-                    .openAgentWindow()
-                    .catch((error: unknown) => showError(error, t("Couldn't detach the agent.")));
-                }}
-              />
-            </div>
-          </Show>
         </div>
       </div>
 

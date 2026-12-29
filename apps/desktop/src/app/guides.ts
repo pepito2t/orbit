@@ -410,51 +410,6 @@ export const GUIDES: Record<string, Guide> = {
       },
     ],
   },
-  ai: {
-    title: "Add an AI provider",
-    minutes: 2,
-    steps: [
-      {
-        title: "An API key",
-        body: "Create a key with the provider of your choice. Ollama runs on your computer and doesn't need one.",
-        scene: {
-          kind: "browser",
-          url: "console.anthropic.com/settings/keys",
-          crumbs: ["API keys"],
-          button: "Create key",
-        },
-        links: [
-          { label: "Anthropic", url: "https://console.anthropic.com/settings/keys" },
-          { label: "OpenAI", url: "https://platform.openai.com/api-keys" },
-          { label: "Ollama", url: "https://ollama.com/download" },
-        ],
-      },
-      {
-        title: "Locally, with Ollama",
-        body: "Install Ollama and download a model: Orbit talks to it at http://localhost:11434/v1, nothing leaves your machine.",
-        scene: { kind: "terminal", command: "ollama pull llama3.1" },
-        copies: [
-          { field: "Command", value: "ollama pull llama3.1" },
-          { field: "Base URL", value: "http://localhost:11434/v1" },
-        ],
-      },
-      {
-        title: "Paste it into Orbit",
-        body: "Pick the provider, the model, paste the key. It goes in the keychain.",
-        scene: { kind: "key", label: "API key" },
-      },
-      {
-        title: "Mail and calendar: your choice",
-        body: "When ticked, the agent can read your mail or calendar, and what it reads goes to that provider. When unticked, it doesn't have those tools.",
-        scene: { kind: "toggle", label: "Read my mail" },
-      },
-      {
-        title: "What are we working on?",
-        body: "In Home (with nothing selected). Every action that changes your workspace is shown to you first: accept or decline it.",
-        scene: { kind: "done", label: "Agent" },
-      },
-    ],
-  },
   mcp: {
     title: "Plug Claude into Orbit",
     minutes: 1,
@@ -499,7 +454,7 @@ export const GUIDES: Record<string, Guide> = {
       },
       {
         title: "Your devices converge",
-        body: "Docs, tasks and vaults sync; two offline edits are merged without loss. Mail and agent conversations stay on each device.",
+        body: "Docs, tasks and vaults sync; two offline edits are merged without loss. Mail stays on each device.",
         scene: { kind: "done", label: "Sync" },
       },
     ],

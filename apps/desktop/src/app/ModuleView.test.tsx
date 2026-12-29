@@ -98,32 +98,6 @@ describe("ModuleView", () => {
     expect(screen.getByText("<b>brut</b>")).toBeTruthy();
   });
 
-  it("previews the last exchange of an agent conversation", async () => {
-    mockIPC((command) =>
-      command === "agent_chat"
-        ? {
-            entries: [
-              { role: "user", text: "Bonjour", tool: null, input: null, error: false },
-              { role: "assistant", text: "Salut", tool: null, input: null, error: false },
-              { role: "user", text: "Résume mes mails", tool: null, input: null, error: false },
-              { role: "tool", text: "{}", tool: "search", input: null, error: false },
-              {
-                role: "assistant",
-                text: "Trois mails urgents.",
-                tool: null,
-                input: null,
-                error: false,
-              },
-            ],
-          }
-        : null,
-    );
-    render(() => <BlockPreview block={{ ...doc("c", "Chat"), kind: "agent_chat" }} />);
-    await screen.findByText("Trois mails urgents.");
-    expect(screen.getByText("Résume mes mails")).toBeTruthy();
-    expect(screen.queryByText("Bonjour")).toBeNull();
-  });
-
   it("keeps at most the first lines", () => {
     const text = Array.from({ length: 40 }, (_, index) => `Ligne ${index}`).join("\n\n");
     expect(previewLines(text)).toHaveLength(15);

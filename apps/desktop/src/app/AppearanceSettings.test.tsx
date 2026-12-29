@@ -69,7 +69,6 @@ describe("Appearance settings", () => {
       calendar: "none",
       tasks: "number",
       forges: "dot",
-      agent: "dot",
     };
     mockIPC((command, args) => {
       calls.push([command, args]);
@@ -89,7 +88,6 @@ describe("Appearance settings", () => {
             calendar: "none",
             tasks: "number",
             forges: "number",
-            agent: "dot",
           },
         },
       },

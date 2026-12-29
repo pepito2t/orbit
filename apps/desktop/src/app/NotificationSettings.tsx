@@ -5,7 +5,6 @@ import Info from "lucide-solid/icons/info";
 import Mail from "lucide-solid/icons/mail";
 import MessageCircle from "lucide-solid/icons/message-circle";
 import Send from "lucide-solid/icons/send";
-import Sparkles from "lucide-solid/icons/sparkles";
 import X from "lucide-solid/icons/x";
 import { type Component, createResource, createSignal, For, type JSX, Show } from "solid-js";
 import { Dynamic } from "solid-js/web";
@@ -88,14 +87,6 @@ const KIND_TEXTS: Record<NotificationKind, { title: string; hint: string }> = {
     title: "Other group messages",
     hint: "The rest of the groups you haven't muted in WhatsApp.",
   },
-  "agent.confirm": {
-    title: "Agent waiting for you",
-    hint: "A confirmation, while the agent panel is hidden or Orbit is in the background.",
-  },
-  "agent.done": {
-    title: "Agent finished",
-    hint: "An answer or a coding session ends while you're elsewhere.",
-  },
   "system.update": { title: "Updates", hint: "A new version of Orbit is available." },
   "system.sync_error": {
     title: "Sync errors",
@@ -121,7 +112,6 @@ const GROUPS: {
   { app: "telegram", title: "Telegram", tint: "mail", icon: Send },
   { app: "calendar", title: "Calendar", tint: "mail", icon: Calendar },
   { app: "forge", title: "Forges", tint: "forge", icon: GitPullRequest },
-  { app: "agent", title: "Agent", tint: "agent", icon: Sparkles },
   { app: "system", title: "Orbit", tint: "muted", icon: Info },
 ];
 
@@ -137,7 +127,6 @@ const MENTIONS: Record<string, NotificationKind[]> = {
   telegram: ["telegram.direct"],
   calendar: ["calendar.reminder", "calendar.invite"],
   forge: ["forge.review_requested", "forge.mentioned", "forge.assigned"],
-  agent: ["agent.confirm"],
 };
 
 /** Kinds off by default that the level picker leaves alone: they're set under "Fine-tune". */
@@ -174,14 +163,12 @@ const NO_BADGES: BadgeStyles = {
   calendar: "none",
   tasks: "none",
   forges: "none",
-  agent: "none",
 };
 const DEFAULT_BADGES: BadgeStyles = {
   mail: "number",
   calendar: "number",
   tasks: "number",
   forges: "number",
-  agent: "number",
 };
 
 /** The badge styles to bring back when badges are switched on again. */
@@ -216,7 +203,6 @@ const BADGES: { key: keyof BadgeStyles; title: string }[] = [
   { key: "mail", title: "Mail" },
   { key: "calendar", title: "Calendar" },
   { key: "forges", title: "Forges" },
-  { key: "agent", title: "Agent" },
 ];
 
 const BADGE_STYLES: { value: BadgeStyle; label: string }[] = [
@@ -484,8 +470,6 @@ export function NotificationSettingsPanel(): JSX.Element {
         return t("{minutes} min before", { minutes: DEFAULT_REMINDER_MINUTES });
       case "forge":
         return t("review requested");
-      case "agent":
-        return t("when a run ends");
       default:
         return null;
     }

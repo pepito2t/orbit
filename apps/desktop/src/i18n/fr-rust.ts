@@ -12,29 +12,9 @@ export const FR_RUST: Readonly<Record<string, string>> = {
   "Enter the GitHub Client ID first.": "Renseigne d'abord le Client ID GitHub.",
   "GitHub Client ID missing.": "Client ID GitHub manquant.",
   "No sign-in in progress.": "Aucune connexion en cours.",
-  "This request no longer awaits an answer.": "Cette demande n'attend plus de réponse.",
-  "Unknown conversation.": "Conversation inconnue.",
-  "The agent is still answering: stop it first.": "L'agent répond encore : arrête-le d'abord.",
-  "Name and model are required.": "Nom et modèle sont requis.",
   "An https address is required (or a server on this computer).":
     "Adresse https requise (ou un serveur sur cet ordinateur).",
-  "Key refused by the provider.": "Clé refusée par le fournisseur.",
-  "Type the API key again: the saved one belongs to another address.":
-    "Retape la clé API : celle enregistrée appartient à une autre adresse.",
-  "This conversation is too long: branch from an earlier answer or continue in a new chat.":
-    "Cette conversation est trop longue : pars d'une réponse antérieure ou continue dans une nouvelle conversation.",
-  "Provider removed": "Fournisseur supprimé",
-  "Choose a provider in Settings.": "Choisis un fournisseur dans les Réglages.",
   "Write a message first.": "Écris d'abord un message.",
-  "The agent is still replying: wait or stop it.": "L'agent répond encore : attends ou arrête-le.",
-  "Stopped: too many steps for a single message.": "Arrêté : trop d'étapes pour un seul message.",
-  "The coding agent reached its turn limit.": "L'agent de code a atteint sa limite de tours.",
-  "Internal error: see the logs.": "Erreur interne : voir les journaux.",
-  "Conversation not found.": "Conversation introuvable.",
-  "This conversation's provider was removed.":
-    "Le fournisseur de cette conversation a été supprimé.",
-  "API key missing: see Settings › AI.": "Clé API manquante : voir Réglages › IA.",
-  "Stopped.": "Arrêté.",
   "The calendar needs a Google sign-in.": "Le calendrier demande une connexion Google.",
   "Calendar permission missing: reconnect Google.":
     "Autorisation calendrier manquante : reconnecte Google.",
@@ -84,8 +64,6 @@ export const FR_RUST: Readonly<Record<string, string>> = {
     "Ce n'est pas une machine SSH : utilise un alias de ta config SSH, ou user@machine.",
   "Only Linux and macOS hosts are supported.":
     "Seules les machines Linux et macOS sont prises en charge.",
-  "This repository is on another machine: coding agents need a local copy.":
-    "Ce dépôt est sur une autre machine : les agents de code ont besoin d'une copie locale.",
   "Path outside the repository.": "Chemin hors du dépôt.",
   "The file changed in the meantime: try again.": "Le fichier a changé entre-temps : réessaie.",
   "Invalid commit id.": "Identifiant de commit invalide.",
@@ -129,10 +107,6 @@ export const FR_RUST: Readonly<Record<string, string>> = {
     "L'adresse du serveur doit commencer par https://.",
   "Drop a folder, not a file.": "Dépose un dossier, pas un fichier.",
   "This folder is already a vault.": "Ce dossier est déjà un coffre.",
-  "The provider refused to answer.": "Le fournisseur a refusé de répondre.",
-  "Reply cut off (length limit).": "Réponse coupée (limite de longueur).",
-  "Cancelled: the app was closed before the reply.":
-    "Annulé : l'app a été fermée avant la réponse.",
   "No changed line selected.": "Aucune ligne modifiée sélectionnée.",
   "The commit message is empty.": "Le message de commit est vide.",
   "Detached HEAD: nothing to push.": "HEAD détachée : rien à pousser.",
@@ -141,12 +115,6 @@ export const FR_RUST: Readonly<Record<string, string>> = {
     "Les pièces jointes sont limitées à 25 Mo au total.",
   "Only files can be attached, not folders.":
     "Seuls des fichiers peuvent être joints, pas des dossiers.",
-  "A file for the agent is limited to 100 KB.": "Un fichier pour l'agent est limité à 100 Ko.",
-  "Files for the agent are limited to 300 KB in total.":
-    "Les fichiers pour l'agent sont limités à 300 Ko au total.",
-  "Only text files can go to the agent.": "Seuls des fichiers texte peuvent aller à l'agent.",
-  "Files go to the agent in Chat mode only: coding agents read the repository themselves.":
-    "Les fichiers vont à l'agent en mode Chat uniquement : les agents de code lisent le dépôt eux-mêmes.",
   "Files in a doc are limited to 50 MB.": "Les fichiers d'un doc sont limités à 50 Mo.",
   "Only images are shown in a doc.": "Seules les images s'affichent dans un doc.",
   "Image too large to show here.": "Image trop lourde pour s'afficher ici.",
@@ -178,7 +146,6 @@ export const FR_RUST: Readonly<Record<string, string>> = {
   "This number isn't on WhatsApp.": "Ce numéro n'est pas sur WhatsApp.",
   "This chat can't be opened.": "Cette discussion ne peut pas être ouverte.",
   "Couldn't open the app. Is it installed?": "Impossible d'ouvrir l'app. Est-elle installée ?",
-  "This provider has no fast model.": "Ce fournisseur n'a pas de modèle rapide.",
   "This message is still being filed in Sent. Try again in a moment.":
     "Ce message est en cours de classement dans Envoyés. Réessayez dans un instant.",
   "This message has no one-click unsubscribe.":

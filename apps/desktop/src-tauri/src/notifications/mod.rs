@@ -52,7 +52,6 @@ pub(crate) fn tr(locale: Locale, english: &'static str) -> &'static str {
         "System notifications are working." => "Les notifications système fonctionnent.",
         "Now" => "Maintenant",
         "Open Orbit" => "Ouvrir Orbit",
-        "Open the agent" => "Ouvrir l'agent",
         "Quit Orbit" => "Quitter Orbit",
         "Calendar" => "Calendrier",
         "Tasks" => "Tâches",
@@ -202,9 +201,8 @@ pub struct NoticeData {
     pub url: Option<String>,
     /// A mail's sender, to mute.
     pub sender: Option<String>,
-    /// The agent chat (or Telegram chat) or coding session to open.
+    /// The chat to open.
     pub chat: Option<String>,
-    pub session: Option<String>,
     /// The calendar event (the occurrence, for a recurring one), for its meeting notes.
     pub event: Option<String>,
 }
@@ -528,8 +526,7 @@ pub async fn set_notification_settings(
     Ok(store.set_setting(settings::SETTINGS_KEY, &settings).await?)
 }
 
-/// A notification the window makes: what only it sees (an agent waiting while its panel is
-/// hidden, an update found).
+/// A notification the window makes: what only it sees (an update found).
 #[derive(Debug, Deserialize, specta::Type)]
 pub struct PostedNotice {
     pub kind: NotificationKind,
@@ -546,22 +543,10 @@ pub async fn post_notification(
     store: State<'_, Store>,
     notice: PostedNotice,
 ) -> Result<bool, CommandError> {
-    let agent = matches!(
-        notice.kind,
-        NotificationKind::AgentConfirm | NotificationKind::AgentDone
-    );
-    if !agent && notice.kind != NotificationKind::SystemUpdate {
+    if notice.kind != NotificationKind::SystemUpdate {
         return Err(CommandError::invalid(
             "This notification comes from Orbit itself.",
         ));
-    }
-    // The detached agent window in front: the user sees it already.
-    if agent
-        && app
-            .get_webview_window("agent")
-            .is_some_and(|window| window.is_focused().unwrap_or(false))
-    {
-        return Ok(false);
     }
     let notice = Notice {
         kind: notice.kind,

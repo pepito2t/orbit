@@ -45,12 +45,6 @@ export const FR_NOTIFICATIONS: Readonly<Record<string, string>> = {
   "An issue or pull request is assigned to you.": "Une issue ou une pull request t'est assignée.",
   "Merged pull requests": "Pull requests fusionnées",
   "One of your pull requests is merged.": "Une de tes pull requests est fusionnée.",
-  "Agent waiting for you": "L'agent t'attend",
-  "A confirmation, while the agent panel is hidden or Orbit is in the background.":
-    "Une confirmation, quand le panneau de l'agent est caché ou Orbit en arrière-plan.",
-  "Agent finished": "L'agent a terminé",
-  "An answer or a coding session ends while you're elsewhere.":
-    "Une réponse ou une session de code se termine pendant que tu es ailleurs.",
   Updates: "Mises à jour",
   "A new version of Orbit is available.": "Une nouvelle version d'Orbit est disponible.",
   "Sync errors": "Erreurs de synchronisation",
@@ -64,7 +58,6 @@ export const FR_NOTIFICATIONS: Readonly<Record<string, string>> = {
   "Mute sender": "Rendre l'expéditeur silencieux",
   Join: "Rejoindre",
   "Couldn't update the task.": "Impossible de modifier la tâche.",
-  "Open the agent": "Ouvrir l'agent",
   "Mail in Other": "Mails dans Autres",
   VIP: "VIP",
   "Their mail is “VIP mail”, wherever it is sorted.":
@@ -85,11 +78,6 @@ export const FR_NOTIFICATIONS: Readonly<Record<string, string>> = {
   "Pick a time…": "Choisir une heure…",
   "Remove reminder": "Retirer le rappel",
   "Reminder time": "Heure du rappel",
-  "The agent is waiting for you": "L'agent t'attend",
-  "The agent has answered": "L'agent a répondu",
-  "A coding agent is waiting for you": "Un agent de code t'attend",
-  "It asks before acting.": "Il demande avant d'agir.",
-  "A coding session has finished": "Une session de code est terminée",
   "Quiet hours": "Heures calmes",
   "Quiet from": "Calme à partir de",
   "Quiet until": "Calme jusqu'à",

@@ -9,9 +9,6 @@ import type {
   BranchView_Serialize,
   CalendarAccountView_Serialize,
   CalendarView_Serialize,
-  ChatView_Serialize,
-  CodeAgentView_Serialize,
-  CodeSessionView_Serialize,
   CommitView,
   Contributor_Serialize,
   DiffView_Serialize,
@@ -37,11 +34,9 @@ import type {
   NotificationSettings_Serialize,
   OrbitUser_Serialize,
   Priority,
-  ProviderView_Serialize,
   PullReviewView_Serialize,
   RefsView_Serialize,
   RepoEntry,
-  Skill,
   StatusView_Serialize,
   SyncStatus_Serialize,
   Tag,
@@ -215,12 +210,6 @@ addBlock(32, "mail_thread", "Beta feedback: offline mode", 60 * 4);
 addBlock(33, "mail_thread", "Podcast interview request", 60 * 19);
 addBlock(34, "mail_thread", "Contract renewal for Q1", 60 * 27);
 
-const LAUNCH_CHAT = addBlock(40, "agent_chat", "Plan the launch week", 8, { unread: true });
-addBlock(41, "agent_chat", "Summarize beta feedback", 60 * 6);
-addBlock(43, "agent_chat", "Draft the Fernway follow-up", 60 * 22);
-addBlock(44, "agent_chat", "Compare pricing tiers", 60 * 24 * 3);
-addBlock(45, "agent_chat", "Release notes for 1.9", 60 * 24 * 12);
-
 const PRIYA = addBlock(50, "person", "Priya Shah", 60 * 30);
 addBlock(51, "person", "Daniel Okafor", 60 * 80);
 
@@ -300,10 +289,6 @@ const BACKLINKS: Record<string, Backlink_Serialize[]> = {
     {
       source: (byId(PRICING_TASK) as DemoBlock).block,
       context: "Tiers must match the Lumen 2.0 launch plan before Friday.",
-    },
-    {
-      source: (byId(LAUNCH_CHAT) as DemoBlock).block,
-      context: "Read Lumen 2.0 launch plan and this week's calendar.",
     },
   ],
 };
@@ -942,70 +927,6 @@ const REPOS: RepoEntry[] = [
   { path: "ssh://dev@devbox/srv/orbit-dayz", name: "orbit-dayz · devbox" },
 ];
 
-/** Kept out of `blocks`: the other shots must not change. */
-const CODE_BLOCK: Block_Serialize = {
-  id: uuid(42),
-  kind: "code_session",
-  title: "Fix the sync conflict on rename",
-  created_at: ago(40),
-  updated_at: ago(3),
-  archived_at: null,
-  done_at: null,
-};
-
-const CODE_AGENTS: CodeAgentView_Serialize[] = [
-  { agent: "claude", path: "/opt/homebrew/bin/claude", custom: null },
-  { agent: "codex", path: null, custom: null },
-  { agent: "opencode", path: "/opt/homebrew/bin/opencode", custom: null },
-];
-
-const CODE_SESSION: CodeSessionView_Serialize = {
-  id: CODE_BLOCK.id,
-  title: CODE_BLOCK.title,
-  agent: "claude",
-  mode: "accept_edits",
-  repo: REPO,
-  folder: `${REPO}-orbit/fix-sync-conflict-on-rename-3f9a1c`,
-  branch: "orbit/fix-sync-conflict-on-rename-3f9a1c",
-  items: [
-    {
-      type: "user",
-      text: "Renaming a doc twice offline creates a duplicate. Find the cause and fix it, with a test.",
-    },
-    {
-      type: "text",
-      text: "I'll look at how renames are queued while offline.",
-    },
-    {
-      type: "tool",
-      id: "t1",
-      name: "Grep",
-      input: '{\n  "pattern": "resolveRename"\n}',
-      output: "src/sync/queue.ts:42\nsrc/sync/rename.ts:7",
-      error: false,
-    },
-    {
-      type: "tool",
-      id: "t2",
-      name: "Edit",
-      input: '{\n  "file_path": "src/sync/rename.ts"\n}',
-      output: "The file was updated.",
-      error: false,
-    },
-    { type: "file_edit", path: "src/sync/rename.ts" },
-    { type: "file_edit", path: "src/sync/rename.test.ts" },
-    {
-      type: "text",
-      text: "The second rename was queued as a new item instead of replacing the first. It now replaces it; a test covers two offline renames. Running the tests next.",
-    },
-  ],
-  running: true,
-  pending: [
-    { id: "code-call-1", name: "Bash", input: "pnpm test src/sync", target: null, before: null },
-  ],
-  orchestrator_id: null,
-};
-
 const STATUS: StatusView_Serialize = {
   branch: "feat/offline-sync",
   upstream: "origin/feat/offline-sync",
@@ -1329,127 +1250,6 @@ const REFS: RefsView_Serialize = {
   ],
   fetched_at: Math.round(NOW / 1000) - 120,
 };
-
-const CHAT: ChatView_Serialize = {
-  id: LAUNCH_CHAT,
-  title: "Plan the launch week",
-  provider: "Anthropic",
-  model: "claude-opus-5-5",
-  running: false,
-  entries: [
-    {
-      role: "user",
-      text: "Plan launch week from my calendar and the launch plan. Add a task for anything missing.",
-      tool: null,
-      input: null,
-      error: false,
-      at: 0,
-      time: NOW - 8 * MINUTE,
-      finished: null,
-    },
-    ...["Lumen 2.0 launch plan", "Launch deck", "Support rota", "Pricing model"].map((title) => ({
-      role: "tool",
-      text: JSON.stringify({ id: PLAN, kind: "doc", title, markdown: "…" }),
-      tool: "read_block",
-      input: `{"id":"${PLAN}"}`,
-      error: false,
-      at: 1,
-      time: NOW - 8 * MINUTE + 4_000,
-      finished: NOW - 8 * MINUTE + 5_200,
-    })),
-    {
-      role: "assistant",
-      text: "Here is launch week:\n\n• Tue: pricing workshop, then lock the tiers (due today).\n• Wed: launch rehearsal at 15:00 with the whole team.\n• Thu: release freeze; customer call with Fernway.\n• Fri: sprint demo and retro.\n\nThe plan names two people on the support inbox, but nothing prepares their saved replies. I'd add a task for that.",
-      tool: null,
-      input: null,
-      error: false,
-      at: 2,
-      time: NOW - 8 * MINUTE + 9_000,
-      finished: null,
-    },
-  ],
-  orchestrator: null,
-  fast: false,
-  pending: [
-    {
-      id: "call-1",
-      name: "create_card",
-      input: JSON.stringify(
-        {
-          title: "Prepare saved replies for the beta",
-          description: "For the two people on the support inbox.",
-          due: due(3),
-        },
-        null,
-        2,
-      ),
-      target: null,
-      before: null,
-    },
-  ],
-};
-
-const SECOND_CHAT: ChatView_Serialize = {
-  id: uuid(41),
-  title: "Summarize beta feedback",
-  provider: "Anthropic",
-  model: "claude-opus-5-5",
-  running: false,
-  orchestrator: null,
-  fast: null,
-  entries: [
-    {
-      role: "user",
-      text: "Summarize this week's beta feedback.",
-      tool: null,
-      input: null,
-      error: false,
-      at: 0,
-      time: null,
-      finished: null,
-    },
-    {
-      role: "assistant",
-      text: "Offline mode is the most praised feature. The one bug: renaming a doc twice offline creates a duplicate.",
-      tool: null,
-      input: null,
-      error: false,
-      at: 1,
-      time: null,
-      finished: null,
-    },
-  ],
-  pending: [],
-};
-
-const PROVIDERS: ProviderView_Serialize[] = [
-  {
-    config: {
-      id: "anthropic",
-      label: "Anthropic",
-      kind: "anthropic",
-      base_url: "https://api.anthropic.com",
-      model: "claude-opus-5-5",
-      reads_mail: true,
-      reads_calendar: true,
-      reads_messages: true,
-    },
-    has_key: true,
-  },
-  {
-    config: {
-      id: "ollama",
-      label: "Ollama",
-      kind: "open_ai",
-      base_url: "http://localhost:11434/v1",
-      model: "llama3.2",
-      reads_mail: false,
-      reads_calendar: false,
-      reads_messages: false,
-    },
-    has_key: false,
-  },
-];
 
 const FORGE_ACCOUNTS: ForgeAccountView_Serialize[] = [
   {
@@ -1813,10 +1613,6 @@ const CONTRIBUTORS: Contributor_Serialize[] = [
   { login: "pepito2t", avatar: null, profile_url: "https://github.com/pepito2t" },
 ];
 
-const SKILLS: Skill[] = [
-  { name: "weekly-review", instructions: "Review my week: open tasks, meetings, unanswered mail." },
-];
-
 const NOTIFICATION_SETTINGS: NotificationSettings_Serialize = {
   rules: NOTIFICATION_KINDS.map((kind) => ({
     kind,
@@ -1832,7 +1628,6 @@ const NOTIFICATION_SETTINGS: NotificationSettings_Serialize = {
     calendar: "number",
     tasks: "number",
     forges: "number",
-    agent: "dot",
   },
   summary_hour: 9,
   paused_until: null,
@@ -1851,7 +1646,6 @@ const BADGE_COUNTS: BadgeCounts = {
   event_soon: false,
   invitations: 1,
   forges: 2,
-  agent_waiting: false,
 };
 
 const SYNC_STATUS: SyncStatus_Serialize = {
@@ -2195,7 +1989,6 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
     { service: "forges", data_bytes: 61_000_000, cache_bytes: 0 },
     { service: "telegram", data_bytes: 0, cache_bytes: 412_000_000 },
     { service: "whatsapp", data_bytes: 96_000_000, cache_bytes: 188_000_000 },
-    { service: "agent", data_bytes: 12_000_000, cache_bytes: 0 },
     { service: "workspace", data_bytes: 140_000_000, cache_bytes: 0 },
   ],
   set_glass: () => null,
@@ -2214,7 +2007,7 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
         }
       : null,
 
-  list_blocks: (args) => (args.kind === "code_session" ? [CODE_BLOCK] : listBlocks(args)),
+  list_blocks: listBlocks,
   search_blocks: (args) =>
     sorted()
       .filter((entry) => entry.block.kind !== "task" && matches(entry, args.query))
@@ -2466,18 +2259,6 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
     ),
   git_commit_diff: () => [QUEUE_DIFF],
   git_refs: () => REFS,
-
-  ai_providers: () => PROVIDERS,
-  agent_skills: () => SKILLS,
-  agent_chat: (args) => (args.id === CHAT.id ? CHAT : SECOND_CHAT),
-  delete_agent_chat: () => null,
-  set_agent_chat_fast: () => null,
-  agent_message_counts: () => ({ [LAUNCH_CHAT]: 6, [uuid(41)]: 12, [uuid(43)]: 8, [uuid(44)]: 14 }),
-  code_agents: () => CODE_AGENTS,
-  choose_code_agent_path: () => false,
-  clear_code_agent_path: () => null,
-  code_session: () => CODE_SESSION,
-  code_children: () => [],
 
   pick_meeting_notes_folder: () => null,
   calendar_event: (args) => EVENTS.find((entry) => entry.id === args.id) ?? null,

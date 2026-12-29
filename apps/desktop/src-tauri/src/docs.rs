@@ -581,7 +581,7 @@ pub async fn list_backlinks(
         .into_iter()
         .filter_map(|link| {
             let source = blocks.iter().find(|block| block.id == link.source)?.clone();
-            (source.archived_at.is_none()).then_some(Backlink {
+            (source.archived_at.is_none() && !source.kind.is_removed()).then_some(Backlink {
                 source,
                 context: link.context,
             })

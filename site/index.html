@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Orbit: your whole workday in one window</title>
-<meta name="description" content="Orbit is a free, open source desktop workspace for mail, calendar, notes, tasks, WhatsApp, Telegram, pull requests and coding agents. Your notes stay Markdown files and your data stays on your machine.">
+<meta name="description" content="Orbit is a free, open source desktop workspace for mail, calendar, notes, tasks, WhatsApp, Telegram and pull requests. Your notes stay Markdown files and your data stays on your machine.">
 <meta name="color-scheme" content="dark light">
 <meta name="theme-color" content="#0b0b0d" media="(prefers-color-scheme: dark)">
 <meta name="theme-color" content="#fbfbfc" media="(prefers-color-scheme: light)">
 <meta property="og:title" content="Orbit: your whole workday in one window">
-<meta property="og:description" content="Mail, calendar, notes, tasks, chats, pull requests and coding agents in one desktop window. Free and open source.">
+<meta property="og:description" content="Mail, calendar, notes, tasks, chats and pull requests in one desktop window. Free and open source.">
 <meta property="og:image" content="https://github.com/pepito2t/orbit/releases/download/readme-assets/home-dark.webp">
 <meta property="og:url" content="https://orbit.tmbk.ch/">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
@@ -40,7 +40,7 @@
   <section class="hero" aria-labelledby="hero-title">
     <a class="badge" href="https://github.com/pepito2t/orbit">Free and open source for macOS and Windows</a>
     <h1 id="hero-title">Your whole workday, <span class="line">in one window.</span></h1>
-    <p class="lede">Mail, calendar, notes, tasks, WhatsApp, Telegram, pull requests and coding agents, linked by @mentions. Your notes stay Markdown files, and your data stays on your machine.</p>
+    <p class="lede">Mail, calendar, notes, tasks, WhatsApp, Telegram and pull requests, linked by @mentions. Your notes stay Markdown files, and your data stays on your machine.</p>
 
     <div class="cta">
       <div class="command">
@@ -81,7 +81,7 @@
           <div class="screen is-active" data-screen="home">
             <picture>
               <source media="(prefers-color-scheme: dark)" srcset="https://github.com/pepito2t/orbit/releases/download/readme-assets/home-dark.webp">
-              <img src="https://github.com/pepito2t/orbit/releases/download/readme-assets/home-light.webp" width="2400" height="1590" alt="Orbit's Home feed: recent docs, tasks, mail and agent chats, with a preview of the selected doc" fetchpriority="high" decoding="async">
+              <img src="https://github.com/pepito2t/orbit/releases/download/readme-assets/home-light.webp" width="2400" height="1590" alt="Orbit's Home feed: recent docs, tasks and mail, with a preview of the selected doc" fetchpriority="high" decoding="async">
             </picture>
           </div>
           <div class="echo" aria-hidden="true"></div>
@@ -90,7 +90,7 @@
     </div>
 
     <div class="shortcuts" role="group" aria-label="Switch the view in the demo">
-      <button type="button" data-keys="g h" data-file="home" data-label="Home" data-alt="Orbit's Home feed: recent docs, tasks, mail and agent chats, with a preview of the selected doc" aria-pressed="true"><span class="caps"><kbd>G</kbd><kbd>H</kbd></span>Home</button>
+      <button type="button" data-keys="g h" data-file="home" data-label="Home" data-alt="Orbit's Home feed: recent docs, tasks and mail, with a preview of the selected doc" aria-pressed="true"><span class="caps"><kbd>G</kbd><kbd>H</kbd></span>Home</button>
       <button type="button" data-keys="g m" data-file="mail" data-label="Mail" data-alt="Mail: every account's folders in the sidebar, the inbox, and an open conversation" aria-pressed="false"><span class="caps"><kbd>G</kbd><kbd>M</kbd></span>Mail</button>
       <button type="button" data-keys="g c" data-file="calendar" data-label="Calendar" data-alt="Calendar: a mini month and calendars by account, the week view, and an event with its guests and a Join Google Meet button" aria-pressed="false"><span class="caps"><kbd>G</kbd><kbd>C</kbd></span>Calendar</button>
       <button type="button" data-keys="g d" data-file="doc" data-label="Notes" data-alt="Notes: a launch plan with a checklist and @mention pills, and the blocks that reference it below" aria-pressed="false"><span class="caps"><kbd>G</kbd><kbd>D</kbd></span>Notes</button>
@@ -131,7 +131,7 @@
     <section class="feature reveal" aria-labelledby="f-tasks">
       <div class="copy-col">
         <h2 id="f-tasks">Tasks are your Trello boards</h2>
-        <p>Pick a Trello board and its lists become the columns: drag cards, open one to edit its description, checklists, labels and comments, add lists and boards, all without leaving the window. Several Trello accounts sit side by side, a personal and a work one say. A mail, an issue, a pull request or the agent turns into a card in the list you choose, with a link back.</p>
+        <p>Pick a Trello board and its lists become the columns: drag cards, open one to edit its description, checklists, labels and comments, add lists and boards, all without leaving the window. Several Trello accounts sit side by side, a personal and a work one say. A mail, an issue or a pull request turns into a card in the list you choose, with a link back.</p>
       </div>
       <div class="shot"><picture><source media="(prefers-color-scheme: dark)" srcset="https://github.com/pepito2t/orbit/releases/download/readme-assets/tasks-board-dark.webp"><img src="https://github.com/pepito2t/orbit/releases/download/readme-assets/tasks-board-light.webp" width="2400" height="1323" alt="Tasks as a kanban board with its columns and cards" loading="lazy" decoding="async"></picture></div>
     </section>
@@ -162,19 +162,6 @@
         <p>Join a Google Meet, Zoom or Teams call in one click from the calendar, Home or the reminder, and its meeting note opens beside the call. Every Monday morning, a digest sums up last week's meetings and mail, and what this week holds.</p>
       </div>
       <div class="shot"><picture><source media="(prefers-color-scheme: dark)" srcset="https://github.com/pepito2t/orbit/releases/download/readme-assets/calendar-week-dark.webp"><img src="https://github.com/pepito2t/orbit/releases/download/readme-assets/calendar-week-light.webp" width="2400" height="1295" alt="The calendar's week view with an event and its Join button" loading="lazy" decoding="async"></picture></div>
-    </section>
-
-    <section class="feature reveal" aria-labelledby="f-code">
-      <div class="copy-col">
-        <h2 id="f-code">Code mode for your coding agent</h2>
-        <p>Drive Claude Code, Codex or opencode in one of your repositories from the side panel, with your own sign-in. You choose what it may do alone; everything else waits for Accept or Decline.</p>
-        <ul class="hints" aria-label="Shortcuts">
-          <li><kbd class="mod">⌘</kbd><kbd>J</kbd> agent panel</li>
-          <li><kbd>Y</kbd> accept</li>
-          <li><kbd>N</kbd> decline</li>
-        </ul>
-      </div>
-      <div class="shot"><picture><source media="(prefers-color-scheme: dark)" srcset="https://github.com/pepito2t/orbit/releases/download/readme-assets/code-session-dark.webp"><img src="https://github.com/pepito2t/orbit/releases/download/readme-assets/code-session-light.webp" width="2400" height="1590" alt="Code mode beside the Forges inbox: Claude Code fixing a bug in a repo, its edited files, and a request to run the tests waiting for Accept or Decline" loading="lazy" decoding="async"></picture></div>
     </section>
   </div>
 
@@ -238,10 +225,6 @@
     <details>
       <summary>Do I need an account?</summary>
       <p>A GitHub account. On first launch Orbit asks you to sign in with GitHub by typing a code on github.com. The session stays in your keychain and Orbit keeps working offline. Your mail and calendar accounts are linked separately, in Settings › Apps.</p>
-    </details>
-    <details>
-      <summary>Which AI providers does it work with?</summary>
-      <p>The agent talks to Anthropic models or any OpenAI-compatible server (OpenAI, OpenCode Zen, Ollama, LM Studio and others) with your own key, so a local model keeps everything on your machine. If you allow it, it reads your mail and calendar too, to summarize what is unread or plan your day. Anything it writes waits for your Accept. Code mode drives Claude Code, Codex or opencode installed on your computer, with your own sign-in.</p>
     </details>
     <details>
       <summary>Does it run on Windows and Linux?</summary>
