@@ -142,9 +142,10 @@ export function KanbanBoard<T>(props: KanbanBoardProps<T>): JSX.Element {
     setOver(null);
     if (!wasDragging) return;
     justDragged = true;
-    queueMicrotask(() => {
+    // The click that ends the drag comes after the microtasks.
+    setTimeout(() => {
       justDragged = false;
-    });
+    }, 0);
     if (!drop || item === undefined || !target) return;
     const from = columnOf(props.itemId(item));
     if (!props.ordered) {
@@ -285,9 +286,8 @@ export function KanbanBoard<T>(props: KanbanBoardProps<T>): JSX.Element {
                       onClick={(event) => {
                         if (justDragged) return;
                         setSelectedId(props.itemId(item));
-                        if (event.shiftKey) props.onOpen?.(item, true);
+                        props.onOpen?.(item, event.shiftKey);
                       }}
-                      onDblClick={() => props.onOpen?.(item, false)}
                       class="flex cursor-grab touch-none flex-col gap-2 rounded-tile border border-border bg-elev-2 px-3 py-2.5 text-row font-medium select-none hover:border-border-strong aria-selected:border-border-strong group-focus:aria-selected:border-accent group-focus:aria-selected:outline-[0.5px] group-focus:aria-selected:outline-accent"
                       classList={{ "opacity-40": dragging()?.id === props.itemId(item) }}
                     >

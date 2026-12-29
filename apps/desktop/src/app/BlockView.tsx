@@ -1,4 +1,12 @@
-import { createEffect, createResource, createSignal, type JSX, lazy, Show } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createResource,
+  createSignal,
+  type JSX,
+  lazy,
+  Show,
+} from "solid-js";
 import { type Block_Serialize, type BlockKind, commands } from "../bindings";
 import { t } from "../i18n";
 import { ErrorState, SkeletonText } from "../ui/Feedback";
@@ -45,6 +53,14 @@ export function BlockView(props: BlockViewProps): JSX.Element {
       return block && hasBody(block.kind) ? { id: block.id, version: dataVersion() } : false;
     },
     ({ id }) => commands.getDoc(id),
+  );
+
+  // Markdown without a CRDT gets one: remount when it comes from elsewhere (the renderer, another
+  // device), so two builds of the same text are never merged into each other. One saved by the
+  // open editor is its own: a remount would take the cursor away while typing.
+  let ownSnapshot = false;
+  const docKind = createMemo<"crdt" | "markdown">((previous) =>
+    ready(doc)?.snapshot && !(previous === "markdown" && ownSnapshot) ? "crdt" : "markdown",
   );
 
   // A doc shown in a pane becomes one of its tabs.
@@ -166,14 +182,15 @@ export function BlockView(props: BlockViewProps): JSX.Element {
               </Show>
               <Show when={ready(doc)}>
                 {(payload) => (
-                  // Markdown without a CRDT gets one (here or from the renderer): remount on it,
-                  // so two builds of the same text are never merged into each other.
-                  <Show when={payload().snapshot ? "crdt" : "markdown"} keyed>
+                  <Show when={docKind()} keyed>
                     {(_kind: string) => (
                       <DocEditor
                         blockId={current().block.id}
                         payload={payload()}
                         title={current().block.title}
+                        onFirstSnapshot={() => {
+                          ownSnapshot = true;
+                        }}
                         placeholder={
                           current().block.kind === "task"
                             ? t("Description… type @ to mention, / to insert")
@@ -196,7 +213,7 @@ export function BlockView(props: BlockViewProps): JSX.Element {
   );
 }
 
-/** The page title; `Enter` turns it into a field, `Enter` saves, `Esc` cancels. */
+/** The page title; `Enter` turns it into a field, `Enter` saves and goes to the text, `Esc` cancels. */
 function Title(props: { block: Block_Serialize; renamable: boolean }): JSX.Element {
   const [editing, setEditing] = createSignal(false);
   const [error, setError] = createSignal<string | null>(null);
@@ -215,7 +232,10 @@ function Title(props: { block: Block_Serialize; renamable: boolean }): JSX.Eleme
         setError(errorMessage(failure, t("Couldn't rename.")));
       }
     }
-    queueMicrotask(() => heading?.focus());
+  };
+  const focusText = () => {
+    const editor = heading?.closest("article")?.querySelector<HTMLElement>(".orbit-editor");
+    (editor ?? heading)?.focus();
   };
 
   return (
@@ -262,7 +282,11 @@ function Title(props: { block: Block_Serialize; renamable: boolean }): JSX.Eleme
             })
           }
           onKeyDown={(event) => {
-            if (event.key === "Enter") void commit(event.currentTarget.value);
+            if (event.key === "Enter") {
+              event.preventDefault();
+              void commit(event.currentTarget.value);
+              queueMicrotask(focusText);
+            }
             if (event.key === "Escape") {
               event.preventDefault();
               setEditing(false);

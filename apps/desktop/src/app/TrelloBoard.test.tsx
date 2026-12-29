@@ -100,6 +100,12 @@ function mockTrello(moveFails = false, updateFails = false) {
           text: (args as { text: string }).text,
           date: "2026-12-13T10:00:00.000Z",
         };
+      case "trello_create_card":
+        return {
+          ...CONTENT.cards[0],
+          id: `new-${(args as { title: string }).title}`,
+          title: (args as { title: string }).title,
+        };
       case "trello_create_list":
         return { id: "l3", name: (args as { name: string }).name };
       case "trello_create_board":
@@ -224,14 +230,14 @@ async function openBoard() {
 
 async function openCard() {
   const board = await openBoard();
-  fireEvent.dblClick(within(board).getByRole("option", { name: /Write copy/ }));
+  fireEvent.click(within(board).getByRole("option", { name: /Write copy/ }));
   const dialog = await screen.findByRole("dialog");
   await within(dialog).findByRole("textbox", { name: "Card title" });
   return dialog;
 }
 
 describe("a Trello card's dialog", () => {
-  it("opens on double-click with the card's details, and saves a new title", async () => {
+  it("opens on a click with the card's details, and saves a new title", async () => {
     const calls = mockTrello();
     const dialog = await openCard();
     expect(within(dialog).getByText("First pass done")).toBeTruthy();
@@ -329,6 +335,26 @@ describe("a Trello card's dialog", () => {
 });
 
 describe("Trello lists and boards", () => {
+  it("adds several cards in a row, then gives the keys back to the board", async () => {
+    const calls = mockTrello();
+    const board = await openBoard();
+    const user = userEvent.setup();
+    await user.click(within(board).getAllByRole("button", { name: /^New card in/ })[0] as Element);
+    const input = await within(board).findByRole("textbox", { name: "Card title" });
+    await waitFor(() => expect(document.activeElement).toBe(input));
+    await user.keyboard("First{Enter}");
+    await within(board).findByText("First");
+    await user.keyboard("Second{Enter}");
+    await within(board).findByText("Second");
+    await user.keyboard("{Escape}");
+    expect(within(board).queryByRole("textbox", { name: "Card title" })).toBeNull();
+    expect(
+      calls
+        .filter((call) => call.command === "trello_create_card")
+        .map((call) => (call.args as { title: string }).title),
+    ).toEqual(["First", "Second"]);
+  });
+
   it("adds a list after the last one", async () => {
     const calls = mockTrello();
     const board = await openBoard();
