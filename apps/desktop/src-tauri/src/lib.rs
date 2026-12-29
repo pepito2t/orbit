@@ -15,7 +15,6 @@ mod device_flow;
 mod digest;
 mod doc_files;
 mod docs;
-mod drive;
 mod drop;
 mod error;
 mod event_notices;
@@ -234,17 +233,9 @@ fn specta_builder() -> Builder<tauri::Wry> {
             mail::credentials::google_client_settings,
             mail::credentials::set_google_client,
             mail::credentials::connect_google,
-            mail::credentials::turn_on_drive,
             mail::credentials::microsoft_client_settings,
             mail::credentials::set_microsoft_client,
             mail::credentials::connect_microsoft,
-            drive::drive_accounts,
-            drive::drive_files,
-            drive::drive_preview,
-            drive::turn_off_drive,
-            drive::drive_quota,
-            drive::drive_pick_upload,
-            drive::drive_upload,
             mail::credentials::cancel_google_sign_in,
             providers::detect_mail_servers,
             providers::connect_icloud,
@@ -404,7 +395,6 @@ fn specta_builder() -> Builder<tauri::Wry> {
         .typ::<agent::AgentEvent>()
         .typ::<apple_notes::AppleNotesProgress>()
         .typ::<code::CodeEvent>()
-        .typ::<drive::DriveUploadEvent>()
         .typ::<notifications::NotificationsEvent>()
         .typ::<settings_file::SettingsEvent>()
         .constant("ICLOUD_DOMAINS", orbit_mail::autoconfig::ICLOUD_DOMAINS)

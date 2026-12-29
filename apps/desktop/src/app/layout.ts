@@ -6,7 +6,6 @@ const MODULE_IDS = [
   "whatsapp",
   "calendar",
   "docs",
-  "drive",
   "tasks",
   "forges",
   "agent",

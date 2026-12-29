@@ -342,8 +342,6 @@ export function GoogleButton(props: {
   small?: boolean;
   /** Reconnecting this address: Google preselects it. */
   email?: string;
-  /** This account's id: signs it in again with Drive added. */
-  driveFor?: string;
 }): JSX.Element {
   const [client] = createResource(dataVersion, () => commands.googleClientSettings());
   const unavailable = () => {
@@ -366,12 +364,8 @@ export function GoogleButton(props: {
         label={props.label}
         small={props.small}
         waitingText={t("Waiting for Google in your browser…")}
-        signIn={() =>
-          props.driveFor
-            ? commands.turnOnDrive(props.driveFor)
-            : commands.connectGoogle(props.email ?? null)
-        }
-        doneText={props.driveFor ? t("Drive turned on") : t("Account connected")}
+        signIn={() => commands.connectGoogle(props.email ?? null)}
+        doneText={t("Account connected")}
         failedText={t("Google sign-in failed.")}
         onError={props.onError}
       />

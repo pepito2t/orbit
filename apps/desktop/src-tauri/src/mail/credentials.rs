@@ -308,55 +308,15 @@ pub async fn connect_google(
     google_state: State<'_, GoogleState>,
     login_hint: Option<String>,
 ) -> Result<MailAccountView, CommandError> {
-    // Reconnecting an account that reads Drive must not quietly drop it, nor widen it.
-    let drive = match &login_hint {
-        Some(email) => store
-            .mail()
-            .account_by_email(&email.to_lowercase())
-            .await?
-            .and_then(|account| google::drive_access(&account.scopes)),
-        None => None,
-    };
     let account = sign_in_google(
         &app,
         &store,
         secrets.0.as_ref(),
         &google_state,
         login_hint.as_deref(),
-        drive,
     )
     .await?;
     Ok(account.into())
-}
-
-/// Signs the account in again with Drive (read and upload) added to what it already allows.
-/// Also how an account turned on before uploads existed gets the wider permission.
-#[tauri::command]
-#[specta::specta]
-pub async fn turn_on_drive(
-    app: AppHandle,
-    store: State<'_, Store>,
-    secrets: State<'_, MailSecrets>,
-    google_state: State<'_, GoogleState>,
-    account_id: Uuid,
-) -> Result<(), CommandError> {
-    let account = store.mail().account(account_id).await?;
-    let signed = sign_in_google(
-        &app,
-        &store,
-        secrets.0.as_ref(),
-        &google_state,
-        Some(&account.email),
-        Some(google::DriveAccess::Full),
-    )
-    .await?;
-    // The consent page lets the user untick Drive: the rest is saved, Drive stays off.
-    if google::drive_access(&signed.scopes) != Some(google::DriveAccess::Full) {
-        return Err(CommandError::invalid(
-            "Drive wasn't allowed: tick Google Drive on Google's page.",
-        ));
-    }
-    Ok(())
 }
 
 async fn sign_in_google(
@@ -365,7 +325,6 @@ async fn sign_in_google(
     secrets: &dyn Secrets,
     google_state: &GoogleState,
     login_hint: Option<&str>,
-    drive: Option<google::DriveAccess>,
 ) -> Result<MailAccount, CommandError> {
     let client = google_client(store, secrets)
         .await?
@@ -380,7 +339,7 @@ async fn sign_in_google(
     let signed = google::sign_in(
         &Endpoints::google(),
         &client,
-        &google::scopes_to_ask(drive),
+        google::SCOPES,
         login_hint,
         open,
         &google_state.cancel,

@@ -69,7 +69,6 @@ export const FR_SETTINGS_MATCH: Readonly<Record<string, string>> = {
   "OAuth · CalDAV": "OAuth · CalDAV",
   "OAuth · GitHub": "OAuth · GitHub",
   "OAuth · GitLab": "OAuth · GitLab",
-  "OAuth · Google": "OAuth · Google",
   "SSH key": "Clé SSH",
   "Local server": "Serveur local",
   "Local folder": "Dossier local",

@@ -122,7 +122,6 @@ const SHOTS: Shot[] = [
     portfolio: "home",
     prepare: async (page) => {
       await visible(page.getByRole("listbox", { name: "Home" }).getByText("Lumen 2.0 launch plan"));
-      await visible(page.getByRole("region", { name: "Drive" }).getByText("Lumen roadmap 2027"));
     },
     crops: [{ name: "feed", target: (page) => page.locator("main"), margin: 0, maxHeight: 560 }],
   },
@@ -152,9 +151,14 @@ const SHOTS: Shot[] = [
     storage: {
       "orbit.home.layout": JSON.stringify({
         version: 2,
-        cards: ["today", "mail", "tasks", "forges", "activity", "drive", "agents", "notes"].map(
-          (id) => ({ id, x: 0, y: 0, w: 2, h: 4, hidden: false }),
-        ),
+        cards: ["today", "mail", "tasks", "forges", "activity", "agents", "notes"].map((id) => ({
+          id,
+          x: 0,
+          y: 0,
+          w: 2,
+          h: 4,
+          hidden: false,
+        })),
       }),
     },
     prepare: async (page) => {
@@ -464,36 +468,6 @@ const SHOTS: Shot[] = [
         maxHeight: 660,
       },
     ],
-  },
-  {
-    name: "drive",
-    route: { type: "module", module: "drive" },
-    prepare: async (page) => {
-      const files = page.getByRole("listbox", { name: "Drive files" });
-      await visible(files.getByRole("option", { name: /Pricing model/ }));
-      await visible(page.getByRole("listbox", { name: "Drive folders" }).getByText("Brand assets"));
-      await page.getByRole("listbox", { name: "Drive places" }).getByText("My Drive").click();
-      await visible(files.getByRole("option", { name: /Dune palette/ }));
-      await files.getByRole("option", { name: /Studio contract/ }).click();
-      await page.mouse.move(0, 0);
-      await visible(page.getByText("Drop files here", { exact: false }));
-    },
-  },
-  {
-    name: "drive-list",
-    route: { type: "module", module: "drive" },
-    storage: { "orbit.drive.layout": "list" },
-    onDemand: true,
-    prepare: async (page) => {
-      const files = page.getByRole("listbox", { name: "Drive files" });
-      await visible(files.getByText("Pricing model"));
-      await files.getByText("Lumen roadmap 2027").click();
-      await visible(
-        page
-          .getByRole("complementary", { name: "Preview" })
-          .getByText("Q1: offline sync", { exact: false }),
-      );
-    },
   },
   {
     name: "forges",

@@ -5,7 +5,6 @@ import { AgentView } from "./AgentView";
 import { BlockView } from "./BlockView";
 import { CalendarView } from "./CalendarView";
 import { DocTabs } from "./DocTabs";
-import { DriveView } from "./DriveView";
 import { GitView } from "./GitView";
 import { HomeView } from "./HomeView";
 import { closeFocused, currentRoute, focusPane, type Pane } from "./layout";
@@ -80,9 +79,6 @@ export function PaneView(props: PaneViewProps): JSX.Element {
       <Show when={moduleId() === "calendar"}>
         <CalendarView paneIndex={props.index} focused={focused()} />
       </Show>
-      <Show when={moduleId() === "drive"}>
-        <DriveView paneIndex={props.index} focused={focused()} />
-      </Show>
       <Show when={moduleId() === "forges"}>
         <GitView paneIndex={props.index} focused={focused()} />
       </Show>
@@ -99,7 +95,6 @@ export function PaneView(props: PaneViewProps): JSX.Element {
           moduleId() !== "whatsapp" &&
           moduleId() !== "calendar" &&
           moduleId() !== "forges" &&
-          moduleId() !== "drive" &&
           moduleId() !== "agent" &&
           moduleId()
         }

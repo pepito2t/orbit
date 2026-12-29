@@ -14,10 +14,7 @@ function mockApps(gitlabClient = false): void {
     if (command === "gitlab_client_configured") return gitlabClient;
     if (command === "google_client_settings")
       return { client_id: "", has_secret: false, builtin: true };
-    if (
-      ["mail_accounts", "calendar_accounts", "drive_accounts", "forge_accounts"].includes(command)
-    )
-      return [];
+    if (["mail_accounts", "calendar_accounts", "forge_accounts"].includes(command)) return [];
     return null;
   });
 }

@@ -3,7 +3,6 @@ import Folder from "lucide-solid/icons/folder";
 import GitBranch from "lucide-solid/icons/git-branch";
 import GitMerge from "lucide-solid/icons/git-merge";
 import GitPullRequest from "lucide-solid/icons/git-pull-request";
-import HardDrive from "lucide-solid/icons/hard-drive";
 import Mail from "lucide-solid/icons/mail";
 import MessageCircle from "lucide-solid/icons/message-circle";
 import Plug from "lucide-solid/icons/plug";
@@ -23,7 +22,6 @@ import { AiSettings } from "./AiSettings";
 import { dataVersion, ready } from "./blocks";
 import { CalendarAccounts } from "./CalendarAccounts";
 import { ClaudeSettings } from "./ClaudeSettings";
-import { DriveAccounts } from "./DriveAccounts";
 import { ForgeAccounts } from "./ForgeAccounts";
 import { GuideLauncher } from "./Guide";
 import { linkedCounts } from "./linked-apps";
@@ -135,14 +133,6 @@ export const APPS: AppEntry[] = [
     method: "Phone + code",
   },
   {
-    id: "drive",
-    name: "Google Drive",
-    tagline: "Recent files, search and previews",
-    icon: HardDrive,
-    tint: "file",
-    method: "OAuth · Google",
-  },
-  {
     id: "trello",
     name: "Trello",
     tagline: "Your boards on the Tasks kanban",
@@ -192,8 +182,6 @@ function AppPanel(props: { id: string }): JSX.Element {
       return <MailAccounts />;
     case "calendar":
       return <CalendarAccounts />;
-    case "drive":
-      return <DriveAccounts />;
     case "github":
       return <ForgeAccounts only="github" />;
     case "gitlab":

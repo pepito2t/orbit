@@ -2,11 +2,10 @@ import { commands } from "../bindings";
 
 /** Linked accounts per app id, counts only. */
 export async function linkedCounts(): Promise<Record<string, number>> {
-  const [mail, calendars, drives, forges, providers, vaults, telegram, whatsapp, trello] =
+  const [mail, calendars, forges, providers, vaults, telegram, whatsapp, trello] =
     await Promise.all([
       commands.mailAccounts(),
       commands.calendarAccounts(),
-      commands.driveAccounts(),
       commands.forgeAccounts(),
       commands.aiProviders(),
       commands.listVaults(),
@@ -17,7 +16,6 @@ export async function linkedCounts(): Promise<Record<string, number>> {
   return {
     mail: mail.length,
     calendar: calendars.filter((account) => account.enabled).length,
-    drive: drives.filter((account) => account.enabled).length,
     github: forges.filter((account) => account.kind === "github").length,
     gitlab: forges.filter((account) => account.kind === "gitlab").length,
     ai: providers.length,

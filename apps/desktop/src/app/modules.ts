@@ -1,7 +1,6 @@
 import Calendar from "lucide-solid/icons/calendar";
 import FileText from "lucide-solid/icons/file-text";
 import GitPullRequest from "lucide-solid/icons/git-pull-request";
-import HardDrive from "lucide-solid/icons/hard-drive";
 import House from "lucide-solid/icons/house";
 import Mail from "lucide-solid/icons/mail";
 import MessageCircle from "lucide-solid/icons/message-circle";
@@ -113,19 +112,6 @@ export const MODULES: ModuleMeta[] = [
     creates: "doc",
     get emptyHint() {
       return t("No docs yet.");
-    },
-  },
-  {
-    id: "drive",
-    get label() {
-      return t("Drive");
-    },
-    icon: HardDrive,
-    goKeys: "g v",
-    kind: null,
-    creates: null,
-    get emptyHint() {
-      return t("No files yet.");
     },
   },
   {

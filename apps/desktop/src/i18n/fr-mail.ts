@@ -57,6 +57,12 @@ export const FR_MAIL: Readonly<Record<string, string>> = {
   "Open {name}?": "Ouvrir {name} ?",
   "Preview {name}": "Aperçu de {name}",
   "Open anyway": "Ouvrir quand même",
+  Document: "Document",
+  Spreadsheet: "Feuille de calcul",
+  Presentation: "Présentation",
+  PDF: "PDF",
+  Image: "Image",
+  Starred: "Suivis",
   "This type of file can run code on your computer. Open it only if you expected it from this sender.":
     "Ce type de fichier peut exécuter du code sur votre ordinateur. Ouvrez-le seulement si vous l'attendiez de cet expéditeur.",
   Unsubscribe: "Se désabonner",

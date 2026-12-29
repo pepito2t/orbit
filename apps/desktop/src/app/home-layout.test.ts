@@ -19,7 +19,7 @@ describe("home layout", () => {
   });
 
   it("puts a saved grid back in the designed columns, keeping which cards were shown", () => {
-    // The grid of an existing user: every card shown, Drive moved and Forges hidden.
+    // The grid of an existing user: every card shown, Drive (retired since) moved and Forges hidden.
     const grid = JSON.stringify({
       version: 2,
       cards: [
@@ -47,12 +47,12 @@ describe("home layout", () => {
     const layout = parseLayout(
       JSON.stringify({
         version: 3,
-        left: ["mail", "today", "today", "nope", "tasks"],
+        left: ["mail", "drive", "today", "today", "nope", "tasks"],
         right: ["activity", "today"],
-        hidden: ["today"],
+        hidden: ["today", "drive"],
       }),
     );
-    expect(layout.left).toEqual(["mail", "today", "due", "drive", "forges", "agents", "notes"]);
+    expect(layout.left).toEqual(["mail", "today", "due", "forges", "agents", "notes"]);
     expect(layout.right).toEqual(["activity"]);
     expect(layout.hidden).toEqual(["today", "forges", "agents", "notes"]);
   });
@@ -61,25 +61,25 @@ describe("home layout", () => {
     const shown = (id: CardId) => !DEFAULT_LAYOUT.hidden.includes(id);
     const layout = { ...DEFAULT_LAYOUT, hidden: [...DEFAULT_LAYOUT.hidden] };
     expect(
-      moveCard(layout, "drive", -1, (id) => shown(id) && id !== "due").left.slice(0, 3),
-    ).toEqual(["drive", "today", "due"]);
+      moveCard({ ...layout, hidden: [] }, "forges", -1, (id) => id !== "due").left.slice(0, 3),
+    ).toEqual(["forges", "today", "due"]);
     // Only hidden cards below: it stays put.
-    expect(moveCard(layout, "drive", 1, shown)).toBe(layout);
+    expect(moveCard(layout, "due", 1, shown)).toBe(layout);
     expect(moveCard(layout, "today", -1, everyCard)).toBe(layout);
   });
 
   it("sends a card to the other column above the feed, and back to the bottom", () => {
     const layout = { ...DEFAULT_LAYOUT, hidden: [] };
-    const moved = switchColumn(layout, "drive");
-    expect(moved.right).toEqual(["mail", "drive", "activity"]);
-    expect(moved.left).not.toContain("drive");
-    expect(switchColumn(moved, "drive").left.at(-1)).toBe("drive");
+    const moved = switchColumn(layout, "due");
+    expect(moved.right).toEqual(["mail", "due", "activity"]);
+    expect(moved.left).not.toContain("due");
+    expect(switchColumn(moved, "due").left.at(-1)).toBe("due");
   });
 
   it("hides a card and brings it back where it was", () => {
     const layout = { ...DEFAULT_LAYOUT, hidden: [] };
-    const hidden = hideCard(layout, "drive");
-    expect(hidden.hidden).toEqual(["drive"]);
-    expect(showCard(hidden, "drive")).toEqual(layout);
+    const hidden = hideCard(layout, "due");
+    expect(hidden.hidden).toEqual(["due"]);
+    expect(showCard(hidden, "due")).toEqual(layout);
   });
 });

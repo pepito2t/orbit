@@ -5,7 +5,6 @@ import { FR_B } from "./fr-b";
 import { FR_CALENDAR } from "./fr-calendar";
 import { FR_CODE } from "./fr-code";
 import { FR_CONNECTIONS } from "./fr-connections";
-import { FR_DRIVE } from "./fr-drive";
 import { FR_FORGE_ACTIONS } from "./fr-forge-actions";
 import { FR_FORGE_CLI } from "./fr-forge-cli";
 import { FR_FORGE_DETAIL } from "./fr-forge-detail";
@@ -54,7 +53,6 @@ export const FR: Readonly<Record<string, string>> = {
   ...FR_NOTES_TREE,
   ...FR_AI_AGENTS,
   ...FR_CALENDAR,
-  ...FR_DRIVE,
   ...FR_REVIEW,
   ...FR_FORGE_ACTIONS,
   ...FR_FORGE_DETAIL,
