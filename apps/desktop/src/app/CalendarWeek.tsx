@@ -48,6 +48,9 @@ interface Placed {
   event: EventView;
   top: number;
   height: number;
+  /** Which of the `columns` side-by-side columns the card takes. */
+  column: number;
+  columns: number;
 }
 
 /** Position on the 24-hour grid: the clock time, so 23- and 25-hour days (DST) still fit. */
@@ -56,12 +59,31 @@ const clockHours = (at: number) => {
   return time.getHours() + time.getMinutes() / 60;
 };
 
-// shortcut: overlapping events are drawn over each other; split them into columns if it gets crowded.
+/** Shares the width between cards that would cover each other, by their drawn height. */
+const sideBySide = (cards: Omit<Placed, "column" | "columns">[]): Placed[] => {
+  const placed: Placed[] = [];
+  let group: Placed[] = [];
+  let ends: number[] = [];
+  for (const card of cards.sort((a, b) => a.top - b.top || b.height - a.height)) {
+    if (ends.every((end) => end <= card.top)) {
+      group = [];
+      ends = [];
+    }
+    const free = ends.findIndex((end) => end <= card.top);
+    const column = free < 0 ? ends.length : free;
+    ends[column] = card.top + card.height;
+    group.push({ ...card, column, columns: 1 });
+    placed.push(group[group.length - 1] as Placed);
+    for (const member of group) member.columns = ends.length;
+  }
+  return placed;
+};
+
 /** Timed events of one day, positioned by their local start and end (clipped to the day). */
 export function placeDay(events: readonly EventView[], day: Date): Placed[] {
   const dayStart = day.getTime();
   const dayEnd = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1).getTime();
-  return events
+  const cards = events
     .filter((event) => !event.all_day && event.start && event.end)
     .map((event) => ({
       event,
@@ -78,6 +100,7 @@ export function placeDay(events: readonly EventView[], day: Date): Placed[] {
         height: Math.max((bottom - top) * HOUR, MIN_CARD),
       };
     });
+  return sideBySide(cards);
 }
 
 /** A card's second line: where it happens, then who else is in it ("Meet · Maya, Sam"). */
@@ -167,8 +190,13 @@ export function CalendarWeek(props: {
       <button
         type="button"
         {...selectable(placed.event)}
-        style={{ top: `${placed.top + CARD_GAP_TOP}px`, height: `${height()}px` }}
-        class="absolute inset-x-1.5 flex flex-col overflow-hidden rounded-key border border-border bg-elev-2 px-2 pt-1 text-left text-meta leading-tight hover:bg-hover aria-pressed:border-[1.5px] aria-pressed:border-accent aria-pressed:bg-accent-soft"
+        style={{
+          top: `${placed.top + CARD_GAP_TOP}px`,
+          height: `${height()}px`,
+          left: `calc(4px + (100% - 8px) * ${placed.column / placed.columns} + 2px)`,
+          width: `calc((100% - 8px) / ${placed.columns} - 4px)`,
+        }}
+        class="absolute flex flex-col overflow-hidden rounded-key border border-border bg-elev-2 px-2 pt-1 text-left text-meta leading-tight hover:bg-hover aria-pressed:border-[1.5px] aria-pressed:border-accent aria-pressed:bg-accent-soft"
         classList={{ "opacity-50 line-through": placed.event.declined }}
       >
         <span

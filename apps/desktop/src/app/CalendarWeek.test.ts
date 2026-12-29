@@ -18,6 +18,25 @@ describe("week view", () => {
   });
 });
 
+describe("overlapping events", () => {
+  const day = new Date(2026, 11, 8);
+  const at = (from: number, to: number) =>
+    timed(new Date(2026, 11, 8, 0, from * 60), new Date(2026, 11, 8, 0, to * 60));
+  const columns = (...events: EventView[]) =>
+    placeDay(events, day).map(({ column, columns }) => `${column + 1}/${columns}`);
+
+  it("share the width, and leave it whole to the others", () => {
+    expect(columns(at(9, 10), at(10, 11))).toEqual(["1/1", "1/1"]);
+    expect(columns(at(9, 11), at(10, 12), at(14, 15))).toEqual(["1/2", "2/2", "1/1"]);
+    // The third starts once the second is over: it takes its column back.
+    expect(columns(at(9, 12), at(9, 10), at(10, 11))).toEqual(["1/2", "2/2", "2/2"]);
+  });
+
+  it("count a short event at the height it is drawn", () => {
+    expect(columns(at(9, 9.25), at(9.25, 10))).toEqual(["1/2", "2/2"]);
+  });
+});
+
 describe("event card meta", () => {
   const person = (name: string | null, email: string, is_self = false) => ({
     name,

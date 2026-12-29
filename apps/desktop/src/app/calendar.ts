@@ -280,6 +280,17 @@ export function toDraft(form: EventForm): EventDraft {
   };
 }
 
+/** Moves the start of a timed event; its end follows, so it lasts as long as before. */
+export function moveStart(form: EventForm, to: { day?: string; start?: string }): EventForm {
+  const moved = { ...form, ...to };
+  if (!moved.day || !moved.start || !form.day || !form.start || !form.end) return moved;
+  const before = toDraft(form);
+  const lasts = Date.parse(before.end) - Date.parse(before.start);
+  if (lasts < 0) return moved;
+  const end = new Date(Date.parse(toDraft(moved).start) + lasts);
+  return { ...moved, end: localTime(end), lastDay: localDay(end) };
+}
+
 /** The extra fields of an existing event, or a new one's defaults. */
 function extrasOf(event: EventView | undefined) {
   return {
@@ -338,13 +349,14 @@ export function formFor(editing: EventEditing, now: Date): EventForm {
     : editing.day && editing.day !== localDay(now)
       ? new Date(`${day}T09:00`)
       : slot;
+  const endAt = new Date(startAt.getTime() + 60 * 60 * 1000);
   return {
     title: "",
     allDay: false,
     day,
     start: localTime(startAt),
-    end: localTime(new Date(startAt.getTime() + 60 * 60 * 1000)),
-    lastDay: day,
+    end: localTime(endAt),
+    lastDay: localDay(endAt),
     location: "",
     description: "",
     ...extrasOf(undefined),

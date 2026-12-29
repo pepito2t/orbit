@@ -21,6 +21,7 @@ import {
   editingEvent,
   formFor,
   guestList,
+  moveStart,
   REMINDER_CHOICES,
   REPEAT_LABELS,
   type Repeat,
@@ -170,6 +171,7 @@ export function EventDialog(): JSX.Element {
             value={form().day}
             onInput={(event) => {
               const day = event.currentTarget.value;
+              if (!form().allDay) return setForm(moveStart(form(), { day }));
               // A one-day event moves whole; a longer one keeps its own end day.
               update(form().lastDay === form().day ? { day, lastDay: day } : { day });
             }}
@@ -194,7 +196,7 @@ export function EventDialog(): JSX.Element {
               type="time"
               aria-label={t("Start")}
               value={form().start}
-              onInput={(event) => update({ start: event.currentTarget.value })}
+              onInput={(event) => setForm(moveStart(form(), { start: event.currentTarget.value }))}
               class={compactField}
             />
             <span class="text-xs text-muted">–</span>
