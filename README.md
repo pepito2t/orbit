@@ -82,7 +82,7 @@ Docs and tasks share one module, Notes: its sidebar lists Tasks, with your Trell
 
 A doc can be shared (copied as Markdown or saved as a `.md` file) and starred; favourites sit at the top of the sidebar. Under its title, a doc shows when you last edited it, its word count and where it lives (Orbit or the vault's name); click that pill to see the file in the Finder.
 
-A rich text editor that writes Obsidian-flavoured Markdown: headings, bold, italic, underline, strikethrough, `==highlight==`, text colour, code blocks with syntax highlighting, callouts, nested bullet, numbered and task lists, tables with alignment, KaTeX maths, footnotes and `![[embeds]]`, from a toolbar, a bubble over the selection or `/` blocks. Paste or drop an image and it lands in the note's `attachments/` folder. Markdown typed or pasted formats as you go (`# `, `**`, `- [ ]`, `$$`…), and the syntax of the formatting under the cursor shows again, as in Obsidian's live preview. Type `@` to mention any block: the mention is a live pill that keeps the current title and task status. Each doc lists its references, the blocks that mention it and the sentence they do it in. Every doc is also a `.md` file in the notes folder (Settings › Data), so any editor or LLM can read and edit it: Orbit merges those edits and syncs them like its own. Mentions are written as `[Title](orbit://block/<id>)` links. Folders of Markdown files (an Obsidian vault, for instance) mount as docs, `[[wikilinks]]` included, and stay plain files on disk. The Notes sidebar shows these folders as a tree: create, rename, drag to move and delete notes and folders from their hover buttons or right-click menu; deleted ones go to the folder's `.trash`, where Obsidian keeps them too. Drop images and files from the Finder into a doc: images show inline, other files become a chip, and both are copied next to the doc.
+A rich text editor that writes Obsidian-flavoured Markdown: headings, bold, italic, underline, strikethrough, `==highlight==`, text colour, code blocks with syntax highlighting, callouts, nested bullet, numbered and task lists, tables with alignment, KaTeX maths, footnotes and `![[embeds]]`, from a toolbar, a bubble over the selection or `/` blocks. Paste or drop an image and it lands in the note's `attachments/` folder. Markdown typed or pasted formats as you go (`# `, `**`, `- [ ]`, `$$`…), and the syntax of the formatting under the cursor shows again, as in Obsidian's live preview. Type `@` to mention any block: the mention is a live pill that keeps the current title and task status. Each doc lists its references, the blocks that mention it and the sentence they do it in. Every doc is also a `.md` file in the notes folder (Settings › Data), so any editor or LLM can read and edit it: Orbit merges those edits. Mentions are written as `[Title](orbit://block/<id>)` links. Folders of Markdown files (an Obsidian vault, for instance) mount as docs, `[[wikilinks]]` included, and stay plain files on disk. The Notes sidebar shows these folders as a tree: create, rename, drag to move and delete notes and folders from their hover buttons or right-click menu; deleted ones go to the folder's `.trash`, where Obsidian keeps them too. Drop images and files from the Finder into a doc: images show inline, other files become a chip, and both are copied next to the doc.
 
 <p align="center">
   <picture>
@@ -186,8 +186,8 @@ Settings › Apps links the services Orbit talks to: Mail and Calendar (Google, 
 - Your workspace is one SQLite file on your machine (`orbit.db` in the app data folder: `~/Library/Application Support/dev.orbit.workspace/` on macOS). It works offline.
 - Passwords, tokens and API keys go to the OS keychain, never into the database.
 - Settings › Data shows what each service keeps on this device and empties the photo and media caches. "Export everything" writes your `settings.json` and a copy of the database to a folder you pick, without any password, token or key; "Import settings" puts an exported `settings.json` back. On a Mac, "Import from Apple Notes" copies your Apple Notes into the notes folder as Markdown files, without changing them.
-- The network is used for the GitHub sign-in, the services you link (mail, calendar, Telegram, WhatsApp, Trello), Mozilla's mail settings database when an address's provider is unknown, Gravatar for senders' photos in Mail (a SHA-256 hash of each sender's address; off in Settings › Apps › Mail), update checks, the contributor list in Settings › About, and multi-device sync if you turn it on.
-- Multi-device sync is encrypted in transit (HTTPS) but not end to end: the sync server can read your docs, notes, tasks and tags. See [PRIVACY.md](PRIVACY.md).
+- The network is used for the GitHub sign-in, the services you link (mail, calendar, Telegram, WhatsApp, Trello), Mozilla's mail settings database when an address's provider is unknown, Gravatar for senders' photos in Mail (a SHA-256 hash of each sender's address; off in Settings › Apps › Mail), update checks, and the contributor list in Settings › About.
+- Your docs, notes and tags stay on this computer: Orbit has no server. See [PRIVACY.md](PRIVACY.md).
 - No telemetry.
 
 ## Build from source
@@ -215,10 +215,6 @@ pnpm bindings                   # regenerates apps/desktop/src/bindings.ts
 
 The images above are the real UI running on demo data (`apps/desktop/screenshots/`). `pnpm screenshots` builds it, shoots every view in light and dark with Playwright, and writes framed WebP files to `/tmp/orbit-screens/readme/` (pass another folder as an argument). They are not stored in Git: `scripts/upload-readme-assets.sh` uploads them to the `readme-assets` release, and the release workflow refreshes them after each version. The first time, run `pnpm --filter desktop exec playwright install chromium`.
 
-### Sync server
-
-`orbit-server` reads `DATABASE_URL`, `JWT_SECRET`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` and `ORBIT_ALLOWED_GITHUB_IDS` (numeric GitHub ids, comma-separated, or `*` to let any GitHub account sign up; required, the server refuses to start without it).
-
 ## Architecture
 
 Hexagonal: `orbit-core` holds the domain without I/O, and adapters implement its ports. The desktop app (`apps/desktop`) is a Tauri 2 shell with a SolidJS UI that calls Rust through typed commands ([ADR 0003](docs/adr/0003-typed-ipc.md)).
@@ -233,8 +229,6 @@ Hexagonal: `orbit-core` holds the domain without I/O, and adapters implement its
 | `orbit-calendar` | Google Calendar, Microsoft Graph and CalDAV clients, iCalendar parsing and recurrence |
 | `orbit-git` | Commands on another machine over SSH, for note folders there |
 | `orbit-mcp` | MCP server over the same database |
-| `orbit-sync` | Multi-device sync, client side |
-| `orbit-server` | Sync server: GitHub sign-in, sessions, record log |
 
 Design documents: the spec in [`docs/SPEC.md`](docs/SPEC.md), decisions in [`docs/adr/`](docs/adr), what each phase shipped in [`docs/CHANGELOG.md`](docs/CHANGELOG.md), and how to release in [`docs/RELEASING.md`](docs/RELEASING.md).
 

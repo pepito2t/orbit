@@ -45,7 +45,6 @@ export const FR_RUST: Readonly<Record<string, string>> = {
   "Drop the file again.": "Dépose le fichier à nouveau.",
   "Token refused: replace it in Settings.": "Jeton refusé : remplace-le dans les Réglages.",
   "Rate limit reached, will retry later.": "Limite d'appels atteinte, reprise plus tard.",
-  "GitHub unreachable.": "GitHub injoignable.",
   "Token not found: reconnect the account.": "Jeton introuvable : reconnecte le compte.",
   "Keychain unavailable.": "Trousseau inaccessible.",
   "SSH needs a key or an agent for this host: Orbit can't type a password.":
@@ -80,12 +79,6 @@ export const FR_RUST: Readonly<Record<string, string>> = {
   "Due today": "Échéance aujourd'hui",
   Overdue: "Échéance dépassée",
   "System notifications are working.": "Les notifications système fonctionnent.",
-  "Session expired: sign in with GitHub again.": "Session expirée : reconnecte-toi avec GitHub.",
-  "Sync server unreachable.": "Serveur de synchronisation injoignable.",
-  "Signed in as another GitHub account.": "Connecté avec un autre compte GitHub.",
-  "Unexpected server response.": "Réponse inattendue du serveur.",
-  "The server address must start with https://.":
-    "L'adresse du serveur doit commencer par https://.",
   "Drop a folder, not a file.": "Dépose un dossier, pas un fichier.",
   "This folder is already a vault.": "Ce dossier est déjà un coffre.",
   " (conflict)": " (conflit)",
@@ -133,5 +126,4 @@ export const FR_RUST: Readonly<Record<string, string>> = {
     "Le serveur de l'expéditeur a refusé le désabonnement.",
   "Unknown answer.": "Réponse inconnue.",
   "This invitation can't be answered any more.": "On ne peut plus répondre à cette invitation.",
-  'Sign-in expired: click "Reconnect".': "Connexion expirée : clique sur « Reconnecter ».",
 };

@@ -7,6 +7,6 @@ export const FR_CONNECTIONS: Readonly<Record<string, string>> = {
     "Fournisseur inconnu : saisis l'adresse du serveur donnée par son aide.",
   "Create an OAuth client of type “Desktop app” in Google Cloud, then paste it here.":
     "Crée un client OAuth de type « Application de bureau » dans Google Cloud, puis colle-le ici.",
-  "Your identity in Orbit and sync between your devices. GitHub shares only your profile and email.":
-    "Ton identité dans Orbit et la synchronisation entre tes appareils. GitHub ne partage que ton profil et ton e-mail.",
+  "Your identity in Orbit. GitHub shares only your profile and email.":
+    "Ton identité dans Orbit. GitHub ne partage que ton profil et ton e-mail.",
 };

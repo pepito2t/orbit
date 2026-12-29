@@ -7,7 +7,6 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
-base64 = "0.22"
 loro = "=1.20.0"
 orbit-core.workspace = true
 serde.workspace = true

@@ -112,7 +112,7 @@ async fn markdown_only_saves_keep_the_last_snapshot() {
             Some(vec![1, 2, 3])
         );
         let stored = store.docs().get(doc.id).await.unwrap().unwrap();
-        assert_eq!(stored.snapshot, None, "sync still sees Markdown only");
+        assert_eq!(stored.snapshot, None, "still Markdown only");
     }
 
     saved.snapshot = Some(vec![4]);

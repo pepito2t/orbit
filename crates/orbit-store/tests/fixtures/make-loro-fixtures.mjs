@@ -12,4 +12,3 @@ b.getText("text").insert(0, "Le ");
 writeFileSync(`${out}/doc-a.loro`, a.export({ mode: "snapshot" }));
 writeFileSync(`${out}/doc-b.loro`, b.export({ mode: "snapshot" }));
 a.import(b.export({ mode: "snapshot" }));
-writeFileSync(`${out}/merged.txt`, a.getText("text").toString());

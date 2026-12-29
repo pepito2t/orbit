@@ -1,6 +1,6 @@
 # 0014 — Multi-device synchronization
 
-- Status: accepted; docs also mirror to Markdown files, edits made there merge through Loro ([0026](0026-docs-as-markdown-files.md))
+- Status: superseded by [0094](0094-no-multi-device-sync.md)
 - Date: 2026-12-07
 
 ## Context

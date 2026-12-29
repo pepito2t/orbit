@@ -345,20 +345,4 @@ export const GUIDES: Record<string, Guide> = {
       },
     ],
   },
-  sync: {
-    title: "Sync your devices",
-    minutes: 1,
-    steps: [
-      {
-        title: "Your server's address",
-        body: "Orbit Cloud runs on your server. Once it's online, paste its https address here: the connection uses your Orbit account.",
-        scene: { kind: "key", label: "https://sync…" },
-      },
-      {
-        title: "Your devices converge",
-        body: "Docs, tasks and vaults sync; two offline edits are merged without loss. Mail stays on each device.",
-        scene: { kind: "done", label: "Sync" },
-      },
-    ],
-  },
 };

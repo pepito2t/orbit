@@ -7,7 +7,7 @@ use orbit_docs::{
     copy_linked_attachments, extract_links, modified_ms, note_file_name, resolve_inside,
     write_atomic, write_inside, LinkTarget,
 };
-use orbit_store::sync::{apply_doc_changes, frontiers_of};
+use orbit_store::snapshots::{apply_doc_changes, frontiers_of};
 use orbit_store::{to_millis, Store};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State};
@@ -21,7 +21,7 @@ pub struct DocPayload {
     /// Loro snapshot of an Orbit doc; `None` for a new doc or a vault doc.
     pub snapshot: Option<Vec<u8>>,
     /// Without `snapshot`, the history the Markdown was written over (Claude through MCP): the
-    /// editor applies the Markdown on top of it, so merging with other devices duplicates nothing.
+    /// editor applies the Markdown on top of it, so its history stays whole.
     pub base_snapshot: Option<Vec<u8>>,
     pub markdown: String,
     pub vault: Option<VaultDocInfo>,
@@ -139,7 +139,7 @@ async fn source_file(store: &Store, id: Uuid) -> Result<PathBuf, CommandError> {
     let location = vault_location(store, id)
         .await?
         .ok_or(CommandError::NotFound)?;
-    // A note synced from another device may not be written on this one yet.
+    // A doc may not be written as a file yet.
     if tokio::fs::metadata(&location.path).await.is_err() {
         return Err(CommandError::NotFound);
     }
@@ -421,8 +421,6 @@ pub struct DocRender {
     /// The version this device last wrote the file from, as `LoroDoc.frontiers()` gives it
     /// (JSON).
     pub file_frontiers: Option<String>,
-    /// The file's `orbit-version` line (`counter@peer,…`) when `file_edit` was read.
-    pub file_version: Option<String>,
     #[specta(type = f64)]
     pub version: i64,
 }
@@ -448,14 +446,13 @@ pub async fn docs_to_render(
             stale: doc.stale,
             file_edit: doc.file_edit,
             file_frontiers: doc.file_frontiers,
-            file_version: doc.file_version,
             version: doc.updated_at,
         })
         .collect())
 }
 
 /// Saves what the renderer made of a doc: a new snapshot (Markdown or a file edit merged into
-/// the CRDT, sent to other devices) or only the rendered Markdown (kept on this device).
+/// the CRDT) or only the rendered Markdown.
 /// `file_edit`: the file body merged, cleared unless the file changed again. `write_file`:
 /// false when the file already says it all (the edit alone was merged), so the user's bytes
 /// stay. Refused as `Conflict` when the doc was saved since `version`.

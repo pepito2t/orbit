@@ -1,5 +1,5 @@
 //! Orbit's notes folder (ADR 0026): every doc is also a Markdown file there. The database keeps
-//! the Loro CRDT, which syncs and merges as before; the file mirrors it, and edits made to the
+//! the Loro CRDT, the source of truth; the file mirrors it, and edits made to the
 //! file elsewhere are merged back by the app's renderer (`render.ts`).
 
 use std::collections::{HashMap, HashSet};
@@ -11,10 +11,10 @@ use orbit_core::ports::{BlockRepository, DocRepository, VaultRepository};
 use orbit_core::{Block, BlockKind, DocContent, Link, OffsetDateTime, Uuid, Vault, VaultFile};
 use orbit_docs::{
     copy_linked_attachments, free_note_name, looks_unavailable, modified_ms, note_file_name,
-    note_id, note_text, note_version, resolve_inside, split_front_matter, write_inside,
-    write_new_note, ScannedFile,
+    note_id, note_text, resolve_inside, split_front_matter, write_inside, write_new_note,
+    ScannedFile,
 };
-use orbit_store::sync::{frontiers_of, note_version_of};
+use orbit_store::snapshots::frontiers_of;
 use orbit_store::{workspace, Store};
 use tauri::{AppHandle, Emitter, Manager, State};
 
@@ -49,8 +49,7 @@ fn set_available(vault: Uuid, available: bool) -> bool {
     }
 }
 
-/// The notes folder's name in the vaults table, and its vault file sync key: its docs sync as
-/// blocks, its other file kinds as vault files (ADR 0065). No folder name contains `/`.
+/// The notes folder's name in the vaults table. No folder name contains `/`.
 const NOTES_NAME: &str = "orbit/notes";
 const FOLDER_NAME: &str = "Orbit";
 
@@ -193,7 +192,6 @@ pub(crate) async fn write_doc_file(
     let (snapshot, body) = state
         .map(|state| (state.snapshot, state.markdown))
         .unwrap_or_default();
-    let version = snapshot.as_deref().map(note_version_of).transpose()?;
     match store.vaults().file_of_block(id).await? {
         Some(file) if file.vault_id != notes.id => return Ok(()),
         Some(mut file) => {
@@ -206,12 +204,10 @@ pub(crate) async fn write_doc_file(
                 }
                 let current = std::fs::read_to_string(&path)?;
                 let front = split_front_matter(&current).0;
-                // Only the version line would change: the file is left as it is, so files
-                // written before that line existed are not all rewritten at once.
-                if note_text(front, id, note_version(front), &markdown) == current {
+                let text = note_text(front, id, &markdown);
+                if text == current {
                     return Ok(Some(file));
                 }
-                let text = note_text(front, id, version.as_deref(), &markdown);
                 file.modified_ms = write_inside(&root, &path, &text)?;
                 Ok(Some(file))
             })
@@ -249,8 +245,8 @@ pub(crate) async fn write_doc_file(
 }
 
 /// Gives every doc its file: writes the docs that are not files yet (the existing ones on
-/// first launch, new ones from other devices), and renames files whose doc was renamed on
-/// another device. A doc that fails stays a working database doc and is tried again next time.
+/// first launch, or after a failed write), and renames files that no longer carry their doc's
+/// title. A doc that fails stays a working database doc and is tried again next time.
 /// Returns how many files changed.
 pub async fn write_all(store: &Store, files_root: Option<&Path>) -> Result<usize, CommandError> {
     let Some(notes) = store
@@ -480,8 +476,6 @@ struct ChangedNote {
     /// Its `orbit-id`.
     id: Option<Uuid>,
     body: String,
-    /// Its `orbit-version`, while sync is on.
-    version: Option<String>,
 }
 
 /// New files that take the block their `orbit-id` names, by path: the id of a file that
@@ -520,18 +514,17 @@ async fn take_body(
     file: &VaultFile,
     read_from: i64,
     body: &str,
-    version: Option<&str>,
     links: &[Link],
 ) -> anyhow::Result<()> {
     let docs = store.docs();
     let taken = match docs.render_state(file.block_id).await? {
         Some(state) if state.snapshot.is_some() => {
             let same = body.trim_end() == state.markdown.trim_end();
-            let edit = (!same).then_some((body, version));
+            let edit = (!same).then_some(body);
             docs.take_file(file, read_from, edit, None).await?
         }
         Some(state) if state.markdown == body => {
-            let edit = state.file_edit.as_deref().map(|edit| (edit, None));
+            let edit = state.file_edit.as_deref();
             docs.take_file(file, read_from, edit, None).await?
         }
         // Markdown only (new, or written by Claude): the file's text is the newest. It is also
@@ -543,7 +536,7 @@ async fn take_body(
                 markdown: body.to_owned(),
                 updated_at: OffsetDateTime::now_utc(),
             };
-            let edit = Some((body, None));
+            let edit = Some(body);
             docs.take_file(file, read_from, edit, Some((&content, links)))
                 .await?
         }
@@ -555,9 +548,8 @@ async fn take_body(
 }
 
 /// Brings the database in line with the notes folder. A new file is a new doc (or, through
-/// its `orbit-id`, a doc moved or written on another device); an edited file is merged; a
-/// deleted file archives its doc, which other devices then archive too. Returns true if
-/// anything changed.
+/// its `orbit-id`, a doc moved); an edited file is merged; a deleted file archives
+/// its doc. Returns true if anything changed.
 pub async fn sync_notes_folder(store: &Store, vault: &Vault) -> anyhow::Result<bool> {
     take_in(store, vault, false).await
 }
@@ -600,8 +592,6 @@ async fn take_in(store: &Store, vault: &Vault, gone_on_purpose: bool) -> anyhow:
             return Ok(changed);
         }
     };
-    // Without sync, other devices' versions never arrive here: the line cannot be used.
-    let use_versions = crate::sync::is_configured(store).await;
     let changed: Vec<ChangedNote> = changed
         .into_iter()
         .map(|(file, text)| {
@@ -610,9 +600,6 @@ async fn take_in(store: &Store, vault: &Vault, gone_on_purpose: bool) -> anyhow:
                 file,
                 id: note_id(front),
                 body: body.to_owned(),
-                version: note_version(front)
-                    .filter(|_| use_versions)
-                    .map(str::to_owned),
             }
         })
         .collect();
@@ -672,7 +659,6 @@ async fn take_in(store: &Store, vault: &Vault, gone_on_purpose: bool) -> anyhow:
     for ChangedNote {
         file: scanned_file,
         body,
-        version,
         ..
     } in changed
     {
@@ -724,15 +710,15 @@ async fn take_in(store: &Store, vault: &Vault, gone_on_purpose: bool) -> anyhow:
                 file.modified_ms
             }
         };
-        bodies.push((file, read_from, body, version));
+        bodies.push((file, read_from, body));
         anything = true;
     }
 
     let stems = stems_of(&store.vaults().files(vault.id).await?);
     let now = OffsetDateTime::now_utc();
-    for (file, read_from, body, version) in bodies {
+    for (file, read_from, body) in bodies {
         let links = resolve_links(file.block_id, &body, &stems, now);
-        take_body(store, &file, read_from, &body, version.as_deref(), &links).await?;
+        take_body(store, &file, read_from, &body, &links).await?;
     }
     if came_back {
         // Saved in Orbit while the folder was away: those files catch up now.
@@ -971,13 +957,9 @@ pub async fn move_notes_folder(
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
-
-    use orbit_core::ports::TagRepository;
-    use orbit_store::sync::{Change, Fields, RemoteRecord};
-
     use super::*;
     use crate::docs::{store_render, write_doc};
+    use orbit_core::ports::TagRepository;
 
     const FIXTURES: &str = concat!(
         env!("CARGO_MANIFEST_DIR"),
@@ -1038,7 +1020,6 @@ mod tests {
             frontiers_of(&fixture("base.loro")).unwrap(),
             r#"[{"counter":3,"peer":"1"}]"#
         );
-        assert_eq!(note_version_of(&fixture("base.loro")).unwrap(), "3@1");
     }
 
     #[test]
@@ -1260,7 +1241,7 @@ mod tests {
             Some(frontiers_of(&fixture("doc-a.loro")).unwrap())
         );
 
-        // Something else merged too: the file is rewritten with its version, its keys kept.
+        // Something else merged too: the file is rewritten, its keys kept.
         store_render(
             &store,
             plan,
@@ -1274,52 +1255,14 @@ mod tests {
         )
         .await
         .unwrap();
-        let version = note_version_of(&fixture("doc-b.loro")).unwrap();
         assert_eq!(
             std::fs::read_to_string(&path).unwrap(),
-            format!(
-                "---\norbit-id: {plan}\norbit-version: {version}\ntags: [x]\n---\n\nLe Plan de lancement"
-            )
+            format!("---\norbit-id: {plan}\ntags: [x]\n---\n\nLe Plan de lancement")
         );
         assert!(
             !sync_notes_folder(&store, &notes).await.unwrap(),
             "our write is no news"
         );
-        std::fs::remove_dir_all(root).ok();
-    }
-
-    #[tokio::test]
-    async fn an_edited_file_hands_its_version_to_the_renderer_when_sync_is_on() {
-        let root = temp_dir("version");
-        let store = Store::in_memory().await.unwrap();
-        let notes = ensure(&store, &root.join("Orbit")).await.unwrap().unwrap();
-        let plan = doc(&store, "Plan", Some(("Plan", fixture("base.loro")))).await;
-        write_all(&store, None).await.unwrap();
-        let path = PathBuf::from(&notes.path).join("Plan.md");
-        let file = |body: &str| format!("---\norbit-id: {plan}\norbit-version: 3@1\n---\n\n{body}");
-        let taken = |store: Store| async move {
-            let state = store.docs().render_state(plan).await.unwrap().unwrap();
-            (state.file_edit, state.file_version)
-        };
-
-        // Without sync, versions from other devices never arrive: the line is not used.
-        edit(&path, &file("Plan two"));
-        sync_notes_folder(&store, &notes).await.unwrap();
-        assert_eq!(taken(store.clone()).await, (Some("Plan two".into()), None));
-
-        let url = serde_json::json!({ "url": "https://sync.example" });
-        store.set_setting("sync", &url).await.unwrap();
-        edit(&path, &file("Plan three"));
-        sync_notes_folder(&store, &notes).await.unwrap();
-        assert_eq!(
-            taken(store.clone()).await,
-            (Some("Plan three".into()), Some("3@1".into()))
-        );
-
-        // A Markdown-only body is no CRDT version: its file gets no line.
-        let draft = create_doc(&store, "Draft", "Draft", &[]).await.unwrap();
-        write_doc_file(&store, draft.id, None).await.unwrap();
-        assert!(!file_text(&store, draft.id).await.contains("orbit-version"));
         std::fs::remove_dir_all(root).ok();
     }
 
@@ -1487,186 +1430,6 @@ mod tests {
         std::fs::remove_dir_all(elsewhere).ok();
     }
 
-    /// The sync server, in memory: the rule of `orbit-server` (a doc sent on a stale version
-    /// is refused with the current one; other records merge field by field).
-    #[derive(Default)]
-    struct FakeServer {
-        records: BTreeMap<(String, String), (Option<Fields>, i64)>,
-        seq: i64,
-    }
-
-    impl FakeServer {
-        fn push(&mut self, change: &Change) -> Result<RemoteRecord, Option<RemoteRecord>> {
-            let id = (change.entity.clone(), change.key.clone());
-            let current = self.records.get(&id).cloned();
-            let record = |(data, seq): (Option<Fields>, i64)| RemoteRecord {
-                entity: change.entity.clone(),
-                key: change.key.clone(),
-                data,
-                seq,
-            };
-            if change.entity == "doc"
-                && change.base_seq != Some(current.as_ref().map_or(0, |(_, seq)| *seq))
-            {
-                return Err(current.map(record));
-            }
-            let data = change.fields.as_ref().map(|fields| {
-                let mut data = current
-                    .and_then(|(data, _)| data)
-                    .filter(|_| change.entity != "doc")
-                    .unwrap_or_default();
-                data.extend(fields.clone());
-                data
-            });
-            self.seq += 1;
-            self.records.insert(id, (data.clone(), self.seq));
-            Ok(record((data, self.seq)))
-        }
-
-        fn pull(&self, since: i64) -> Vec<RemoteRecord> {
-            let mut records: Vec<RemoteRecord> = self
-                .records
-                .iter()
-                .filter(|(_, (_, seq))| *seq > since)
-                .map(|((entity, key), (data, seq))| RemoteRecord {
-                    entity: entity.clone(),
-                    key: key.clone(),
-                    data: data.clone(),
-                    seq: *seq,
-                })
-                .collect();
-            records.sort_by_key(|record| record.seq);
-            records
-        }
-    }
-
-    async fn sync(store: &Store, server: &mut FakeServer) {
-        for _ in 0..4 {
-            let mut refused = false;
-            for change in store.sync().changes(500).await.unwrap() {
-                match server.push(&change) {
-                    Ok(record) => store.sync().acknowledge(&change, &record).await.unwrap(),
-                    Err(current) => {
-                        refused = true;
-                        let current: Vec<RemoteRecord> = current.into_iter().collect();
-                        store.sync().apply(&current).await.unwrap();
-                    }
-                }
-            }
-            let since = store.sync().cursor("test").await.unwrap();
-            let records = server.pull(since);
-            if let Some(last) = records.last() {
-                store.sync().apply(&records).await.unwrap();
-                store.sync().set_cursor("test", last.seq).await.unwrap();
-            }
-            if !refused {
-                return;
-            }
-        }
-        panic!("sync did not settle");
-    }
-
-    /// A: this version, with a notes folder. B: a store that never touches files, as a device
-    /// still on 0.3.x syncs. Bodies merge through Loro, blocks, tags and archive states travel,
-    /// and A's files follow without ever taking Markdown from the wire.
-    #[tokio::test]
-    async fn two_devices_converge_with_one_still_on_the_old_version() {
-        let root = temp_dir("devices");
-        let (a, b) = (
-            Store::in_memory().await.unwrap(),
-            Store::in_memory().await.unwrap(),
-        );
-        let mut server = FakeServer::default();
-        let notes = ensure(&a, &root.join("Orbit")).await.unwrap().unwrap();
-        let plan = doc(&a, "Plan", Some(("Plan", fixture("base.loro")))).await;
-        let tag = orbit_core::Tag::new("Projet", "#e66b5b").unwrap();
-        a.tags().insert(&tag).await.unwrap();
-        a.tags().attach(plan, tag.id).await.unwrap();
-        write_all(&a, None).await.unwrap();
-        sync(&a, &mut server).await;
-        sync(&b, &mut server).await;
-        assert_eq!(
-            b.tags().tags_of(plan).await.unwrap().len(),
-            1,
-            "the doc's tag travels"
-        );
-
-        // Both edit offline: A in Orbit, B on the old version, which also renames it.
-        write_doc(
-            &a,
-            plan,
-            Some(fixture("doc-a.loro")),
-            "Plan de lancement".into(),
-            vec![],
-            Some(version(&a, plan).await),
-            None,
-        )
-        .await
-        .unwrap();
-        assert!(file_text(&a, plan).await.ends_with("Plan de lancement"));
-        let content = DocContent {
-            block_id: plan,
-            snapshot: Some(fixture("doc-b.loro")),
-            markdown: "Le Plan".into(),
-            updated_at: OffsetDateTime::now_utc(),
-        };
-        b.docs().save(&content, &[]).await.unwrap();
-        workspace::rename(&b, plan, "Roadmap").await.unwrap();
-        sync(&a, &mut server).await;
-        sync(&b, &mut server).await;
-        sync(&a, &mut server).await;
-
-        let (on_a, on_b) = (
-            a.docs().render_state(plan).await.unwrap().unwrap(),
-            b.docs().render_state(plan).await.unwrap().unwrap(),
-        );
-        let frontiers = |snapshot: Option<Vec<u8>>| frontiers_of(&snapshot.unwrap()).unwrap();
-        assert_eq!(
-            frontiers(on_a.snapshot.clone()),
-            frontiers(on_b.snapshot),
-            "one merged CRDT"
-        );
-        // B's Markdown lags its merge ("Le Plan"): A never writes it to the file.
-        assert!(on_a.stale);
-        assert!(file_text(&a, plan).await.ends_with("Plan de lancement"));
-        store_render(
-            &a,
-            plan,
-            on_a.updated_at as f64,
-            None,
-            "Le Plan de lancement".into(),
-            vec![],
-            None,
-            true,
-            None,
-        )
-        .await
-        .unwrap();
-        assert!(file_text(&a, plan).await.ends_with("Le Plan de lancement"));
-        assert!(
-            a.sync().changes(500).await.unwrap().is_empty(),
-            "a render is not sent back"
-        );
-
-        // B's rename reaches the file name.
-        write_all(&a, None).await.unwrap();
-        let file = a.vaults().file_of_block(plan).await.unwrap().unwrap();
-        assert_eq!(file.rel_path, "Roadmap.md");
-
-        // A deletes the file: the doc is archived on both devices, never deleted.
-        std::fs::remove_file(PathBuf::from(&notes.path).join("Roadmap.md")).unwrap();
-        sync_notes_folder(&a, &notes).await.unwrap();
-        sync(&a, &mut server).await;
-        sync(&b, &mut server).await;
-        let on_b = b.blocks().get(plan).await.unwrap().unwrap();
-        assert!(on_b.archived_at.is_some());
-        assert!(
-            b.docs().get(plan).await.unwrap().is_some(),
-            "B keeps the body"
-        );
-        std::fs::remove_dir_all(root).ok();
-    }
-
     #[tokio::test]
     async fn the_renderer_never_takes_vault_notes_or_task_descriptions() {
         use orbit_core::ports::LinkRepository;
@@ -1725,7 +1488,8 @@ mod tests {
     #[tokio::test]
     async fn existing_docs_keep_their_attachments_when_first_rendered() {
         let (root, files) = (temp_dir("render-files"), temp_dir("app-files"));
-        let store = Store::in_memory().await.unwrap();
+        let db = root.join("orbit.db");
+        let store = Store::open(&db).await.unwrap();
         let notes = ensure(&store, &root.join("Orbit")).await.unwrap().unwrap();
         let body = "![shot](attachments/a-shot.png)";
         let plan = doc(&store, "Plan", Some((body, fixture("base.loro")))).await;
@@ -1739,7 +1503,7 @@ mod tests {
             updated_at: OffsetDateTime::now_utc(),
         };
         store.docs().save(&content, &[]).await.unwrap();
-        mark_stale_by_a_pull(&store, plan).await;
+        mark_stale(&db).await;
         assert_eq!(
             write_all(&store, Some(&files)).await.unwrap(),
             0,
@@ -1767,22 +1531,15 @@ mod tests {
         std::fs::remove_dir_all(files).ok();
     }
 
-    /// What a pull does to a doc's Markdown copy.
-    async fn mark_stale_by_a_pull(store: &Store, id: Uuid) {
-        let mut server = FakeServer::default();
-        let other = Store::in_memory().await.unwrap();
-        sync(store, &mut server).await;
-        sync(&other, &mut server).await;
-        let content = DocContent {
-            block_id: id,
-            snapshot: Some(fixture("doc-b.loro")),
-            markdown: "Le Plan".into(),
-            updated_at: OffsetDateTime::now_utc(),
-        };
-        other.docs().save(&content, &[]).await.unwrap();
-        sync(&other, &mut server).await;
-        sync(store, &mut server).await;
-        assert!(store.docs().render_state(id).await.unwrap().unwrap().stale);
+    /// A doc the former sync merged: its Markdown copy was never rendered here.
+    async fn mark_stale(db: &Path) {
+        let options = sqlx::sqlite::SqliteConnectOptions::new().filename(db);
+        let pool = sqlx::SqlitePool::connect_with(options).await.unwrap();
+        sqlx::query("UPDATE doc_contents SET markdown_stale = 1")
+            .execute(&pool)
+            .await
+            .unwrap();
+        pool.close().await;
     }
 
     #[tokio::test]

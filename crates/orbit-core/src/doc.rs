@@ -4,7 +4,7 @@ use uuid::Uuid;
 
 /// Body of a doc or task description.
 ///
-/// Orbit docs and task descriptions keep a Loro `snapshot` (the CRDT, source of truth for sync)
+/// Orbit docs and task descriptions keep a Loro `snapshot` (the CRDT, source of truth)
 /// plus a Markdown copy for search and export; docs also mirror it to a file of the notes folder
 /// (ADR 0026). Vault notes have no snapshot: their `.md` file is the source of truth (ADR 0007).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -36,7 +36,7 @@ impl Vault {
 }
 
 /// The files a vault scan picks up (ADR 0065). Markdown files are docs; the other kinds are
-/// plain files the folder tree lists and vault file sync carries whole.
+/// plain files the folder tree lists.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]

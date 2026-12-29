@@ -10,7 +10,7 @@ mod links;
 pub mod mail;
 mod notifications;
 mod properties;
-pub mod sync;
+pub mod snapshots;
 mod tags;
 mod vaults;
 pub mod workspace;
@@ -398,10 +398,6 @@ impl Store {
         SqliteMail::new(self.pool.clone())
     }
 
-    pub fn sync(&self) -> sync::SqliteSync {
-        sync::SqliteSync::new(self.pool.clone())
-    }
-
     pub fn vaults(&self) -> SqliteVaults {
         SqliteVaults::new(self.pool.clone())
     }
@@ -511,10 +507,10 @@ mod settings_tests {
             .await
             .unwrap()
             .with_settings_source(source.clone());
-        store.set_setting("file.sync", &"https://a").await.unwrap();
+        store.set_setting("file.theme", &"https://a").await.unwrap();
         store.set_setting("db.only", &3).await.unwrap();
         assert_eq!(
-            store.setting::<String>("file.sync").await.unwrap(),
+            store.setting::<String>("file.theme").await.unwrap(),
             "https://a"
         );
         assert_eq!(store.setting::<i32>("db.only").await.unwrap(), 3);

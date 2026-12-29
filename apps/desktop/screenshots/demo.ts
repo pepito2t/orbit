@@ -25,7 +25,6 @@ import type {
   NotificationSettings_Serialize,
   OrbitUser_Serialize,
   Priority,
-  SyncStatus_Serialize,
   Tag,
   TaskStatus,
   TelegramChat_Serialize,
@@ -974,14 +973,6 @@ const BADGE_COUNTS: BadgeCounts = {
   invitations: 1,
 };
 
-const SYNC_STATUS: SyncStatus_Serialize = {
-  url: null,
-  last_sync_at: null,
-  last_error: null,
-  pending: null,
-  other_user: null,
-};
-
 // Telegram: signed in unless a sign-in shot asks for the signed-out state.
 const telegramSignedIn = (): boolean =>
   localStorage.getItem("orbit.demo.telegram") !== "signed-out";
@@ -1683,7 +1674,6 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
   trello_cancel_sign_in: () => null,
   trello_open_token_page: () => null,
 
-  sync_status: () => SYNC_STATUS,
   upload_workspace_to_account: () => null,
   github_client_configured: () => true,
 };

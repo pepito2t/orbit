@@ -4,27 +4,10 @@ export const PART2: Readonly<Record<string, string>> = {
   "Signed in with GitHub (@{login})": "Connecté avec GitHub (@{login})",
   "Sign out": "Se déconnecter",
   "Connect mail and calendar in Apps →": "Connecter le mail et le calendrier dans Apps →",
-  "Address rejected.": "Adresse refusée.",
-  "Sync between devices": "Synchronisation entre appareils",
   "Server address": "Adresse du serveur",
-  "https://sync.your-domain.com (empty: this device only)":
-    "https://sync.mon-domaine.ch (vide : cet appareil seulement)",
   Save: "Enregistrer",
-  "Off: everything stays on this device.": "Désactivée : tout reste sur cet appareil.",
-  "Synced {when}": "Synchronisé {when}",
-  "First sync…": "Première synchronisation…",
-  "{count} pending": "{count} en attente",
   "Couldn't sync.": "Synchronisation impossible.",
   "Sync now": "Synchroniser",
-  "Paused.": "En pause.",
-  "Signed in as @{login}, but this device last synced as another GitHub account. Nothing is sent until you choose.":
-    "Connecté en tant que @{login}, mais cet appareil s'est synchronisé avec un autre compte GitHub. Rien n'est envoyé tant que tu n'as pas choisi.",
-  "Upload this device's workspace to @{login}":
-    "Envoyer l'espace de travail de cet appareil à @{login}",
-  "Keep it on this device only": "Le garder sur cet appareil seulement",
-  "Couldn't turn sync off.": "Impossible de désactiver la synchronisation.",
-  "Docs, tasks, tags and links sync; mail and settings stay on each device. When edits collide, the last one sent wins field by field; docs merge without loss.":
-    "Docs, tâches, tags et liens se synchronisent ; le mail et les réglages restent propres à chaque appareil. En cas de modifications simultanées, la dernière envoyée gagne champ par champ ; les docs fusionnent sans perte.",
   "Couldn't send.": "Envoi impossible.",
   Accept: "Accepter",
   Decline: "Refuser",

@@ -1,6 +1,6 @@
 # 0026 — Docs as Markdown files
 
-- Status: accepted
+- Status: accepted; docs no longer sync between devices and the `orbit-version` line is gone, see [0094](0094-no-multi-device-sync.md)
 - Date: 2026-12-08
 - Extends ADR 0007 (doc storage) and ADR 0014 (sync); task descriptions are unchanged
 
