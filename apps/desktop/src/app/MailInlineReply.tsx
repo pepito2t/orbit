@@ -40,6 +40,9 @@ const SEND_KEYS = formatBinding("mod+enter", IS_MAC)
   .map((chord) => chord.join(IS_MAC ? "" : "+"))
   .join(" ");
 
+/** The box grows with the text up to this height, then scrolls. */
+const MAX_BOX_HEIGHT = 240;
+
 /** Answers the thread from the reading pane; sending goes through the composer's own path. */
 export function MailInlineReply(props: { threadId: string; messages: MailView[] }): JSX.Element {
   const [accounts] = createResource(() => commands.mailAccounts());
@@ -190,6 +193,12 @@ export function MailInlineReply(props: { threadId: string; messages: MailView[] 
   };
 
   let box: HTMLTextAreaElement | undefined;
+  createEffect(() => {
+    text();
+    if (!init() || !box) return;
+    box.style.height = "auto";
+    box.style.height = `${Math.min(box.scrollHeight, MAX_BOX_HEIGHT)}px`;
+  });
   const [picking, setPicking] = createSignal(false);
   const insert = (emoji: string) => {
     setPicking(false);

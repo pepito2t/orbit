@@ -1,10 +1,12 @@
 import { DropdownMenu } from "@kobalte/core/dropdown-menu";
+import Archive from "lucide-solid/icons/archive";
 import ChevronDown from "lucide-solid/icons/chevron-down";
 import Clock from "lucide-solid/icons/clock";
 import Ellipsis from "lucide-solid/icons/ellipsis";
-import Printer from "lucide-solid/icons/printer";
+import Inbox from "lucide-solid/icons/inbox";
 import Reply from "lucide-solid/icons/reply";
 import Star from "lucide-solid/icons/star";
+import Trash from "lucide-solid/icons/trash";
 import {
   createEffect,
   createMemo,
@@ -89,22 +91,6 @@ export async function threadToCard(id: string): Promise<void> {
   } catch (failure) {
     showError(failure, t("Couldn't read this thread."));
   }
-}
-
-const toolbarButton =
-  "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-key px-2 text-meta text-muted hover:bg-hover hover:text-text";
-
-function ToolbarButton(props: {
-  label: string;
-  onClick: () => void;
-  children: JSX.Element;
-}): JSX.Element {
-  return (
-    <button type="button" class={toolbarButton} onClick={props.onClick}>
-      {props.children}
-      {props.label}
-    </button>
-  );
 }
 
 /** From this many messages on, the older ones a reader has seen start closed. */
@@ -266,6 +252,7 @@ export function MailThread(props: {
     }
   };
 
+  const archiveLabel = () => (props.archived ? t("Move back to inbox") : t("Archive"));
   const toCard = () => threadToCard(props.id);
 
   const [newRule, setNewRule] = createSignal<EditedRule | null>(null);
@@ -378,15 +365,45 @@ export function MailThread(props: {
             </span>
           </Show>
           <div role="toolbar" aria-label={t("Actions")} class="ml-auto flex items-center gap-0.5">
-            <ToolbarButton label={t("Snooze")} onClick={snooze}>
+            <button
+              type="button"
+              aria-label={archiveLabel()}
+              title={archiveLabel()}
+              onClick={() => void archive()}
+              class={`${iconButton} size-7`}
+            >
+              <Show when={props.archived} fallback={<Archive size={14} />}>
+                <Inbox size={14} />
+              </Show>
+            </button>
+            <Show when={!props.trashed}>
+              <button
+                type="button"
+                aria-label={t("Trash")}
+                title={t("Trash")}
+                onClick={() => void trash()}
+                class={`${iconButton} size-7`}
+              >
+                <Trash size={14} />
+              </button>
+            </Show>
+            <button
+              type="button"
+              aria-label={t("Snooze")}
+              title={t("Snooze")}
+              onClick={snooze}
+              class={`${iconButton} size-7`}
+            >
               <Clock size={14} />
-            </ToolbarButton>
-            <ToolbarButton label={t("Reply")} onClick={() => reply(false)}>
+            </button>
+            <button
+              type="button"
+              class="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-key px-2 text-meta text-muted hover:bg-hover hover:text-text"
+              onClick={() => reply(false)}
+            >
               <Reply size={14} />
-            </ToolbarButton>
-            <ToolbarButton label={t("Print")} onClick={() => void print()}>
-              <Printer size={14} />
-            </ToolbarButton>
+              {t("Reply")}
+            </button>
             <DropdownMenu modal={false}>
               <DropdownMenu.Trigger
                 aria-label={t("More actions")}
@@ -403,14 +420,9 @@ export function MailThread(props: {
                   <DropdownMenu.Item class={menuItem} onSelect={() => void forwardThread(props.id)}>
                     {t("Forward (mail)")}
                   </DropdownMenu.Item>
-                  <DropdownMenu.Item class={menuItem} onSelect={() => void archive()}>
-                    {props.archived ? t("Move back to inbox") : t("Archive")}
+                  <DropdownMenu.Item class={menuItem} onSelect={() => void print()}>
+                    {t("Print")}
                   </DropdownMenu.Item>
-                  <Show when={!props.trashed}>
-                    <DropdownMenu.Item class={menuItem} onSelect={() => void trash()}>
-                      {t("Trash")}
-                    </DropdownMenu.Item>
-                  </Show>
                   <DropdownMenu.Item class={menuItem} onSelect={() => void toCard()}>
                     {t("Create Trello card")}
                   </DropdownMenu.Item>

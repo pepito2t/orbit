@@ -261,8 +261,7 @@ describe("Mail keys", () => {
     list.focus();
     await user.keyboard("j");
     expect(within(list).getByRole("option", { selected: true }).textContent).toContain("Promo");
-    await user.click(screen.getByRole("button", { name: "More actions" }));
-    await user.click(await screen.findByRole("menuitem", { name: "Archive" }));
+    await user.click(screen.getByRole("button", { name: "Archive" }));
     await waitFor(() => expect(archived).toEqual(["t1"]));
     const current = () => screen.getByRole("listbox", { name: "Important" });
     await waitFor(() => expect(current().textContent).not.toContain("Budget Q1"));
@@ -351,16 +350,68 @@ describe("Mail keys", () => {
     await waitFor(() => expect(called(calls, "trash_mail_thread")[0]?.args.id).toBe("t1"));
   });
 
-  it("after archiving from the reader, the list keeps the keys", async () => {
+  it("archiving from the reader opens the next thread, and the last one closes it", async () => {
+    const gone = new Set<string>();
+    mockIPC((command, args) => {
+      if (command === "archive_mail_thread") gone.add((args as { id: string }).id);
+      if (command === "mail_accounts") return [account];
+      if (command === "mail_threads")
+        return [thread("t1", "Budget Q1"), thread("t2", "Promo")].filter((t) => !gone.has(t.id));
+      if (command === "mail_thread") return [message((args as { id: string }).id)];
+      return command === "mail_folders" || command === "mail_unread_counts" ? [] : null;
+    });
+    const user = userEvent.setup();
+    render(() => <MailView paneIndex={0} focused />);
+    const list = await screen.findByRole("listbox", { name: "Important" });
+    await user.click(await within(list).findByText("Budget Q1"));
+    await user.click(await screen.findByRole("button", { name: "Archive" }));
+    await screen.findByRole("article", { name: "Promo" });
+    await screen.findByText("Body of t2");
+    await user.click(screen.getByRole("button", { name: "Archive" }));
+    await waitFor(() => expect([...gone]).toEqual(["t1", "t2"]));
+    await waitFor(() =>
+      expect(screen.queryByRole("complementary", { name: "Reading" })).toBeNull(),
+    );
+  });
+
+  it("with only unread mail shown, the thread being read stays open", async () => {
+    const seen = new Set<string>();
+    mockIPC((command, args) => {
+      if (command === "open_mail_thread") seen.add((args as { id: string }).id);
+      if (command === "mail_accounts") return [account];
+      if (command === "mail_threads")
+        return [thread("t1", "Budget Q1"), thread("t2", "Promo")].map((t) =>
+          seen.has(t.id) ? { ...t, unread: 0 } : t,
+        );
+      if (command === "mail_thread") return [message((args as { id: string }).id)];
+      return command === "mail_folders" || command === "mail_unread_counts" ? [] : null;
+    });
+    const user = userEvent.setup();
+    render(() => <MailView paneIndex={0} focused />);
+    const list = await screen.findByRole("listbox", { name: "Important" });
+    await user.click(await screen.findByRole("button", { name: "Unread" }));
+    await user.click(await within(list).findByText("Budget Q1"));
+    await waitFor(() => expect(screen.getAllByRole("img", { name: "Unread" })).toHaveLength(1));
+    expect(screen.getByRole("article", { name: "Budget Q1" })).toBeTruthy();
+    await user.click(within(list).getByText("Promo"));
+    await screen.findByRole("article", { name: "Promo" });
+    await waitFor(() => expect(within(list).queryByText("Budget Q1")).toBeNull());
+  });
+
+  it("after archiving from the reader, the keys act on the thread that opens", async () => {
     const { calls, user, list } = await setup();
     await user.click(within(list).getByText("Budget Q1"));
     await user.keyboard("e");
-    await waitFor(() => expect(called(calls, "archive_mail_thread")).toHaveLength(1));
     await waitFor(() =>
-      expect(document.activeElement).toBe(screen.getByRole("listbox", { name: "Important" })),
+      expect(document.activeElement).toBe(screen.getByRole("article", { name: "Promo" })),
     );
     await user.keyboard("e");
-    await waitFor(() => expect(called(calls, "archive_mail_thread")).toHaveLength(2));
+    await waitFor(() =>
+      expect(called(calls, "archive_mail_thread").map((call) => call.args.id)).toEqual([
+        "t1",
+        "t2",
+      ]),
+    );
   });
 });
 

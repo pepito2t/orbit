@@ -234,10 +234,15 @@ export function MailView(props: MailViewProps): JSX.Element {
   createEffect(() => {
     if (threads.state === "ready") setHidden(new Set<string>());
   });
+  /** The thread shown in full in the reading pane; selecting another one only previews it. */
+  const [openedId, setOpenedId] = createSignal<string | null>(null);
   const [unreadOnly, setUnreadOnly] = createSignal(false);
   const items = createMemo(() =>
     (ready(threads) ?? []).filter(
-      (thread) => !hidden().has(thread.id) && (!unreadOnly() || thread.unread > 0),
+      (thread) =>
+        !hidden().has(thread.id) &&
+        // Opening a thread reads it: the one being read stays listed, or the reader would close.
+        (!unreadOnly() || thread.unread > 0 || thread.id === openedId()),
     ),
   );
   const selected = createMemo(() => {
@@ -275,8 +280,6 @@ export function MailView(props: MailViewProps): JSX.Element {
   };
   const chooseAll = () => setChosenIds(new Set(items().map((thread) => thread.id)));
   createEffect(on(listKey, clearChosen, { defer: true }));
-  /** The thread shown in full in the reading pane; selecting another one only previews it. */
-  const [openedId, setOpenedId] = createSignal<string | null>(null);
   const [listWidth, setListWidth] = createColumnWidth("list-mail", LIST_WIDTH);
   const opened = () => items().find((entry) => entry.id === openedId());
   reportSelection(
@@ -355,6 +358,8 @@ export function MailView(props: MailViewProps): JSX.Element {
       const next =
         list.slice(selected() + 1).find(stays) ?? list.slice(0, selected()).reverse().find(stays);
       setSelectedId(next?.id ?? null);
+      // Sorting from the reader goes straight to the next thread.
+      if (threads.length === 1 && gone.has(openedId() ?? "")) setOpenedId(next?.id ?? null);
     }
     setChosenIds(new Set([...chosenIds()].filter((id) => !gone.has(id))));
     hide(threads, true);
