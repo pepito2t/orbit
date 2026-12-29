@@ -35,7 +35,6 @@ const SERVICES: Record<StorageService, { label: string; tint: Tint }> = {
   forges: { label: "Forges", tint: "forge" },
   telegram: { label: "Telegram", tint: "person" },
   whatsapp: { label: "WhatsApp", tint: "file" },
-  agent: { label: "Agent", tint: "agent" },
   workspace: { label: "Docs, tasks and search", tint: "doc" },
 };
 
@@ -221,7 +220,7 @@ function OnThisDeviceCard(props: {
               icon={Database}
               label={t("Database (SQLite)")}
               title={t(
-                "The database stays on this device; to back it up, copy this file while the app is closed. Sync (Settings › Account) never sends mail or agent conversations.",
+                "The database stays on this device; to back it up, copy this file while the app is closed. Sync (Settings › Account) never sends mail.",
               )}
               detail={<span class="font-mono text-mono">{current().database_path}</span>}
             >
@@ -315,7 +314,7 @@ function MoveDataCard(): JSX.Element {
         open={confirming()}
         title={t("Replace this device's settings?")}
         message={t(
-          "Appearance, shortcuts, notifications and AI providers take the imported values. Accounts and data stay as they are.",
+          "Appearance, shortcuts and notifications take the imported values. Accounts and data stay as they are.",
         )}
         confirmLabel={t("Choose a file…")}
         onConfirm={importSettings}

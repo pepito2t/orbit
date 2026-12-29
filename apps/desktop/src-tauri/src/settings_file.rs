@@ -22,13 +22,7 @@ const FILE_NAME: &str = "settings.json";
 const DEBOUNCE: Duration = Duration::from_millis(300);
 
 /// The `app_settings` keys that live in the file instead, and where (ADR 0042).
-const FILE_KEYS: &[(&str, &str)] = &[
-    ("notifications", "/notifications"),
-    ("sync", "/sync"),
-    ("ai_providers", "/ai/providers"),
-    ("agent_skills", "/ai/skills"),
-    ("code_agent_paths", "/ai/codeAgentPaths"),
-];
+const FILE_KEYS: &[(&str, &str)] = &[("notifications", "/notifications"), ("sync", "/sync")];
 
 fn file_pointer(key: &str) -> Option<&'static str> {
     FILE_KEYS
@@ -83,10 +77,6 @@ impl SettingsFile {
             }
         }
         file
-    }
-
-    pub(crate) fn path(&self) -> &Path {
-        &self.path
     }
 
     pub(crate) fn read_text(&self) -> String {
@@ -537,16 +527,19 @@ mod tests {
             .await
             .unwrap();
         store.set_setting("git_repos", &json!(["a"])).await.unwrap();
-        let file = Arc::new(SettingsFile::open(&dir, &json!({ "ai": { "skills": [] } })));
+        let file = Arc::new(SettingsFile::open(
+            &dir,
+            &json!({ "notifications": { "rules": [] } }),
+        ));
         store
-            .set_setting("agent_skills", &json!(["old"]))
+            .set_setting("notifications", &json!({ "rules": ["old"] }))
             .await
             .unwrap();
         file.adopt_database_values(&store).await;
         // A value already in the file wins over the database's.
         assert_eq!(
             file.value(),
-            json!({ "ai": { "skills": [] }, "sync": { "url": "https://sync.example" } })
+            json!({ "notifications": { "rules": [] }, "sync": { "url": "https://sync.example" } })
         );
         assert_eq!(store.setting::<Value>("sync").await.unwrap(), Value::Null);
         assert_eq!(
@@ -556,12 +549,12 @@ mod tests {
 
         let store = store.with_settings_source(file.clone());
         store
-            .set_setting("code_agent_paths", &json!({ "claude": "/bin/claude" }))
+            .set_setting("sync", &json!({ "url": "https://other.example" }))
             .await
             .unwrap();
         assert_eq!(
-            file.get("code_agent_paths"),
-            Some(Some(json!({ "claude": "/bin/claude" })))
+            file.get("sync"),
+            Some(Some(json!({ "url": "https://other.example" })))
         );
         assert_eq!(file.get("git_repos"), None);
         std::fs::remove_dir_all(dir).ok();

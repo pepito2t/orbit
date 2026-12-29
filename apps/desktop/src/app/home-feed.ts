@@ -16,10 +16,8 @@ const JUST_CREATED_MS = 60_000;
 /** What happened to a block, [created, changed since], by kind. */
 const HAPPENED: Partial<Record<BlockKind, () => [string, string]>> = {
   doc: () => [t("Doc created"), t("Doc edited")],
-  agent_chat: () => [t("New agent conversation"), t("Agent conversation continued")],
   person: () => [t("New contact"), t("Contact updated")],
   file: () => [t("File added"), t("File updated")],
-  code_session: () => [t("Coding session started"), t("Coding session updated")],
   mail_thread: () => [t("Mail received"), t("New message")],
 };
 

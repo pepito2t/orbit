@@ -94,12 +94,12 @@ describe("Settings", () => {
     expect(keysFor(commands[1] as Command)).toEqual(["mod+z"]);
   });
 
-  it('opens Settings on the AI providers from openApps("ai")', async () => {
+  it('opens Settings on an app from openApps("vaults")', async () => {
     mockIPC((command) => (command === "current_user" ? null : []));
-    openApps("ai");
+    openApps("vaults");
     render(() => <SettingsDialog commands={commands} />);
     await screen.findByRole("tab", { name: "Apps", selected: true });
-    expect(await screen.findByRole("region", { name: "AI providers" })).toBeTruthy();
+    expect(await screen.findByRole("region", { name: "Markdown vaults" })).toBeTruthy();
   });
 
   it("switches the language from Appearance and back to the computer's", async () => {

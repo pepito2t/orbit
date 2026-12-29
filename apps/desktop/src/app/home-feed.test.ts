@@ -63,7 +63,6 @@ describe("feed rows", () => {
     expect(feedDetail(item("doc", 0), none)).toBe("Doc created");
     expect(feedDetail(item("doc", 30, "launch"), none)).toBe("Doc edited · launch");
     expect(feedDetail(item("person", 30), none)).toBe("Contact updated");
-    expect(feedDetail(item("agent_chat", 0), none)).toBe("New agent conversation");
   });
 
   it("names pull requests by number and says why they are there", () => {

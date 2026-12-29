@@ -67,9 +67,13 @@ async fn connect() -> Client {
 }
 
 async fn connect_to(store: Store) -> Client {
+    connect_server(OrbitServer::new(store)).await
+}
+
+async fn connect_server(server: OrbitServer) -> Client {
     let (client_side, server_side) = tokio::io::duplex(64 * 1024);
     tokio::spawn(async move {
-        let running = OrbitServer::new(store).serve(server_side).await.unwrap();
+        let running = server.serve(server_side).await.unwrap();
         let _ = running.waiting().await;
     });
     let (reader, writer) = tokio::io::split(client_side);
@@ -260,44 +264,13 @@ async fn mail_is_never_shared() {
 }
 
 #[tokio::test]
-async fn in_app_callers_get_the_same_tools_and_checks() {
-    let store = orbit_store::Store::in_memory().await.unwrap();
-    let tools = orbit_mcp::OrbitServer::tools();
-    assert_eq!(tools.len(), 9);
-    let create = tools.iter().find(|tool| tool.name == "create_doc").unwrap();
-    assert!(create.writes);
-    assert_eq!(create.schema["type"], "object");
-    assert!(
-        !tools
-            .iter()
-            .find(|tool| tool.name == "search_blocks")
-            .unwrap()
-            .writes
-    );
-
-    let server = orbit_mcp::OrbitServer::new(store);
-    let made = server
-        .call(
-            "create_doc",
-            serde_json::json!({ "title": "Valider le budget" }),
-        )
+async fn board_tools_say_when_trello_is_not_connected() {
+    let error = connect()
         .await
-        .unwrap();
-    assert!(made.contains("Valider le budget"));
-    let wrong = server
-        .call("create_doc", serde_json::json!({ "titre": 3 }))
+        .call("list_boards", json!({}))
         .await
         .unwrap_err();
-    assert!(wrong.starts_with("invalid input"));
-    assert!(server
-        .call("send_mail", serde_json::json!({}))
-        .await
-        .is_err());
-    let unplugged = server
-        .call("list_boards", serde_json::json!({}))
-        .await
-        .unwrap_err();
-    assert!(unplugged.contains("not connected"), "{unplugged}");
+    assert!(error.contains("not connected"), "{error}");
 }
 
 /// A board service in memory: one board, lists `l1` and `l2`, and the cards made on it.
@@ -391,46 +364,50 @@ async fn trello_tools_list_create_move_and_archive_cards() {
         default_list: Some("l1".into()),
         ..FakeKanban::default()
     });
-    let server = OrbitServer::new(store).with_kanban(kanban);
-    let call = |name: &'static str, input: Value| {
-        let server = server.clone();
-        async move {
-            server
-                .call(name, input)
-                .await
-                .map(|text| serde_json::from_str::<Value>(&text).unwrap())
-        }
-    };
+    let mut client = connect_server(OrbitServer::new(store).with_kanban(kanban)).await;
 
-    let boards = call("list_boards", json!({})).await.unwrap();
+    let boards = client.call("list_boards", json!({})).await.unwrap();
     assert_eq!(boards[0]["id"], "b1");
     assert_eq!(boards[0]["account"], "ada");
 
-    let card = call(
-        "create_card",
-        json!({"title": "Reply to Ana", "description": "[Mail](orbit://block/x)"}),
-    )
-    .await
-    .unwrap();
+    let card = client
+        .call(
+            "create_card",
+            json!({"title": "Reply to Ana", "description": "[Mail](orbit://block/x)"}),
+        )
+        .await
+        .unwrap();
     assert_eq!(card["title"], "Reply to Ana / [Mail](orbit://block/x)");
-    call("create_card", json!({"title": "Ship", "list": "l2"}))
+    client
+        .call("create_card", json!({"title": "Ship", "list": "l2"}))
         .await
         .unwrap();
 
-    let lists = call("list_cards", json!({"board": "b1"})).await.unwrap();
+    let lists = client
+        .call("list_cards", json!({"board": "b1"}))
+        .await
+        .unwrap();
     assert_eq!(lists[0]["name"], "To do");
     assert_eq!(lists[0]["cards"][0]["id"], "c1");
     assert_eq!(lists[1]["cards"][0]["title"], "Ship");
 
-    call("move_card", json!({"card": "c1", "list": "l2"}))
+    client
+        .call("move_card", json!({"card": "c1", "list": "l2"}))
         .await
         .unwrap();
-    call("archive_card", json!({"card": "c2"})).await.unwrap();
-    let lists = call("list_cards", json!({"board": "b1"})).await.unwrap();
+    client
+        .call("archive_card", json!({"card": "c2"}))
+        .await
+        .unwrap();
+    let lists = client
+        .call("list_cards", json!({"board": "b1"}))
+        .await
+        .unwrap();
     assert_eq!(lists[0]["cards"], json!([]));
     assert_eq!(lists[1]["cards"][0]["id"], "c1");
 
-    let error = call("create_card", json!({"title": "  "}))
+    let error = client
+        .call("create_card", json!({"title": "  "}))
         .await
         .unwrap_err();
     assert!(error.contains("title"), "{error}");
@@ -440,7 +417,8 @@ async fn trello_tools_list_create_move_and_archive_cards() {
 async fn a_card_without_a_list_needs_the_default_one() {
     let store = Store::in_memory().await.unwrap();
     let server = OrbitServer::new(store).with_kanban(Arc::new(FakeKanban::default()));
-    let error = server
+    let error = connect_server(server)
+        .await
         .call("create_card", json!({"title": "Reply"}))
         .await
         .unwrap_err();

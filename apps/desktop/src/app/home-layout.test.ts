@@ -19,7 +19,7 @@ describe("home layout", () => {
   });
 
   it("puts a saved grid back in the designed columns, keeping which cards were shown", () => {
-    // The grid of an existing user: every card shown, Drive (retired since) moved and Forges hidden.
+    // The grid of an existing user: every card shown, Drive and agents (retired since) shown and Forges hidden.
     const grid = JSON.stringify({
       version: 2,
       cards: [
@@ -39,7 +39,6 @@ describe("home layout", () => {
     });
     expect(parseLayout('{"version":1,"cards":[{"id":"notes","width":3}]}').hidden).toEqual([
       "forges",
-      "agents",
     ]);
   });
 
@@ -47,14 +46,14 @@ describe("home layout", () => {
     const layout = parseLayout(
       JSON.stringify({
         version: 3,
-        left: ["mail", "drive", "today", "today", "nope", "tasks"],
+        left: ["mail", "drive", "agents", "today", "today", "nope", "tasks"],
         right: ["activity", "today"],
-        hidden: ["today", "drive"],
+        hidden: ["today", "drive", "agents"],
       }),
     );
-    expect(layout.left).toEqual(["mail", "today", "due", "forges", "agents", "notes"]);
+    expect(layout.left).toEqual(["mail", "today", "due", "forges", "notes"]);
     expect(layout.right).toEqual(["activity"]);
-    expect(layout.hidden).toEqual(["today", "forges", "agents", "notes"]);
+    expect(layout.hidden).toEqual(["today", "forges", "notes"]);
   });
 
   it("moves a card past the cards that aren't on screen", () => {

@@ -1,6 +1,6 @@
 # 0022 — Code agents and the orchestrator
 
-- Status: accepted
+- Status: superseded by [0092](0092-no-ai-agent.md)
 - Date: 2026-12-08
 
 ## Context

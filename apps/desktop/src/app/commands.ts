@@ -3,7 +3,6 @@ import { t } from "../i18n";
 import { type Command, isEditable, isOverlayOpen } from "../keymap/keymap";
 import { resetTextSize, stepTextSize } from "../theme/appearance";
 import { toggleTheme } from "../theme/theme";
-import { toggleAgentPanel } from "./agents";
 import { notifyDataChanged } from "./blocks";
 import { reportBug } from "./bug-report";
 import { forgeCommands } from "./forge-actions";
@@ -110,13 +109,6 @@ export function appCommands(): Command[] {
       // Fields and the editor keep their own undo.
       when: () => !isEditable(document.activeElement) && !isOverlayOpen(),
       run: () => void undoLast(),
-    },
-    {
-      id: "agent.panel",
-      title: "Agent (panel)",
-      group: "General",
-      keys: ["mod+j"],
-      run: toggleAgentPanel,
     },
     {
       id: "settings.open",

@@ -74,7 +74,6 @@ export const FR_SETTINGS_MATCH: Readonly<Record<string, string>> = {
   "Local folder": "Dossier local",
   "QR code · phone": "QR code · téléphone",
   "Phone + code": "Téléphone + code",
-  "API key": "Clé d'API",
   "Sign-in steps": "Étapes de connexion",
   "Telegram sends a code to your Telegram app.": "Telegram envoie un code à votre app Telegram.",
   "Resend code": "Renvoyer le code",
@@ -88,8 +87,6 @@ export const FR_SETTINGS_MATCH: Readonly<Record<string, string>> = {
   "{count} notes": "{count} notes",
   "{notes} in {folders}": "{notes} dans {folders}",
   or: "ou",
-  "Claude, ChatGPT, Gemini or models on this computer":
-    "Claude, ChatGPT, Gemini ou des modèles sur cet ordinateur",
   "If two-step verification is on for this account, Orbit asks for your Telegram password right after this step.":
     "Si la validation en deux étapes est active sur ce compte, Orbit demande votre mot de passe Telegram juste après cette étape.",
   "Hold everything overnight": "Tout retenir la nuit",
@@ -108,7 +105,6 @@ export const FR_SETTINGS_MATCH: Readonly<Record<string, string>> = {
   "{count} unread": "{count} à lire",
   "{minutes} min before": "{minutes} min avant",
   "review requested": "relecture demandée",
-  "when a run ends": "à la fin d'une exécution",
   "Badges on the rail": "Pastilles dans la barre latérale",
   "Counts on the rail icons, for what waits for you":
     "Des compteurs sur les icônes de la barre, pour ce qui vous attend",

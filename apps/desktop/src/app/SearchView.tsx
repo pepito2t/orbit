@@ -32,14 +32,7 @@ import { openWhatsAppChat } from "./whatsapp";
 
 const RESULT_LIMIT = 50;
 // Mail is indexed per thread.
-const KIND_FILTERS: BlockKind[] = [
-  "doc",
-  "mail_thread",
-  "issue",
-  "pull_request",
-  "person",
-  "agent_chat",
-];
+const KIND_FILTERS: BlockKind[] = ["doc", "mail_thread", "issue", "pull_request", "person"];
 const SOURCE_FILTERS: { source: SearchSource; label: () => string }[] = [
   { source: "event", label: () => t("Event") },
   { source: "whatsapp", label: () => "WhatsApp" },

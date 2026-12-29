@@ -8,7 +8,6 @@ import MessageCircle from "lucide-solid/icons/message-circle";
 import Plug from "lucide-solid/icons/plug";
 import Search from "lucide-solid/icons/search";
 import Send from "lucide-solid/icons/send";
-import Sparkles from "lucide-solid/icons/sparkles";
 import SquareKanban from "lucide-solid/icons/square-kanban";
 import { type Component, createResource, createSignal, For, type JSX, Show } from "solid-js";
 import { Dynamic } from "solid-js/web";
@@ -18,7 +17,6 @@ import { Chip } from "../ui/Chip";
 import { EmptyState } from "../ui/Feedback";
 import { card, field, listRow, NO_TEXT_ASSIST } from "../ui/inputs";
 import { TINT_TEXT, type Tint } from "../ui/OrbitRing";
-import { AiSettings } from "./AiSettings";
 import { dataVersion, ready } from "./blocks";
 import { CalendarAccounts } from "./CalendarAccounts";
 import { ClaudeSettings } from "./ClaudeSettings";
@@ -90,14 +88,6 @@ export const APPS: AppEntry[] = [
     icon: GitBranch,
     tint: "task",
     method: "SSH key",
-  },
-  {
-    id: "ai",
-    name: "AI providers",
-    tagline: "Claude, ChatGPT, Gemini or models on this computer",
-    icon: Sparkles,
-    tint: "agent",
-    method: "API key",
   },
   {
     id: "mcp",
@@ -176,8 +166,6 @@ function Tile(props: { app: AppEntry; size?: number }): JSX.Element {
 
 function AppPanel(props: { id: string }): JSX.Element {
   switch (props.id) {
-    case "ai":
-      return <AiSettings />;
     case "mail":
       return <MailAccounts />;
     case "calendar":
@@ -326,12 +314,8 @@ export function AppsSettings(): JSX.Element {
               </span>
             </div>
             <AppPanel id={app.id} />
-            {/* Forge and AI panels keep their guide inside "Advanced"; the others place it themselves. */}
-            <Show
-              when={
-                !FORGE_APPS.includes(app.id) && app.id !== "ai" && !GUIDE_INSIDE.includes(app.id)
-              }
-            >
+            {/* Forge panels keep their guide inside "Advanced"; the others place it themselves. */}
+            <Show when={!FORGE_APPS.includes(app.id) && !GUIDE_INSIDE.includes(app.id)}>
               <GuideLauncher id={app.id} />
             </Show>
           </section>

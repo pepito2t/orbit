@@ -1,7 +1,6 @@
 import { listen } from "@tauri-apps/api/event";
 import { onCleanup, onMount } from "solid-js";
 import { commands, type NotificationsEvent, type NotificationView } from "../bindings";
-import { openAgent } from "./agents";
 import { type ModuleId, navigate } from "./layout";
 import { notificationActions } from "./notification-actions";
 import {
@@ -63,10 +62,6 @@ export function openNotification(notification: NotificationView): void {
   }
   if (app === "whatsapp" && notification.data.chat) {
     openWhatsAppChat(notification.data.chat);
-    return;
-  }
-  if (app === "agent") {
-    openAgent(notification.data);
     return;
   }
   const module = APP_MODULES[app];

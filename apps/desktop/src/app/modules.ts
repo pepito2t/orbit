@@ -7,7 +7,6 @@ import MessageCircle from "lucide-solid/icons/message-circle";
 import MessagesSquare from "lucide-solid/icons/messages-square";
 import Search from "lucide-solid/icons/search";
 import Send from "lucide-solid/icons/send";
-import Sparkles from "lucide-solid/icons/sparkles";
 import SquareCheck from "lucide-solid/icons/square-check";
 import type { JSX } from "solid-js";
 import type { BlockKind } from "../bindings";
@@ -138,19 +137,6 @@ export const MODULES: ModuleMeta[] = [
     creates: null,
     get emptyHint() {
       return t("Nothing waiting for you.");
-    },
-  },
-  {
-    id: "agent",
-    get label() {
-      return t("Agent");
-    },
-    icon: Sparkles,
-    goKeys: "g a",
-    kind: "agent_chat",
-    creates: null,
-    get emptyHint() {
-      return t("No conversations.");
     },
   },
 ];

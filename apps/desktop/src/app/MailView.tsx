@@ -43,7 +43,6 @@ import { checkbox, iconButton, menuContent, menuItem } from "../ui/inputs";
 import { List } from "../ui/List";
 import { type ColumnWidthRange, createColumnWidth, ResizeHandle } from "../ui/ResizeHandle";
 import { openApps } from "./AppsSettings";
-import { reportSelection } from "./agents";
 import { dataVersion, loadState, notifyDataChanged, ready } from "./blocks";
 import { errorMessage } from "./errors";
 import { closeFocused, focusPane } from "./layout";
@@ -282,13 +281,6 @@ export function MailView(props: MailViewProps): JSX.Element {
   createEffect(on(listKey, clearChosen, { defer: true }));
   const [listWidth, setListWidth] = createColumnWidth("list-mail", LIST_WIDTH);
   const opened = () => items().find((entry) => entry.id === openedId());
-  reportSelection(
-    () => props.focused,
-    () => {
-      const thread = opened() ?? current();
-      return thread ? { id: thread.id, title: thread.subject, kind: "mail_thread" } : null;
-    },
-  );
   let section: HTMLElement | undefined;
   let root: HTMLDivElement | undefined;
   let reader: HTMLElement | undefined;

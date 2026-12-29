@@ -154,8 +154,6 @@ export const FR_B: Readonly<Record<string, string>> = {
   "Connect a mail account in Settings first.": "Connecte d'abord un compte mail dans les Réglages.",
   "Message sent": "Message envoyé",
   "Couldn't send.": "L'envoi a échoué.",
-  "Drafted by an agent: check the recipients and text before sending.":
-    "Préparé par un agent : vérifie les destinataires et le texte avant d'envoyer.",
   From: "De",
   To: "À",
   Subject: "Objet",
@@ -173,8 +171,8 @@ export const FR_B: Readonly<Record<string, string>> = {
   "Nothing is deleted on the server.": "Rien n'est supprimé sur le serveur.",
   Cancel: "Annuler",
   Remove: "Retirer",
-  "Passwords and sign-in tokens stay in your system keychain. Mail is never sent through MCP; an agent reads it only with the AI providers you allow.":
-    "Mots de passe et jetons de connexion restent dans le trousseau du système. Le mail n'est jamais transmis via MCP ; un agent ne le lit que chez les fournisseurs IA où tu l'autorises.",
+  "Passwords and sign-in tokens stay in your system keychain. Mail is never sent through MCP.":
+    "Mots de passe et jetons de connexion restent dans le trousseau du système. Le mail n'est jamais transmis via MCP.",
   "Account connected": "Compte connecté",
   "Google sign-in failed.": "La connexion Google a échoué.",
   "Waiting for Google in your browser…": "En attente de Google dans ton navigateur…",
@@ -320,8 +318,8 @@ export const FR_B: Readonly<Record<string, string>> = {
   Edit: "Modifier",
   "Reset {title}": "Réinitialiser {title}",
   "Database (SQLite)": "Base de données (SQLite)",
-  "The database stays on this device; to back it up, copy this file while the app is closed. Sync (Settings › Account) never sends mail or agent conversations.":
-    "La base reste sur cet appareil ; pour une sauvegarde, copie ce fichier app fermée. La synchronisation (Réglages › Compte) n'envoie ni le mail ni les conversations d'agent.",
+  "The database stays on this device; to back it up, copy this file while the app is closed. Sync (Settings › Account) never sends mail.":
+    "La base reste sur cet appareil ; pour une sauvegarde, copie ce fichier app fermée. La synchronisation (Réglages › Compte) n'envoie jamais le mail.",
   "In Orbit": "Dans Orbit",
   Nothing: "Rien",
   "New mail": "Nouveaux mails",
@@ -446,12 +444,10 @@ export const FR_B: Readonly<Record<string, string>> = {
   Note: "Note",
   "Token name": "Nom du jeton",
   Command: "Commande",
-  "Base URL": "URL de base",
   "Not found: it may have been deleted in the meantime.":
     "Introuvable : il a peut-être été supprimé entre-temps.",
   "Changed elsewhere in the meantime: reload and try again.":
     "Modifié ailleurs entre-temps : recharge et réessaie.",
   "Internal error: try again, or restart Orbit if it keeps happening.":
     "Erreur interne : réessaie, ou redémarre Orbit si ça persiste.",
-  "Couldn't detach the agent.": "Impossible de détacher l'agent.",
 };

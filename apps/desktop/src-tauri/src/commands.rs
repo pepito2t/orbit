@@ -20,9 +20,10 @@ pub fn startup_error(app: AppHandle) -> Option<String> {
 // shortcut: lists return at most 10 000 blocks (the virtual list's target); add paging past that.
 const MAX_LIMIT: u32 = 10_000;
 
-/// Orbit's own tasks stay in the database, out of lists, search and the feed (ADR 0071).
+/// Orbit's own tasks (ADR 0071) and the blocks of removed modules (ADR 0092) stay in the
+/// database, out of lists, search and the feed.
 pub(crate) fn shown(kind: BlockKind) -> bool {
-    kind != BlockKind::Task
+    kind != BlockKind::Task && !kind.is_removed()
 }
 
 #[tauri::command]
@@ -55,7 +56,8 @@ pub async fn search_blocks(
 #[tauri::command]
 #[specta::specta]
 pub async fn get_block(store: State<'_, Store>, id: Uuid) -> Result<Option<Block>, CommandError> {
-    Ok(store.blocks().get(id).await?)
+    let block = store.blocks().get(id).await?;
+    Ok(block.filter(|block| !block.kind.is_removed()))
 }
 
 #[tauri::command]
@@ -103,7 +105,8 @@ pub async fn block_summaries(
     store: State<'_, Store>,
     ids: Vec<Uuid>,
 ) -> Result<Vec<BlockSummary>, CommandError> {
-    let blocks = store.blocks().get_many(&ids).await?;
+    let mut blocks = store.blocks().get_many(&ids).await?;
+    blocks.retain(|block| !block.kind.is_removed());
     Ok(workspace::summarize(&store, blocks).await?)
 }
 

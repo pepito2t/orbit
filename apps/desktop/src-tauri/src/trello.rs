@@ -385,7 +385,7 @@ impl TrelloState {
         }
     }
 
-    /// The accounts for the agent's Trello tools; empty while Trello isn't connected.
+    /// The accounts for the MCP server's Trello tools; empty while Trello isn't connected.
     pub(crate) fn tools_accounts(&self, secrets: &dyn Secrets) -> Vec<(TrelloAccount, Trello)> {
         match self.sessions(secrets) {
             Ok(sessions) => sessions
@@ -424,7 +424,7 @@ pub(crate) fn default_list(settings: &Value) -> Option<DefaultList> {
     })
 }
 
-/// The agent's and MCP clients' Trello: boards over every account; a board, list or card is
+/// The MCP clients' Trello: boards over every account; a board, list or card is
 /// reached through the first account Trello lets see it, the default list's account first.
 struct TrelloAccounts {
     accounts: Vec<(TrelloAccount, Trello)>,
@@ -516,7 +516,7 @@ impl orbit_mcp::Kanban for TrelloAccounts {
     }
 }
 
-/// What the Trello tools of the agent and MCP clients reach; the default list is read from the
+/// What the Trello tools of MCP clients reach; the default list is read from the
 /// settings file at each new card, so a change in Settings applies at once.
 pub(crate) fn tools_kanban(
     accounts: Vec<(TrelloAccount, Trello)>,

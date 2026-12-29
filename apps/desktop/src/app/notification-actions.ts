@@ -1,6 +1,5 @@
 import { commands, type NotificationView } from "../bindings";
 import { t } from "../i18n";
-import { openAgent } from "./agents";
 import { addDays, localDay } from "./calendar";
 import { approve, rerunCi, setChangesAsked } from "./forge-actions";
 import { myAddresses, replyTarget, replyTo, setComposing } from "./mail";
@@ -136,9 +135,6 @@ export function notificationActions(notification: NotificationView): ToastAction
   }
   if (notification.kind === "forge.ci_failed" && block) {
     actions.push({ label: t("Re-run failed CI"), run: () => void rerunCi(block) });
-  }
-  if (app === "agent") {
-    actions.push({ label: t("Open the agent"), run: () => openAgent(notification.data) });
   }
   if (notification.kind === "system.reconnect" || notification.kind === "system.sync_error") {
     actions.push({

@@ -19,8 +19,8 @@ export const FR_SETTINGS_DATA: Readonly<Record<string, string>> = {
   "Pick the settings.json of an export: it replaces this device's settings.":
     "Choisissez le settings.json d'un export : il remplace les réglages de cet appareil.",
   "Replace this device's settings?": "Remplacer les réglages de cet appareil ?",
-  "Appearance, shortcuts, notifications and AI providers take the imported values. Accounts and data stay as they are.":
-    "Apparence, raccourcis, notifications et fournisseurs d'IA prennent les valeurs importées. Les comptes et les données ne changent pas.",
+  "Appearance, shortcuts and notifications take the imported values. Accounts and data stay as they are.":
+    "Apparence, raccourcis et notifications prennent les valeurs importées. Les comptes et les données ne changent pas.",
   "Choose a file…": "Choisir un fichier…",
   "Settings imported.": "Réglages importés.",
   "Couldn't import these settings.": "Impossible d'importer ces réglages.",

@@ -1,15 +1,12 @@
 import ArrowLeft from "lucide-solid/icons/arrow-left";
 import ArrowRight from "lucide-solid/icons/arrow-right";
 import Search from "lucide-solid/icons/search";
-import Sparkles from "lucide-solid/icons/sparkles";
 import { createResource, type JSX, Show } from "solid-js";
 import { commands } from "../bindings";
 import { t } from "../i18n";
 import { IS_MAC } from "../keymap/keymap";
 import { overrides } from "../keymap/overrides";
 import { Shortcut } from "../ui/Shortcut";
-import { panelOpen, toggleAgentPanel } from "./agents";
-import { useRailBadges } from "./badges";
 import { type Block, dataVersion, displayTitle, ready } from "./blocks";
 import { moduleTitle, subViewLabel } from "./breadcrumb";
 import { switchableForges } from "./forges";
@@ -21,8 +18,6 @@ const navButton =
   "flex size-7 items-center justify-center rounded-key text-muted hover:bg-hover hover:text-text disabled:text-faint disabled:hover:bg-transparent";
 
 export function Titlebar(props: { block?: Block | null }): JSX.Element {
-  const badges = useRailBadges(() => undefined);
-  const agentWaiting = () => badges.badge("agents") !== null;
   const pane = () => focusedPane(layout);
   const canGoBack = () => (pane()?.index ?? 0) > 0;
   const canGoForward = () => {
@@ -102,20 +97,6 @@ export function Titlebar(props: { block?: Block | null }): JSX.Element {
         <Search size={14} class="text-faint" />
         <span class="flex-1 text-left">{t("Search or run…")}</span>
         <Shortcut keys={overrides()["palette.toggle"]?.[0] ?? "mod+k"} filled />
-      </button>
-      <button
-        type="button"
-        aria-label={t("Agent") + (agentWaiting() ? `, ${t("something new")}` : "")}
-        aria-pressed={panelOpen()}
-        title={t("Agent")}
-        onClick={toggleAgentPanel}
-        class="flex h-[28px] items-center gap-1.5 rounded-tile border border-border bg-elev-2 px-2.5 text-row font-medium text-text hover:bg-hover aria-pressed:border-accent aria-pressed:bg-accent-soft aria-pressed:text-accent"
-      >
-        <Sparkles size={14} class="text-accent" />
-        <span>{t("Agent")}</span>
-        <Show when={agentWaiting()}>
-          <span class="size-2 rounded-full bg-accent" />
-        </Show>
       </button>
     </header>
   );

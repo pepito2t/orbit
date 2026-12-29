@@ -8,7 +8,7 @@
 <h1 align="center">Orbit</h1>
 
 <p align="center">
-  A desktop workspace: mail, calendar, docs, tasks, Git and AI agents in one window, linked by @mentions.
+  A desktop workspace: mail, calendar, docs, tasks and Git in one window, linked by @mentions.
 </p>
 
 <p align="center">
@@ -24,11 +24,11 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="https://github.com/pepito2t/orbit/releases/download/readme-assets/home-dark.webp">
-    <img alt="Orbit's Home feed: recent docs, tasks, mail and agent chats, with a preview of the selected doc" src="https://github.com/pepito2t/orbit/releases/download/readme-assets/home-light.webp">
+    <img alt="Orbit's Home feed: recent docs, tasks and mail, with a preview of the selected doc" src="https://github.com/pepito2t/orbit/releases/download/readme-assets/home-light.webp">
   </picture>
 </p>
 
-Orbit is a local-first desktop app built with Tauri 2, Rust and SolidJS. Your workspace lives in one SQLite file on your machine, and every doc is also a Markdown file in a folder you own (`~/Documents/Orbit` by default); every block (doc, mail thread, agent chat, issue, pull request) can mention any other, and every action is a click away, with a shortcut for those who want one.
+Orbit is a local-first desktop app built with Tauri 2, Rust and SolidJS. Your workspace lives in one SQLite file on your machine, and every doc is also a Markdown file in a folder you own (`~/Documents/Orbit` by default); every block (doc, mail thread, issue, pull request) can mention any other, and every action is a click away, with a shortcut for those who want one.
 
 ## Install
 
@@ -59,7 +59,7 @@ Every action has a button, a click or a right-click menu. Keyboard shortcuts exi
 
 ### Home
 
-Two columns: today's agenda (join a call from its Meet link) and the Trello cards due today (tick one to complete it) on the left; the inbox and "What changed", one feed of everything that changed grouped by time and saying what happened, on the right. "All activity" opens the feed's filters by read state and kind; clicking an item shows a live preview, and a right-click archives it, with undo. Right-click a card's header to move it, send it to the other column or hide it; "Add card" brings back hidden cards, Forges, Agents and Recent docs among them.
+Two columns: today's agenda (join a call from its Meet link) and the Trello cards due today (tick one to complete it) on the left; the inbox and "What changed", one feed of everything that changed grouped by time and saying what happened, on the right. "All activity" opens the feed's filters by read state and kind; clicking an item shows a live preview, and a right-click archives it, with undo. Right-click a card's header to move it, send it to the other column or hide it; "Add card" brings back hidden cards, Forges and Recent docs among them.
 
 "Only what matters" narrows Home to unread items, and Refresh reloads every card.
 
@@ -72,7 +72,7 @@ Two columns: today's agenda (join a call from its Meet link) and the Trello card
 
 ### Search
 
-One search for docs, mail, pull requests and issues (by title, repo, number or author), people, agent chats, calendar events, WhatsApp messages and Telegram chats, with a chip per kind to narrow it down. Accents and case don't matter, the last word matches while you type, and "quotes" find an exact phrase. A result opens the item: the doc, the thread, the event's day in the calendar or the chat. Everything is searched on this computer; nothing is sent anywhere. Telegram keeps no messages here, so only chat names and each chat's last message are found.
+One search for docs, mail, pull requests and issues (by title, repo, number or author), people, calendar events, WhatsApp messages and Telegram chats, with a chip per kind to narrow it down. Accents and case don't matter, the last word matches while you type, and "quotes" find an exact phrase. A result opens the item: the doc, the thread, the event's day in the calendar or the chat. Everything is searched on this computer; nothing is sent anywhere. Telegram keeps no messages here, so only chat names and each chat's last message are found.
 
 ### Docs and backlinks
 
@@ -186,20 +186,9 @@ One module for your code. Its collapsible sidebar (`⌘B`) starts with the GitHu
 </p>
 </details>
 
-### AI agent, with confirmations
+### Your workspace in Claude (MCP)
 
-If Claude Code is installed and signed in, the agent just works through it, with your Claude account and no key; a running Ollama or LM Studio is one click in Settings › AI. Otherwise, talk to Anthropic models or any OpenAI-compatible server (OpenAI, OpenCode Zen…) with your own key. The agent sits beside what you are looking at and gets it as context; `@` adds more blocks and `/` a saved skill. It can search and read your workspace, but anything that writes (create, move or archive a Trello card, create a doc, add to a doc, draft an email) waits for you to accept (`y`) or decline (`n`). Mail, calendar events and WhatsApp and Telegram messages reach a provider only if you allowed it for that provider in Settings › AI; the agent then reads them ("what did I miss on WhatsApp today?", "prepare my 2 pm meeting") but never sends a message. On Telegram it reads a chat's latest messages; on WhatsApp, everything Orbit keeps on disk. In a conversation with Claude (through the API or Claude Code), the Fast chip switches it to Haiku and back; each conversation remembers its choice. Drop text or code files on the panel to hand their contents to the agent with your message. Click the panel's title for every past conversation, grouped by date; right-click one to rename or delete it. Chats found in search or on Home open there too. The Agent module in the rail (`g a`) gives the agent a full page: conversations by date and code sessions in its sidebar, the open one beside them. Conversations stay in Orbit's local database on this computer, never synced, until you delete them (right-click, or the bin in a conversation's header). In the command palette (`⌘K`), type a question and click "Ask the agent" (`⌘↵`) to open the Agent module with it ready to send; chips above the results narrow them to one kind (commands, documents, mail…).
-
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://github.com/pepito2t/orbit/releases/download/readme-assets/agent-confirm-dark.webp">
-    <img alt="The agent panel proposing a new task and waiting for Accept or Decline" width="420" src="https://github.com/pepito2t/orbit/releases/download/readme-assets/agent-confirm-light.webp">
-  </picture>
-</p>
-
-In Code mode (the "Chat | Code" switch at the top of the panel), the panel drives a coding agent installed on your computer (Claude Code, Codex or opencode, with your own sign-in) in one of your Git repositories, optionally in a separate copy on its own branch. You choose how much it may do alone; its questions use the same Accept / Decline card, "Stop" interrupts it, and "Review changes" opens the Git client on its folder. An orchestrator can also plan the work and run several sessions for you. Only what you type in Code mode is sent to the agent.
-
-Orbit also ships an MCP server, so Claude Code, Claude Desktop or opencode can use your workspace. Settings › Apps › Claude and MCP clients gives the command to copy; by hand:
+Orbit ships an MCP server, so Claude Code, Claude Desktop or opencode can use your workspace. Settings › Apps › Claude and MCP clients gives the command to copy; by hand:
 
 ```bash
 claude mcp add orbit --scope user -- /path/to/orbit-desktop --mcp --db "$HOME/Library/Application Support/dev.orbit.workspace/orbit.db"
@@ -209,7 +198,7 @@ Tools: `search_blocks`, `read_block`, `create_doc`, `append_to_doc`, and with Tr
 
 ### Notifications and badges
 
-Every kind of notification (mail to you, VIP mail, invitations, event reminders, review requests, failing CI, an agent waiting for you, an account to reconnect…) can be a system banner or off, with or without sound. Clicking a banner opens its item; with Orbit in front, a toast shows instead, with actions like Archive, Join or Done. Badges on the rail say where something waits and hide once you've looked; a dot on the Agent button says an agent is waiting for you. Each service has one switch (All, Mentions, Off) above its detailed rules, and "Mute for an hour" pauses everything until the hour is up. Quiet hours hold banners back in the evening and at weekends, and a burst of mail becomes one banner. Every Monday at 08:00 one notification says the weekly digest is ready (late, once, if Orbit was closed then); it opens a summary of last week and this week built from your local data, also found as "Weekly digest" in the command palette, and the Digest card of the settings switches it off.
+Every kind of notification (mail to you, VIP mail, invitations, event reminders, review requests, failing CI, an account to reconnect…) can be a system banner or off, with or without sound. Clicking a banner opens its item; with Orbit in front, a toast shows instead, with actions like Archive, Join or Done. Badges on the rail say where something waits and hide once you've looked. Each service has one switch (All, Mentions, Off) above its detailed rules, and "Mute for an hour" pauses everything until the hour is up. Quiet hours hold banners back in the evening and at weekends, and a burst of mail becomes one banner. Every Monday at 08:00 one notification says the weekly digest is ready (late, once, if Orbit was closed then); it opens a summary of last week and this week built from your local data, also found as "Weekly digest" in the command palette, and the Digest card of the settings switches it off.
 
 <p align="center">
   <picture>
@@ -224,7 +213,7 @@ Every kind of notification (mail to you, VIP mail, invitations, event reminders,
 
 ### Apps
 
-Settings › Apps links the services Orbit talks to: Mail and Calendar (Google, Outlook, iCloud, any IMAP or CalDAV server), Telegram, WhatsApp, Trello, GitHub, GitLab, local Git, AI providers, MCP clients and Markdown vaults. They are separate from your Orbit account. GitHub and gitlab.com accounts connect in one click (a code to approve in the browser); GitHub Enterprise and self-managed GitLab take a personal access token. If the GitHub CLI (`gh`) or GitLab CLI (`glab`) is signed in on your computer, Orbit offers to use its account instead: the token stays with the CLI and is read when needed. Apps marked "Soon" are not built yet. Each service shows a neutral line icon, tinted by what it brings (mail, forge, agent, files…), rather than its brand colours.
+Settings › Apps links the services Orbit talks to: Mail and Calendar (Google, Outlook, iCloud, any IMAP or CalDAV server), Telegram, WhatsApp, Trello, GitHub, GitLab, local Git, MCP clients and Markdown vaults. They are separate from your Orbit account. GitHub and gitlab.com accounts connect in one click (a code to approve in the browser); GitHub Enterprise and self-managed GitLab take a personal access token. If the GitHub CLI (`gh`) or GitLab CLI (`glab`) is signed in on your computer, Orbit offers to use its account instead: the token stays with the CLI and is read when needed. Apps marked "Soon" are not built yet. Each service shows a neutral line icon, tinted by what it brings (mail, forge, files…), rather than its brand colours.
 
 <p align="center">
   <picture>
@@ -238,7 +227,7 @@ Settings › Apps links the services Orbit talks to: Mail and Calendar (Google, 
 - Your workspace is one SQLite file on your machine (`orbit.db` in the app data folder: `~/Library/Application Support/dev.orbit.workspace/` on macOS). It works offline.
 - Passwords, tokens and API keys go to the OS keychain, never into the database.
 - Settings › Data shows what each service keeps on this device and empties the photo and media caches. "Export everything" writes your `settings.json` and a copy of the database to a folder you pick, without any password, token or key; "Import settings" puts an exported `settings.json` back. On a Mac, "Import from Apple Notes" copies your Apple Notes into the notes folder as Markdown files, without changing them.
-- The network is used for the GitHub sign-in, the services you link (mail, calendar, Telegram, WhatsApp, Trello, forges, the AI provider you chose), Mozilla's mail settings database when an address's provider is unknown, Gravatar for senders' photos in Mail (a SHA-256 hash of each sender's address; off in Settings › Apps › Mail), update checks, the contributor list in Settings › About, and multi-device sync if you turn it on.
+- The network is used for the GitHub sign-in, the services you link (mail, calendar, Telegram, WhatsApp, Trello, forges), Mozilla's mail settings database when an address's provider is unknown, Gravatar for senders' photos in Mail (a SHA-256 hash of each sender's address; off in Settings › Apps › Mail), update checks, the contributor list in Settings › About, and multi-device sync if you turn it on.
 - Multi-device sync is encrypted in transit (HTTPS) but not end to end: the sync server can read your docs, notes, tasks and tags. See [PRIVACY.md](PRIVACY.md).
 - No telemetry.
 
@@ -285,8 +274,6 @@ Hexagonal: `orbit-core` holds the domain without I/O, and adapters implement its
 | `orbit-calendar` | Google Calendar, Microsoft Graph and CalDAV clients, iCalendar parsing and recurrence |
 | `orbit-forge` | GitHub and GitLab clients: the issues and pull requests involving you |
 | `orbit-git` | Git through the `git` command, locally or over SSH |
-| `orbit-ai` | LLM providers, streaming, tool use and the agent's confirmation gate |
-| `orbit-code` | Coding-agent CLIs (Claude Code, Codex, opencode): detection, processes, protocols, approvals |
 | `orbit-mcp` | MCP server over the same database |
 | `orbit-sync` | Multi-device sync, client side |
 | `orbit-server` | Sync server: GitHub sign-in, sessions, record log |

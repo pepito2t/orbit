@@ -140,7 +140,21 @@ pub fn item_id(host: &str, repo: &str, kind: ItemKind, number: i64) -> Uuid {
 /// An instance address, https only (a token must never travel in clear), except a server on
 /// this machine.
 pub fn checked_base(url: &str) -> Result<String, ForgeError> {
-    orbit_ai::checked_base(url).map_err(|_| ForgeError::InsecureUrl)
+    let url = url.trim().trim_end_matches('/');
+    let parsed = reqwest::Url::parse(url).map_err(|_| ForgeError::InsecureUrl)?;
+    // `https://user@host` would make the host ambiguous to a reader and send credentials along.
+    if !parsed.username().is_empty()
+        || parsed.password().is_some()
+        || parsed.host_str().is_none_or(str::is_empty)
+    {
+        return Err(ForgeError::InsecureUrl);
+    }
+    let local = matches!(parsed.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"));
+    match parsed.scheme() {
+        "https" => Ok(url.to_owned()),
+        "http" if local => Ok(url.to_owned()),
+        _ => Err(ForgeError::InsecureUrl),
+    }
 }
 
 /// The host of an address [`checked_base`] accepted, port included when it has one.

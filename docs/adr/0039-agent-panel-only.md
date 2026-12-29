@@ -1,6 +1,6 @@
 # 0039 — The agent lives only in its panel
 
-- Status: accepted
+- Status: superseded by [0092](0092-no-ai-agent.md)
 - Date: 2026-12-09
 
 ## Context

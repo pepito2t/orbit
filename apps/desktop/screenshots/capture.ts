@@ -58,8 +58,6 @@ const TIMEZONE = "Europe/London";
 const MAC_CHROME =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36";
 const PLAN = "5e1d0c2a-7b3f-4c1e-9a6d-000000000001";
-const LAUNCH_CHAT = "5e1d0c2a-7b3f-4c1e-9a6d-000000000028";
-const CODE_SESSION = "5e1d0c2a-7b3f-4c1e-9a6d-00000000002a";
 const REPO = "/Users/alex/Code/lumen";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -151,7 +149,7 @@ const SHOTS: Shot[] = [
     storage: {
       "orbit.home.layout": JSON.stringify({
         version: 2,
-        cards: ["today", "mail", "tasks", "forges", "activity", "agents", "notes"].map((id) => ({
+        cards: ["today", "mail", "tasks", "forges", "activity", "notes"].map((id) => ({
           id,
           x: 0,
           y: 0,
@@ -163,7 +161,7 @@ const SHOTS: Shot[] = [
     },
     prepare: async (page) => {
       await visible(page.getByRole("listbox", { name: "Home" }).getByText("Lumen 2.0 launch plan"));
-      await visible(page.getByRole("region", { name: "Agents" }).getByText("New conversation"));
+      await visible(page.getByRole("region", { name: "Recent docs" }));
     },
   },
   {
@@ -581,116 +579,14 @@ const SHOTS: Shot[] = [
     },
   },
   {
-    name: "agent",
-    route: { type: "block", id: PLAN },
-    storage: { "orbit.agent.panel": "open", "orbit.agent.panelChat": LAUNCH_CHAT },
-    portfolio: "agent-panel",
-    prepare: async (page) => {
-      await visible(page.getByRole("alertdialog", { name: "Action to confirm" }));
-    },
-    crops: [
-      {
-        name: "confirm",
-        target: (page) => page.getByRole("complementary", { name: "Agent" }),
-        margin: 0,
-        maxHeight: 760,
-      },
-    ],
-  },
-  {
-    name: "agent-allow-mail",
-    route: { type: "module", module: "agent" },
-    storage: { "orbit.agent.provider": "ollama" },
-    onDemand: true,
-    prepare: async (page) => {
-      await page.getByRole("button", { name: "Summarize my unread mail" }).first().click();
-      await visible(page.getByRole("button", { name: "Allow" }).first());
-    },
-  },
-  {
-    name: "agent-history",
-    route: { type: "block", id: PLAN },
-    storage: { "orbit.agent.panel": "open", "orbit.agent.panelChat": LAUNCH_CHAT },
-    onDemand: true,
-    prepare: async (page) => {
-      const panel = page.getByRole("complementary", { name: "Agent" });
-      await panel.getByRole("button", { name: "Plan the launch week", expanded: false }).click();
-      await visible(
-        panel.getByRole("listbox", { name: "Conversations" }).getByText("Release notes"),
-      );
-    },
-  },
-  {
-    name: "code-session",
-    route: { type: "module", module: "forges" },
-    storage: {
-      "orbit.agent.panel": "open",
-      "orbit.agent.mode": "code",
-      "orbit.agent.codeKind": "agent",
-      "orbit.agent.codeSession": CODE_SESSION,
-    },
-    prepare: async (page) => {
-      await visible(
-        page.getByRole("region", { name: "Code session" }).getByText("src/sync/rename.ts").first(),
-      );
-      await visible(page.getByRole("alertdialog", { name: "Action to confirm" }));
-    },
-    crops: [
-      {
-        name: "panel",
-        target: (page) => page.getByRole("complementary", { name: "Agent" }),
-        margin: 0,
-        maxHeight: 760,
-      },
-    ],
-  },
-  {
     name: "palette",
     route: { type: "module", module: "home" },
     prepare: async (page) => {
       await visible(page.getByRole("listbox", { name: "Home" }).getByText("Lumen 2.0 launch plan"));
       await page.keyboard.press("Meta+KeyK");
-      await visible(page.getByRole("dialog").getByText("Plan the launch week"));
+      await visible(page.getByRole("dialog").getByText("Lumen 2.0 launch plan"));
     },
     crops: [{ name: "dialog", target: (page) => page.getByRole("dialog"), margin: 0 }],
-  },
-  {
-    name: "agent-module",
-    route: { type: "module", module: "agent" },
-    onDemand: true,
-    prepare: async (page) => {
-      await page
-        .getByRole("listbox", { name: "Conversations" })
-        .getByText("Plan the launch week")
-        .click();
-      await visible(page.getByRole("region", { name: "Conversation" }));
-    },
-  },
-  {
-    name: "agent-module-code",
-    route: { type: "module", module: "agent" },
-    onDemand: true,
-    prepare: async (page) => {
-      await page
-        .getByRole("listbox", { name: "Conversations" })
-        .getByText("Fix the sync conflict on rename")
-        .click();
-      await visible(page.getByRole("region", { name: "Code session" }).getByText("Edited files"));
-    },
-  },
-  {
-    name: "agent-module-typing",
-    route: { type: "module", module: "agent" },
-    onDemand: true,
-    prepare: async (page) => {
-      await page
-        .getByRole("listbox", { name: "Conversations" })
-        .getByText("Plan the launch week")
-        .click();
-      await page
-        .getByRole("textbox", { name: "Message to the agent" })
-        .fill("Also add a task for the FAQ.\nKeep it under the launch project.\nDue Thursday.");
-    },
   },
   {
     name: "palette-filters",
@@ -962,12 +858,9 @@ const SHOTS: Shot[] = [
       "orbit.appearance.preset": "dune",
       "orbit.appearance.accent": "amber",
       "orbit.appearance.layout": "airy",
-      "orbit.agent.panel": "open",
-      "orbit.agent.panelChat": LAUNCH_CHAT,
     },
     prepare: async (page) => {
       await visible(page.locator(".ProseMirror").getByText("Finalize pricing tiers"));
-      await visible(page.getByRole("alertdialog", { name: "Action to confirm" }));
     },
   },
   {
@@ -1335,7 +1228,6 @@ async function shoot(browser: Browser, url: string, shot: Shot, theme: Theme, fr
     "orbit.theme": theme,
     "orbit.language": "en",
     "orbit.layout": layoutFor(shot.route, shot.split),
-    "orbit.agent.panel": "closed",
     ...shot.storage,
   };
   await context.addInitScript((entries) => {

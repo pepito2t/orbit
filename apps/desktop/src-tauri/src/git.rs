@@ -14,7 +14,7 @@ use tauri::{AppHandle, State};
 
 use crate::error::CommandError;
 
-pub(crate) const REPOS_SETTING: &str = "git_repos";
+const REPOS_SETTING: &str = "git_repos";
 /// Each repo's last successful fetch or pull, in Unix seconds.
 const FETCHED_SETTING: &str = "git_fetched";
 const LOG_LIMIT: u32 = 400;
@@ -24,12 +24,6 @@ pub struct RepoEntry {
     /// The repository's id across the app: a local folder, or `ssh://<host><absolute path>`.
     pub path: String,
     pub name: String,
-}
-
-impl RepoEntry {
-    pub(crate) fn is_remote(&self) -> bool {
-        matches!(Location::parse(&self.path), Location::Remote { .. })
-    }
 }
 
 const SSH_PREFIX: &str = "ssh://";
@@ -56,16 +50,6 @@ impl Location {
         match self {
             Location::Local(path) => Repo::open(path),
             Location::Remote { host, path } => Repo::open_remote(host, path),
-        }
-    }
-
-    /// Coding agents and their worktrees need the files on this computer.
-    pub(crate) fn local(self) -> Result<PathBuf, CommandError> {
-        match self {
-            Location::Local(path) => Ok(path),
-            Location::Remote { .. } => Err(CommandError::invalid(
-                "This repository is on another machine: coding agents need a local copy.",
-            )),
         }
     }
 }
@@ -1011,7 +995,10 @@ mod tests {
         let saved = r#"[{"path":"/home/me/orbit","name":"orbit"}]"#;
         let repos: Vec<RepoEntry> = serde_json::from_str(saved).unwrap();
         assert_eq!(repos[0].path, "/home/me/orbit");
-        assert!(!repos[0].is_remote());
+        assert_eq!(
+            Location::parse(&repos[0].path),
+            Location::Local("/home/me/orbit".into())
+        );
     }
 
     #[test]

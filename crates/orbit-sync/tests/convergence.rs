@@ -460,18 +460,9 @@ async fn agent_chats_stay_on_their_device() {
     let b = device(&client, &token_b).await;
     let task = Block::new(BlockKind::Task, "Valider le budget", now());
     a.store.blocks().insert(&task).await.unwrap();
-    let chat =
-        orbit_store::agents::create_chat(&a.store, "Mails de Camille", "p", "m", true, true, true)
-            .await
-            .unwrap();
-    a.store
-        .agents()
-        .save_history(
-            chat,
-            &[json!({ "role": "user", "content": "corps d'un mail" })],
-        )
-        .await
-        .unwrap();
+    let chat = Block::new(BlockKind::AgentChat, "Mails de Camille", now());
+    a.store.blocks().insert(&chat).await.unwrap();
+    let chat = chat.id;
     let tag = Tag::new("Agent", "#5b8def").unwrap();
     a.store.tags().insert(&tag).await.unwrap();
     a.store

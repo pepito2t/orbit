@@ -46,7 +46,6 @@ export const PART1: Readonly<Record<string, string>> = {
   "Notify guests of the cancellation": "Prévenir les invités de l'annulation",
   Cancel: "Annuler",
   Delete: "Supprimer",
-  "(untitled)": "(sans titre)",
   recurring: "récurrent",
   free: "disponible",
   private: "privé",
@@ -125,8 +124,8 @@ export const PART1: Readonly<Record<string, string>> = {
   "Pull request": "Pull request",
   Untitled: "Sans titre",
   "Couldn't load.": "Chargement impossible.",
-  "Drop it on an area that accepts it (mail, doc, agent, vaults, repos).":
-    "Dépose-le sur une zone qui l'accepte (mail, doc, agent, coffres, dépôts).",
+  "Drop it on an area that accepts it (mail, doc, vaults, repos).":
+    "Dépose-le sur une zone qui l'accepte (mail, doc, coffres, dépôts).",
   "Couldn't load this block.": "Impossible de charger ce block.",
   Block: "Block",
   "This block no longer exists.": "Ce block n'existe plus.",

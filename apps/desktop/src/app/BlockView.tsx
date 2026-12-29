@@ -3,12 +3,11 @@ import { type Block_Serialize, type BlockKind, commands } from "../bindings";
 import { t } from "../i18n";
 import { ErrorState, SkeletonText } from "../ui/Feedback";
 import { NO_TEXT_ASSIST, smallButton } from "../ui/inputs";
-import { openAgent } from "./agents";
 import { dataVersion, displayTitle, KIND_META, notifyDataChanged, ready } from "./blocks";
 import { DocActions } from "./DocActions";
 import { errorMessage } from "./errors";
 import { ForgePanel } from "./ForgePanel";
-import { back, dropCurrentRoute, withTab } from "./layout";
+import { back, withTab } from "./layout";
 import { MailThread } from "./MailThread";
 import { MetaRow } from "./MetaRow";
 import { References } from "./References";
@@ -23,7 +22,6 @@ interface BlockViewProps {
 }
 
 const hasBody = (kind: string) => kind === "doc" || kind === "task";
-const inAgentPanel = (kind: string | undefined) => kind === "agent_chat" || kind === "code_session";
 
 // The editor and Loro's WebAssembly are big: load them on the first opened doc, not at startup.
 const DocEditor = lazy(() =>
@@ -70,15 +68,6 @@ export function BlockView(props: BlockViewProps): JSX.Element {
     }
   });
 
-  // Chats and coding sessions live in the agent panel: a route to one (link, search, saved
-  // layout) opens it there and leaves the pane where it was.
-  createEffect(() => {
-    const block = ready(summary)?.block;
-    if (!block || !inAgentPanel(block.kind)) return;
-    openAgent(block.kind === "agent_chat" ? { chat: block.id } : { session: block.id });
-    updateLayout((current) => dropCurrentRoute(current, props.paneIndex));
-  });
-
   createEffect(() => {
     if (summary.state === "ready" && props.focused) {
       queueMicrotask(() => focusPaneIfIdle(props.paneIndex));
@@ -113,7 +102,7 @@ export function BlockView(props: BlockViewProps): JSX.Element {
           </button>
         </div>
       </Show>
-      <Show when={!inAgentPanel(ready(summary)?.block.kind) && ready(summary)}>
+      <Show when={ready(summary)}>
         {(current) => (
           <article class="mx-auto flex max-w-3xl flex-col gap-4 px-8 py-10">
             <div class="flex items-center justify-between gap-3">

@@ -13,57 +13,6 @@ export const commands = {
 	/**  Opens a file picker that offers only photos and videos; empty when cancelled. */
 	pickPhotos: (options?: InvokeOptions) => __TAURI_INVOKE<HandedFile[]>("pick_photos", undefined, options),
 	contributors: (options?: InvokeOptions) => __TAURI_INVOKE<Contributor_Serialize[]>("contributors", undefined, options),
-	openAgentWindow: (options?: InvokeOptions) => __TAURI_INVOKE<null>("open_agent_window", undefined, options),
-	closeAgentWindow: (options?: InvokeOptions) => __TAURI_INVOKE<null>("close_agent_window", undefined, options),
-	aiProviders: (options?: InvokeOptions) => __TAURI_INVOKE<ProviderView_Serialize[]>("ai_providers", undefined, options),
-	/**  The models a provider offers. `key`: typed in the form; otherwise the saved one. */
-	aiModels: (config: ProviderConfig_Deserialize, key: string | null, options?: InvokeOptions) => __TAURI_INVOKE<string[]>("ai_models", { config, key }, options),
-	/**  Adds or updates a provider; `key` replaces the stored one when given. */
-	saveAiProvider: (config: ProviderConfig_Deserialize, key: string | null, options?: InvokeOptions) => __TAURI_INVOKE<ProviderConfig_Serialize>("save_ai_provider", { config, key }, options),
-	removeAiProvider: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_ai_provider", { id }, options),
-	agentSkills: (options?: InvokeOptions) => __TAURI_INVOKE<Skill[]>("agent_skills", undefined, options),
-	saveAgentSkills: (skills: Skill[], options?: InvokeOptions) => __TAURI_INVOKE<null>("save_agent_skills", { skills }, options),
-	agentChat: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<ChatView_Serialize>("agent_chat", { id }, options),
-	/**
-	 *  Switches a chat between its provider's model and that provider's fast model, from the next
-	 *  turn on.
-	 */
-	setAgentChatFast: (id: string, fast: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_agent_chat_fast", { id, fast }, options),
-	/**  Starts a chat with its first message; returns its id at once, the answer streams in events. */
-	startAgentChat: (providerId: string, message: string, context: string[], skill: string | null, clock: ClientClock, orchestrator: string | null, files: string[], options?: InvokeOptions) => __TAURI_INVOKE<string>("start_agent_chat", { providerId, message, context, skill, clock, orchestrator, files }, options),
-	sendAgentMessage: (chatId: string, message: string, context: string[], files: string[], skill: string | null, clock: ClientClock, options?: InvokeOptions) => __TAURI_INVOKE<null>("send_agent_message", { chatId, message, context, files, skill, clock }, options),
-	answerAgentCall: (chatId: string, callId: string, approve: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("answer_agent_call", { chatId, callId, approve }, options),
-	cancelAgent: (chatId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("cancel_agent", { chatId }, options),
-	/**  Deletes a conversation for good; refused while the agent is still answering in it. */
-	deleteAgentChat: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_agent_chat", { id }, options),
-	/**  How many messages with words each chat holds, by chat id (one query for the whole list). */
-	agentMessageCounts: (options?: InvokeOptions) => __TAURI_INVOKE<{ [key in string]: number }>("agent_message_counts", undefined, options),
-	/**
-	 *  Answers the last message again: the history goes back to it, and it is resent as it was
-	 *  (with the date and the quoted context of that time).
-	 */
-	regenerateAgentMessage: (chatId: string, clock: ClientClock, options?: InvokeOptions) => __TAURI_INVOKE<null>("regenerate_agent_message", { chatId, clock }, options),
-	/**
-	 *  A new chat with the history up to the answer at `at`, same provider and model (signed
-	 *  thinking only replays to the provider that wrote it).
-	 */
-	branchAgentChat: (chatId: string, at: number, options?: InvokeOptions) => __TAURI_INVOKE<string>("branch_agent_chat", { chatId, at }, options),
-	codeAgents: (options?: InvokeOptions) => __TAURI_INVOKE<CodeAgentView_Serialize[]>("code_agents", undefined, options),
-	/**
-	 *  Opens a file picker for the agent's program (from Rust: the page never sends a path Orbit
-	 *  would run). `false` when cancelled.
-	 */
-	chooseCodeAgentPath: (agent: Agent, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("choose_code_agent_path", { agent }, options),
-	/**  Goes back to finding the agent's program automatically. */
-	clearCodeAgentPath: (agent: Agent, options?: InvokeOptions) => __TAURI_INVOKE<null>("clear_code_agent_path", { agent }, options),
-	startCodeSession: (repo: string, agent: Agent, mode: Mode, worktree: boolean, prompt: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("start_code_session", { repo, agent, mode, worktree, prompt }, options),
-	sendCodeMessage: (id: string, prompt: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("send_code_message", { id, prompt }, options),
-	codeSession: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<CodeSessionView_Serialize>("code_session", { id }, options),
-	/**  The sessions an orchestrator chat started, each with its last item only. */
-	codeChildren: (chatId: string, options?: InvokeOptions) => __TAURI_INVOKE<CodeSessionView_Serialize[]>("code_children", { chatId }, options),
-	answerCodeCall: (id: string, callId: string, approve: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("answer_code_call", { id, callId, approve }, options),
-	stopCodeSession: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("stop_code_session", { id }, options),
-	deleteCodeSession: (id: string, removeWorktree: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_code_session", { id, removeWorktree }, options),
 	appInfo: (options?: InvokeOptions) => __TAURI_INVOKE<AppInfo>("app_info", undefined, options),
 	openLogFolder: (options?: InvokeOptions) => __TAURI_INVOKE<null>("open_log_folder", undefined, options),
 	listBlocks: (kind: BlockKind | null, limit: number, options?: InvokeOptions) => __TAURI_INVOKE<Block_Serialize[]>("list_blocks", { kind, limit }, options),
@@ -699,28 +648,6 @@ export type AddressView_Serialize = {
 	address: string,
 };
 
-export type Agent = "claude" | "codex" | "opencode";
-
-export type AgentEvent = AgentEvent_Serialize | AgentEvent_Deserialize;
-
-export type AgentEventKind = "text" | "confirm" | "changed" | "draft" | "done" | "error";
-
-export type AgentEvent_Deserialize = {
-	chat_id: string,
-	kind: AgentEventKind,
-	text?: string | null,
-	call?: PendingCall_Deserialize | null,
-	draft?: MailDraft | null,
-};
-
-export type AgentEvent_Serialize = {
-	chat_id: string,
-	kind: AgentEventKind,
-	text: string | null,
-	call: PendingCall_Serialize | null,
-	draft: MailDraft | null,
-};
-
 /**  What the Settings screen shows about this install, and what an MCP client needs to start it. */
 export type AppInfo = {
 	version: string,
@@ -810,8 +737,6 @@ export type BadgeCounts = {
 	invitations: number,
 	/**  Review requests and the user's pull requests whose CI fails. */
 	forges: number,
-	/**  An agent (chat or coding session) waits for a confirmation. */
-	agent_waiting: boolean,
 };
 
 export type BadgeStyle = "number" | "dot" | "none";
@@ -825,7 +750,6 @@ export type BadgeStyles_Deserialize = {
 	calendar?: BadgeStyle,
 	tasks?: BadgeStyle,
 	forges?: BadgeStyle,
-	agent?: BadgeStyle,
 };
 
 /**  How each rail icon shows what waits there. */
@@ -834,18 +758,15 @@ export type BadgeStyles_Serialize = {
 	calendar: BadgeStyle,
 	tasks: BadgeStyle,
 	forges: BadgeStyle,
-	agent: BadgeStyle,
 };
 
 export type Block = Block_Serialize | Block_Deserialize;
 
-export type BlockKind = "doc" | "task" | "mail_thread" | "mail" | "agent_chat" | "file" | "person" | 
+export type BlockKind = "doc" | "task" | "mail_thread" | "mail" | "file" | "person" | 
 /**  A forge issue (GitHub, GitLab). */
 "issue" | 
 /**  A pull request (GitHub) or merge request (GitLab). */
-"pull_request" | 
-/**  A coding-agent CLI (Claude Code, Codex, opencode) working in a repository. */
-"code_session";
+"pull_request";
 
 /**  A block with what lists, pills and the kanban show next to its title. */
 export type BlockSummary = BlockSummary_Serialize | BlockSummary_Deserialize;
@@ -1009,145 +930,10 @@ export type CalendarView_Serialize = {
 	teams: boolean,
 };
 
-export type ChatEntry = ChatEntry_Serialize | ChatEntry_Deserialize;
-
-export type ChatEntry_Deserialize = {
-	/**  "user", "assistant" or "tool". */
-	role: string,
-	text: string,
-	tool?: string | null,
-	input?: string | null,
-	error: boolean,
-	/**  Index of the history message it comes from (to branch a chat there). */
-	at: number,
-	/**  When that message was saved (unix ms), if known. */
-	time?: number | null,
-	/**  A tool call: when its result was saved (unix ms), if known. */
-	finished?: number | null,
-};
-
-export type ChatEntry_Serialize = {
-	/**  "user", "assistant" or "tool". */
-	role: string,
-	text: string,
-	tool: string | null,
-	input: string | null,
-	error: boolean,
-	/**  Index of the history message it comes from (to branch a chat there). */
-	at: number,
-	/**  When that message was saved (unix ms), if known. */
-	time: number | null,
-	/**  A tool call: when its result was saved (unix ms), if known. */
-	finished: number | null,
-};
-
 /**  A one-to-one chat in WhatsApp or Telegram, by what that app can open it with. */
 export type ChatLink = 
 /**  Digits of the international number, without "+". */
 ({ whatsapp_phone: string }) & { telegram_phone?: never; telegram_username?: never } | ({ telegram_username: string }) & { telegram_phone?: never; whatsapp_phone?: never } | ({ telegram_phone: string }) & { telegram_username?: never; whatsapp_phone?: never };
-
-export type ChatView = ChatView_Serialize | ChatView_Deserialize;
-
-export type ChatView_Deserialize = {
-	id: string,
-	title: string,
-	provider: string,
-	model: string,
-	entries: ChatEntry_Deserialize[],
-	running: boolean,
-	pending: PendingCall_Deserialize[],
-	/**  `ask` or `auto` when this chat orchestrates code sessions. */
-	orchestrator?: string | null,
-	/**  Whether the chat runs on its provider's fast model; `None` when the provider has none. */
-	fast?: boolean | null,
-};
-
-export type ChatView_Serialize = {
-	id: string,
-	title: string,
-	provider: string,
-	model: string,
-	entries: ChatEntry_Serialize[],
-	running: boolean,
-	pending: PendingCall_Serialize[],
-	/**  `ask` or `auto` when this chat orchestrates code sessions. */
-	orchestrator: string | null,
-	/**  Whether the chat runs on its provider's fast model; `None` when the provider has none. */
-	fast: boolean | null,
-};
-
-/**  The user's clock, from the UI: the model needs "today" to read "this week". */
-export type ClientClock = {
-	today: string,
-	zone: string,
-	offset_minutes: number,
-};
-
-export type CodeAgentView = CodeAgentView_Serialize | CodeAgentView_Deserialize;
-
-export type CodeAgentView_Deserialize = {
-	agent: Agent,
-	/**  The executable found, `None` when not installed. */
-	path?: string | null,
-	/**  The path the user typed in Settings, if any. */
-	custom?: string | null,
-};
-
-export type CodeAgentView_Serialize = {
-	agent: Agent,
-	/**  The executable found, `None` when not installed. */
-	path: string | null,
-	/**  The path the user typed in Settings, if any. */
-	custom: string | null,
-};
-
-export type CodeEvent = CodeEvent_Serialize | CodeEvent_Deserialize;
-
-export type CodeEventKind = "text" | "changed" | "confirm" | "done";
-
-export type CodeEvent_Deserialize = {
-	session_id: string,
-	kind: CodeEventKind,
-	text?: string | null,
-};
-
-export type CodeEvent_Serialize = {
-	session_id: string,
-	kind: CodeEventKind,
-	text: string | null,
-};
-
-export type CodeSessionView = CodeSessionView_Serialize | CodeSessionView_Deserialize;
-
-export type CodeSessionView_Deserialize = {
-	id: string,
-	title: string,
-	agent: Agent,
-	mode: Mode,
-	repo: string,
-	folder: string,
-	/**  `orbit/<slug>` when the session works in its own worktree. */
-	branch?: string | null,
-	items: Item_Deserialize[],
-	running: boolean,
-	pending: PendingCall_Deserialize[],
-	orchestrator_id?: string | null,
-};
-
-export type CodeSessionView_Serialize = {
-	id: string,
-	title: string,
-	agent: Agent,
-	mode: Mode,
-	repo: string,
-	folder: string,
-	/**  `orbit/<slug>` when the session works in its own worktree. */
-	branch: string | null,
-	items: Item_Serialize[],
-	running: boolean,
-	pending: PendingCall_Serialize[],
-	orchestrator_id: string | null,
-};
 
 /**  What the UI sees when a command fails. Internal details stay in the logs. */
 export type CommandError = { kind: "Internal" } | { kind: "NotFound" } | 
@@ -1762,9 +1548,6 @@ export type InviteView_Serialize = {
 	unknown_zone: string | null,
 };
 
-/**  What a session shows and stores: never the CLI's raw output. */
-export type Item = Item_Serialize | Item_Deserialize;
-
 export type ItemDetailView = ItemDetailView_Serialize | ItemDetailView_Deserialize;
 
 export type ItemDetailView_Deserialize = {
@@ -1804,40 +1587,6 @@ export type ItemDetailView_Serialize = {
 	changed_files: number | null,
 	timeline: TimelineEntryView_Serialize[],
 };
-
-/**  What a session shows and stores: never the CLI's raw output. */
-export type Item_Deserialize = 
-/**  The user's prompt. */
-{ type: "user"; text: string } | 
-/**  The agent's words. */
-{ type: "text"; text: string } | 
-/**  A tool the agent ran (a command, a read, a search…); `output` once it finished. */
-{ type: "tool"; id: string; name: string; input: string; output?: string | null; error: boolean } | 
-/**  A file the agent changed. */
-{ type: "file_edit"; path: string } | 
-/**  A request the user declined. */
-{ type: "denied"; name: string; input: string } | 
-/**  The end of a turn. */
-{ type: "result"; error: boolean } | 
-/**  A failure: `text` is a fixed sentence (translated by the UI), `detail` the CLI's words. */
-{ type: "error"; text: string; detail?: string | null };
-
-/**  What a session shows and stores: never the CLI's raw output. */
-export type Item_Serialize = 
-/**  The user's prompt. */
-{ type: "user"; text: string } | 
-/**  The agent's words. */
-{ type: "text"; text: string } | 
-/**  A tool the agent ran (a command, a read, a search…); `output` once it finished. */
-{ type: "tool"; id: string; name: string; input: string; output: string | null; error: boolean } | 
-/**  A file the agent changed. */
-{ type: "file_edit"; path: string } | 
-/**  A request the user declined. */
-{ type: "denied"; name: string; input: string } | 
-/**  The end of a turn. */
-{ type: "result"; error: boolean } | 
-/**  A failure: `text` is a fixed sentence (translated by the UI), `detail` the CLI's words. */
-{ type: "error"; text: string; detail: string | null };
 
 export type JobView = JobView_Serialize | JobView_Deserialize;
 
@@ -2196,13 +1945,6 @@ export type MailDigest_Serialize = {
 	waiting: number,
 };
 
-export type MailDraft = {
-	to: string,
-	cc: string,
-	subject: string,
-	body: string,
-};
-
 /**  What a special folder is for. */
 export type MailFolderRole = "inbox" | "sent" | "drafts" | "archive" | "spam" | "trash";
 
@@ -2504,15 +2246,6 @@ export type MicrosoftClientView = {
 	builtin: boolean,
 };
 
-/**  How much the agent may do without asking, chosen per session. */
-export type Mode = 
-/**  Every edit and command waits for the user. */
-"ask" | 
-/**  Edits go through; commands and the rest wait for the user. */
-"accept_edits" | 
-/**  Nothing waits (Codex keeps its workspace sandbox). */
-"auto";
-
 /**  The token goes to the keychain only. No `Debug`: it would print the token. */
 export type NewForgeAccount = {
 	kind: ForgeKind,
@@ -2548,9 +2281,8 @@ export type NoticeData_Deserialize = {
 	url?: string | null,
 	/**  A mail's sender, to mute. */
 	sender?: string | null,
-	/**  The agent chat (or Telegram chat) or coding session to open. */
+	/**  The chat to open. */
 	chat?: string | null,
-	session?: string | null,
 	/**  The calendar event (the occurrence, for a recurring one), for its meeting notes. */
 	event?: string | null,
 };
@@ -2561,15 +2293,14 @@ export type NoticeData_Serialize = {
 	url: string | null,
 	/**  A mail's sender, to mute. */
 	sender: string | null,
-	/**  The agent chat (or Telegram chat) or coding session to open. */
+	/**  The chat to open. */
 	chat: string | null,
-	session: string | null,
 	/**  The calendar event (the occurrence, for a recurring one), for its meeting notes. */
 	event: string | null,
 };
 
 /**  Every kind of notification Orbit makes. The serialized name is also the stored `source`. */
-export type NotificationKind = "mail.important" | "mail.direct" | "mail.vip" | "mail.other" | "mail.snoozed" | "calendar.reminder" | "calendar.invite" | "calendar.changed" | "calendar.rsvp" | "task.due" | "task.overdue" | "task.reminder" | "forge.review_requested" | "forge.ci_failed" | "forge.mentioned" | "forge.assigned" | "forge.merged" | "telegram.direct" | "telegram.message" | "whatsapp.direct" | "whatsapp.message" | "agent.confirm" | "agent.done" | "system.update" | "system.sync_error" | "system.reconnect" | "system.digest";
+export type NotificationKind = "mail.important" | "mail.direct" | "mail.vip" | "mail.other" | "mail.snoozed" | "calendar.reminder" | "calendar.invite" | "calendar.changed" | "calendar.rsvp" | "task.due" | "task.overdue" | "task.reminder" | "forge.review_requested" | "forge.ci_failed" | "forge.mentioned" | "forge.assigned" | "forge.merged" | "telegram.direct" | "telegram.message" | "whatsapp.direct" | "whatsapp.message" | "system.update" | "system.sync_error" | "system.reconnect" | "system.digest";
 
 export type NotificationSettings = NotificationSettings_Serialize | NotificationSettings_Deserialize;
 
@@ -2679,32 +2410,6 @@ export type OutcomeView = "done" |
 /**  Stopped: resolve the conflicted files, stage them, then continue (or abort). */
 "conflicts";
 
-export type PendingCall = PendingCall_Serialize | PendingCall_Deserialize;
-
-export type PendingCall_Deserialize = {
-	/**  Made here, not the provider's call id: that one may be empty or reused. */
-	id: string,
-	name: string,
-	/**  The arguments as the model sent them, shown as is. */
-	input: string,
-	/**  Title of the block the call changes (append_to_doc). */
-	target?: string | null,
-	/**  What the call replaces as a JSON object keyed like `input`, so the card shows each change. */
-	before?: string | null,
-};
-
-export type PendingCall_Serialize = {
-	/**  Made here, not the provider's call id: that one may be empty or reused. */
-	id: string,
-	name: string,
-	/**  The arguments as the model sent them, shown as is. */
-	input: string,
-	/**  Title of the block the call changes (append_to_doc). */
-	target: string | null,
-	/**  What the call replaces as a JSON object keyed like `input`, so the card shows each change. */
-	before: string | null,
-};
-
 export type PersonView = PersonView_Serialize | PersonView_Deserialize;
 
 export type PersonView_Deserialize = {
@@ -2766,16 +2471,10 @@ export type PipelinesView_Serialize = {
 	pipelines: PipelineView_Serialize[],
 };
 
-/**
- *  A notification the window makes: what only it sees (an agent waiting while its panel is
- *  hidden, an update found).
- */
+/**  A notification the window makes: what only it sees (an update found). */
 export type PostedNotice = PostedNotice_Serialize | PostedNotice_Deserialize;
 
-/**
- *  A notification the window makes: what only it sees (an agent waiting while its panel is
- *  hidden, an update found).
- */
+/**  A notification the window makes: what only it sees (an update found). */
 export type PostedNotice_Deserialize = {
 	kind: NotificationKind,
 	dedupe_key: string,
@@ -2784,10 +2483,7 @@ export type PostedNotice_Deserialize = {
 	data: NoticeData_Deserialize,
 };
 
-/**
- *  A notification the window makes: what only it sees (an agent waiting while its panel is
- *  hidden, an update found).
- */
+/**  A notification the window makes: what only it sees (an update found). */
 export type PostedNotice_Serialize = {
 	kind: NotificationKind,
 	dedupe_key: string,
@@ -2797,54 +2493,6 @@ export type PostedNotice_Serialize = {
 };
 
 export type Priority = "low" | "medium" | "high" | "urgent";
-
-export type ProviderConfig = ProviderConfig_Serialize | ProviderConfig_Deserialize;
-
-export type ProviderConfig_Deserialize = {
-	id: string,
-	label: string,
-	kind: ProviderKind,
-	base_url: string,
-	model: string,
-	/**  Mail is sent to this provider only if the user allowed it. */
-	reads_mail: boolean,
-	/**  Same for calendar events. */
-	reads_calendar?: boolean,
-	/**  Same for WhatsApp and Telegram messages. */
-	reads_messages?: boolean,
-};
-
-export type ProviderConfig_Serialize = {
-	id: string,
-	label: string,
-	kind: ProviderKind,
-	base_url: string,
-	model: string,
-	/**  Mail is sent to this provider only if the user allowed it. */
-	reads_mail: boolean,
-	/**  Same for calendar events. */
-	reads_calendar: boolean,
-	/**  Same for WhatsApp and Telegram messages. */
-	reads_messages: boolean,
-};
-
-export type ProviderKind = "anthropic" | 
-/**  OpenAI, OpenCode Zen, Ollama, LM Studio… (Chat Completions). */
-"open_ai" | 
-/**  The Claude Code CLI installed on this computer, with the user's own sign-in: no key. */
-"claude_code";
-
-export type ProviderView = ProviderView_Serialize | ProviderView_Deserialize;
-
-export type ProviderView_Deserialize = {
-	config: ProviderConfig_Deserialize,
-	has_key: boolean,
-};
-
-export type ProviderView_Serialize = {
-	config: ProviderConfig_Serialize,
-	has_key: boolean,
-};
 
 export type PullReviewView = PullReviewView_Serialize | PullReviewView_Deserialize;
 
@@ -3145,11 +2793,6 @@ export type SettingsText = {
 	created: boolean,
 };
 
-export type Skill = {
-	name: string,
-	instructions: string,
-};
-
 /**  The key ssh offers first for a host, and whether the agent (or the macOS keychain) holds it. */
 export type SshKey = {
 	path: string,
@@ -3178,8 +2821,8 @@ export type StatusView_Serialize = {
 	operation: string | null,
 };
 
-export type StorageService = "mail" | "calendar" | "forges" | "telegram" | "whatsapp" | "agent" | 
-/**  Docs, tasks, search and everything else. */
+export type StorageService = "mail" | "calendar" | "forges" | "telegram" | "whatsapp" | 
+/**  Docs, tasks, search and everything else, with what the removed agent left (ADR 0092). */
 "workspace";
 
 /**  How far a submission went: the first `sent` drafts are on the forge, even on an error. */

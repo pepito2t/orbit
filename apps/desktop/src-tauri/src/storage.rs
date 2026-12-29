@@ -21,18 +21,16 @@ pub enum StorageService {
     Telegram,
     #[serde(rename = "whatsapp")]
     WhatsApp,
-    Agent,
-    /// Docs, tasks, search and everything else.
+    /// Docs, tasks, search and everything else, with what the removed agent left (ADR 0092).
     Workspace,
 }
 
-const SERVICES: [StorageService; 7] = [
+const SERVICES: [StorageService; 6] = [
     StorageService::Mail,
     StorageService::Calendar,
     StorageService::Forges,
     StorageService::Telegram,
     StorageService::WhatsApp,
-    StorageService::Agent,
     StorageService::Workspace,
 ];
 
@@ -48,7 +46,6 @@ impl StorageService {
             StorageService::Mail => table.starts_with("mail_"),
             StorageService::Calendar => matches!(table, "calendars" | "events"),
             StorageService::Forges => table.starts_with("forge_"),
-            StorageService::Agent => matches!(table, "agent_chats" | "code_sessions"),
             StorageService::Telegram | StorageService::WhatsApp => false,
             StorageService::Workspace => !SERVICES
                 .iter()
@@ -61,8 +58,7 @@ impl StorageService {
     fn data_folders(self) -> &'static [&'static str] {
         match self {
             StorageService::WhatsApp => &["whatsapp"],
-            StorageService::Agent => &["assistant", "code"],
-            StorageService::Workspace => &["files", "search-index"],
+            StorageService::Workspace => &["files", "search-index", "assistant", "code"],
             _ => &[],
         }
     }

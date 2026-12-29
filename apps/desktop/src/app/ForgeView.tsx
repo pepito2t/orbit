@@ -36,7 +36,6 @@ import { List } from "../ui/List";
 import { OrbitRing } from "../ui/OrbitRing";
 import { RowMenu, type RowMenuItem } from "../ui/RowMenu";
 import { openApps } from "./AppsSettings";
-import { reportSelection } from "./agents";
 import { dataVersion, loadState, ready } from "./blocks";
 import { approve, canRerunCi, canReview, rerunCi, setChangesAsked } from "./forge-actions";
 import {
@@ -202,14 +201,6 @@ export function ForgeView(props: {
     return index === -1 ? 0 : index;
   });
   const current = () => items()[selected()];
-  reportSelection(
-    () => props.focused,
-    () => {
-      const item = current();
-      // Outside the inbox, an item may have no block for the agent to read.
-      return item?.in_inbox ? { id: item.block_id, title: item.title, kind: item.kind } : null;
-    },
-  );
   const errors = () => (ready(accounts) ?? []).filter((entry) => entry.last_error);
 
   createEffect(() => {

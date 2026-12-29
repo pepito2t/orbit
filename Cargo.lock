@@ -4547,20 +4547,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5698f600b1e6ade6b0122e8de6f94c30cb2d15cd74df2e0e34ebaeca3c6ba7f7"
 
 [[package]]
-name = "orbit-ai"
-version = "0.9.22"
-dependencies = [
- "axum",
- "futures",
- "reqwest",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "tokio",
- "uuid",
-]
-
-[[package]]
 name = "orbit-calendar"
 version = "0.9.22"
 dependencies = [
@@ -4576,25 +4562,6 @@ dependencies = [
  "thiserror 2.0.21",
  "time",
  "tokio",
-]
-
-[[package]]
-name = "orbit-code"
-version = "0.9.22"
-dependencies = [
- "axum",
- "futures",
- "orbit-ai",
- "reqwest",
- "rmcp",
- "schemars 1.2.3",
- "serde",
- "serde_json",
- "specta",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
- "uuid",
 ]
 
 [[package]]
@@ -4627,9 +4594,7 @@ dependencies = [
  "objc2-app-kit",
  "objc2-foundation",
  "opus-pure",
- "orbit-ai",
  "orbit-calendar",
- "orbit-code",
  "orbit-core",
  "orbit-docs",
  "orbit-forge",
@@ -4680,7 +4645,6 @@ name = "orbit-forge"
 version = "0.9.22"
 dependencies = [
  "axum",
- "orbit-ai",
  "reqwest",
  "serde",
  "serde_json",

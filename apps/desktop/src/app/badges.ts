@@ -1,8 +1,6 @@
 import { createEffect, createResource, createSignal, onCleanup, onMount } from "solid-js";
 import { type BadgeCounts, type BadgeStyle, commands } from "../bindings";
-import { agentVersion, panelOpen } from "./agents";
 import { dataVersion, ready } from "./blocks";
-import { codeVersion } from "./code";
 import type { ModuleId } from "./layout";
 import { notificationsVersion } from "./state";
 
@@ -10,13 +8,12 @@ const REFRESH_MS = 60_000;
 
 export type Badge = { value: number | null; danger: boolean };
 
-/** What carries a badge (the rail modules, and the title bar's Agent button), and its settings key. */
+/** The rail modules that carry a badge, and their settings key. */
 const STYLE_KEYS = {
   mail: "mail",
   calendar: "calendar",
   forges: "forges",
-  agents: "agent",
-} as const satisfies Partial<Record<ModuleId | "agents", string>>;
+} as const satisfies Partial<Record<ModuleId, string>>;
 
 type BadgedModule = keyof typeof STYLE_KEYS;
 
@@ -30,14 +27,12 @@ export function waiting(counts: BadgeCounts, module: BadgedModule): Badge | null
       return counts.invitations > 0 ? { value: counts.invitations, danger: false } : null;
     case "forges":
       return counts.forges > 0 ? { value: counts.forges, danger: false } : null;
-    case "agents":
-      return counts.agent_waiting ? { value: null, danger: false } : null;
   }
 }
 
 /**
  * A badge hides while its module is on screen and comes back only when its count grows past
- * what was seen there; a dot (an event about to start, an agent waiting) always shows.
+ * what was seen there; a dot (an event about to start) always shows.
  */
 export function visibleBadge(
   badge: Badge | null,
@@ -62,11 +57,11 @@ export function trayAttention(
   return Object.values(badges).some(Boolean) ? "other" : null;
 }
 
-const isBadged = (module: ModuleId | "agents" | undefined): module is BadgedModule =>
+const isBadged = (module: ModuleId | undefined): module is BadgedModule =>
   module !== undefined && module in STYLE_KEYS;
 
 export interface RailBadges {
-  badge: (module: ModuleId | "agents") => Badge | null;
+  badge: (module: ModuleId) => Badge | null;
 }
 
 /** Badge counts for the rail, refreshed on changes and every minute. */
@@ -77,7 +72,7 @@ export function useRailBadges(activeModule: () => ModuleId | undefined): RailBad
     onCleanup(() => clearInterval(timer));
   });
   const [counts] = createResource(
-    () => [notificationsVersion(), dataVersion(), agentVersion(), codeVersion(), tick()],
+    () => [notificationsVersion(), dataVersion(), tick()],
     () => commands.badgeCounts(),
   );
   const [settings] = createResource(notificationsVersion, () => commands.notificationSettings());
@@ -101,7 +96,7 @@ export function useRailBadges(activeModule: () => ModuleId | undefined): RailBad
     badge: (module) => {
       const current = ready(counts);
       if (!current || !isBadged(module)) return null;
-      const viewing = activeModule() === module || (module === "agents" && panelOpen());
+      const viewing = activeModule() === module;
       const styles = ready(settings)?.badges;
       const style = styles?.[STYLE_KEYS[module]] ?? "number";
       return visibleBadge(waiting(current, module), seen()[module] ?? 0, viewing, style);

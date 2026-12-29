@@ -201,6 +201,10 @@ impl SearchIndex {
                 clauses.push((Occur::Must, self.any_of(self.fields.tags, tags)));
             }
         }
+        // Before the limit, or blocks nobody can open would crowd out the others.
+        let removed = BlockKind::ALL.into_iter().filter(|kind| kind.is_removed());
+        let removed = removed.map(|kind| kind.as_str().to_owned());
+        clauses.push((Occur::MustNot, self.any_of(self.fields.kind, removed)));
         let combined = BooleanQuery::new(clauses);
 
         let searcher = self.reader.searcher();
@@ -510,6 +514,21 @@ mod tests {
             text: value.into(),
             ..SearchQuery::default()
         }
+    }
+
+    #[test]
+    fn blocks_of_removed_modules_leave_their_place_to_the_others() {
+        let index = SearchIndex::in_memory().unwrap();
+        let chat = block(BlockKind::AgentChat, "Budget", "Budget budget", &[]);
+        let doc = block(BlockKind::Doc, "Notes", "Budget", &[]);
+        index.apply(&[chat, doc], &[]).unwrap();
+        let query = SearchQuery {
+            limit: 1,
+            ..text("budget")
+        };
+        let hits = index.search(&query).unwrap();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].title, "Notes");
     }
 
     fn fixture() -> SearchIndex {

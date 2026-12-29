@@ -11,7 +11,6 @@ import type {
   KanbanCard_Serialize,
   ThreadView,
 } from "../bindings";
-import { panelChat, panelOpen, setPanelOpen } from "./agents";
 import { addDays, localDay } from "./calendar";
 import { HomeView } from "./HomeView";
 import { activeRoute } from "./state";
@@ -140,7 +139,6 @@ interface World {
   events?: EventView_Serialize[];
   threads?: ThreadView[];
   pulls?: ForgeItemView_Serialize[];
-  chats?: Block_Serialize[];
   /** Trello cards of one board; absent: Trello isn't connected. */
   trello?: KanbanCard_Serialize[];
   feed?: FeedItem_Serialize[];
@@ -227,7 +225,7 @@ function mockWorld(world: World) {
       case "forge_inbox":
         return world.pulls ?? [];
       case "list_blocks":
-        return world.chats ?? [];
+        return [];
       default:
         return null;
     }
@@ -249,7 +247,7 @@ const showEveryCard = () =>
     "orbit.home.layout",
     JSON.stringify({
       version: 3,
-      left: ["today", "forges", "agents", "notes"],
+      left: ["today", "forges", "notes"],
       right: ["mail", "activity"],
       hidden: [],
     }),
@@ -270,7 +268,6 @@ describe("Home dashboard", () => {
         pull("p2", "My red PR", { involvement: "authored", ci: "failure" }),
         pull("p3", "My draft", { involvement: "authored", ci: "failure", state: "draft" }),
       ],
-      chats: [block("c1", "agent_chat", "Plan the week")],
     });
     showEveryCard();
     render(() => <HomeView paneIndex={0} focused={false} />);
@@ -290,20 +287,10 @@ describe("Home dashboard", () => {
     expect(within(forges).getByText("My red PR")).toBeTruthy();
     expect(within(forges).queryByText("My draft")).toBeNull();
 
-    const agents = await card("Agents");
-    await within(agents).findByText("Plan the week");
-    expect(within(agents).getByText("New conversation")).toBeTruthy();
     expect(screen.queryByText("Connect mail and calendar…")).toBeNull();
     // One unread mail, one review asked of you; no tasks card any more (ADR 0071).
     expect(screen.getByText("2 things need you")).toBeTruthy();
     expect(screen.queryByRole("region", { name: "Due today" })).toBeNull();
-
-    fireEvent.click(within(agents).getByText("Plan the week"));
-    expect(panelOpen()).toBe(true);
-    expect(panelChat()).toBe("c1");
-    fireEvent.click(within(agents).getByText("New conversation"));
-    expect(panelChat()).toBeNull();
-    setPanelOpen(false);
   });
 
   it("says so in one quiet line when a connected app has nothing", async () => {
@@ -409,10 +396,10 @@ describe("Home dashboard", () => {
   });
 
   it("keeps Add card on screen once every card is hidden", async () => {
-    const all = ["today", "due", "forges", "agents", "notes", "mail", "activity"];
+    const all = ["today", "due", "forges", "notes", "mail", "activity"];
     localStorage.setItem(
       "orbit.home.layout",
-      JSON.stringify({ version: 3, left: all.slice(0, 5), right: all.slice(5), hidden: all }),
+      JSON.stringify({ version: 3, left: all.slice(0, 4), right: all.slice(4), hidden: all }),
     );
     mockWorld({ connected: true });
     render(() => <HomeView paneIndex={0} focused={false} />);
@@ -435,8 +422,8 @@ describe("Home dashboard", () => {
     );
     mockWorld({ connected: true });
     render(() => <HomeView paneIndex={0} focused={false} />);
-    for (const name of ["Recent docs", "Agents", "Forges"]) await card(name);
-    expect(column(0)).toEqual(["Today", "Forges", "Agents", "Recent docs"]);
+    for (const name of ["Recent docs", "Forges"]) await card(name);
+    expect(column(0)).toEqual(["Today", "Forges", "Recent docs"]);
     expect(column(1)).toEqual(["Inbox", "What changed"]);
   });
 

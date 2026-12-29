@@ -44,4 +44,12 @@ describe("MentionPill", () => {
     notifyDataChanged();
     await waitFor(() => expect(screen.getByLabelText("Done")).toBeTruthy());
   });
+
+  it("reads as plain text when its block was an agent chat", async () => {
+    mockIPC((command) => (command === "block_summaries" ? [] : null));
+    render(() => <MentionPill attrs={{ id: "chat-1", label: "Plan the week", wiki: null }} />);
+    await waitFor(() =>
+      expect(screen.getByText("Plan the week").getAttribute("title")).toBe("Target not found"),
+    );
+  });
 });

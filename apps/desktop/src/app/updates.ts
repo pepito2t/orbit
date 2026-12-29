@@ -58,7 +58,7 @@ function offer(version: string): void {
       dedupe_key: `update:${version}`,
       title: t("Orbit {version} is available", { version }),
       body: "",
-      data: { url: null, sender: null, chat: null, session: null },
+      data: { url: null, sender: null, chat: null },
     })
     .catch((error: unknown) => console.warn("cannot post the update notification", error));
   showToast(t("Orbit {version} is available", { version }), "info", {

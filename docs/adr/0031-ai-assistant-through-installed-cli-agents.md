@@ -1,6 +1,6 @@
 # 0031 — AI assistant through installed CLI agents
 
-- Status: accepted
+- Status: superseded by [0092](0092-no-ai-agent.md)
 - Date: 2026-12-08
 
 ## Context

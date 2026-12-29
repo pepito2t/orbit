@@ -1,7 +1,5 @@
 mod about;
 mod account;
-mod agent;
-mod agent_files;
 mod app_icon;
 #[cfg(target_os = "macos")]
 mod app_menu;
@@ -9,7 +7,6 @@ mod apple_notes;
 mod attachments;
 mod calendar;
 mod changes;
-mod code;
 mod commands;
 mod device_flow;
 mod digest;
@@ -42,7 +39,6 @@ mod note_tree;
 mod notes;
 mod notifications;
 mod oauth;
-mod orchestrator;
 mod plain_files;
 mod providers;
 mod quit;
@@ -76,34 +72,6 @@ fn specta_builder() -> Builder<tauri::Wry> {
             drop::pick_files,
             drop::pick_photos,
             about::contributors,
-            windows::open_agent_window,
-            windows::close_agent_window,
-            agent::ai_providers,
-            agent::ai_models,
-            agent::save_ai_provider,
-            agent::remove_ai_provider,
-            agent::agent_skills,
-            agent::save_agent_skills,
-            agent::agent_chat,
-            agent::set_agent_chat_fast,
-            agent::start_agent_chat,
-            agent::send_agent_message,
-            agent::answer_agent_call,
-            agent::cancel_agent,
-            agent::delete_agent_chat,
-            agent::agent_message_counts,
-            agent::regenerate_agent_message,
-            agent::branch_agent_chat,
-            code::code_agents,
-            code::choose_code_agent_path,
-            code::clear_code_agent_path,
-            code::start_code_session,
-            code::send_code_message,
-            code::code_session,
-            code::code_children,
-            code::answer_code_call,
-            code::stop_code_session,
-            code::delete_code_session,
             commands::app_info,
             logs::open_log_folder,
             commands::list_blocks,
@@ -392,9 +360,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             whatsapp::whatsapp_watch,
             whatsapp::whatsapp_photo,
         ])
-        .typ::<agent::AgentEvent>()
         .typ::<apple_notes::AppleNotesProgress>()
-        .typ::<code::CodeEvent>()
         .typ::<notifications::NotificationsEvent>()
         .typ::<settings_file::SettingsEvent>()
         .constant("ICLOUD_DOMAINS", orbit_mail::autoconfig::ICLOUD_DOMAINS)
@@ -484,59 +450,6 @@ pub fn run_mcp(args: &[String]) -> i32 {
     }
 }
 
-/// `orbit-desktop --code-approval <address>`: the approval tool Claude Code calls before acting
-/// (MCP over stdio), relaying each question to the running app. Returns the exit code.
-pub fn run_code_approval(address: Option<&String>) -> i32 {
-    run_relay(
-        "usage: orbit-desktop --code-approval <address>",
-        address,
-        orbit_code::approval::serve_stdio,
-    )
-}
-
-/// `orbit-desktop --orbit-tools <address>`: the chat assistant's tools for Claude Code (MCP over
-/// stdio), each list and call relayed to the running app. Returns the exit code.
-pub fn run_orbit_tools(address: Option<&String>) -> i32 {
-    run_relay(
-        "usage: orbit-desktop --orbit-tools <address>",
-        address,
-        orbit_code::tools::serve_stdio,
-    )
-}
-
-/// A tiny MCP server over stdio that relays to the running app at `address`.
-fn run_relay<F>(usage: &str, address: Option<&String>, serve: impl FnOnce(String) -> F) -> i32
-where
-    F: std::future::Future<Output = Result<(), orbit_code::CodeError>>,
-{
-    tracing_subscriber::fmt()
-        .with_writer(std::io::stderr)
-        .with_ansi(false)
-        .with_env_filter(EnvFilter::new("warn"))
-        .init();
-    let Some(address) = address else {
-        tracing::error!("{usage}");
-        return 2;
-    };
-    let runtime = match tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-    {
-        Ok(runtime) => runtime,
-        Err(error) => {
-            tracing::error!(%error, "cannot start the async runtime");
-            return 1;
-        }
-    };
-    match runtime.block_on(serve(address.clone())) {
-        Ok(()) => 0,
-        Err(error) => {
-            tracing::error!("{error}");
-            1
-        }
-    }
-}
-
 pub fn run() -> anyhow::Result<()> {
     logs::init();
 
@@ -561,8 +474,6 @@ pub fn run() -> anyhow::Result<()> {
         .manage(forge::GitLabSignIn::default())
         .manage(sync::SyncState::default())
         .manage(calendar::CalendarState::default())
-        .manage(agent::AgentState::default())
-        .manage(code::CodeState::default())
         .manage(mail::MailSecrets(std::sync::Arc::from(
             mail::secrets::from_env(),
         )))
@@ -618,7 +529,7 @@ pub fn run() -> anyhow::Result<()> {
                 || settings_file::initial(icon, app_icon, meeting_notes),
                 |file| file.value(),
             );
-            // Notifications, AI and sync settings move from SQLite into the file (ADR 0042).
+            // Notifications and sync settings move from SQLite into the file (ADR 0042).
             let store = match (store, &file) {
                 (Ok(store), Some(file)) => {
                     tauri::async_runtime::block_on(file.adopt_database_values(&store));
