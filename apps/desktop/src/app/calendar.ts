@@ -115,6 +115,9 @@ export const [invitationsOnly, setInvitationsOnly] = createSignal(false);
 /** The day picked in the mini month (`YYYY-MM-DD`); the view jumps to it, even if picked again. */
 export const [pickedDay, pickDay] = createSignal<string | null>(null, { equals: false });
 
+/** An event opened from elsewhere (search, Home), until the calendar shows it. */
+export const [eventToShow, setEventToShow] = createSignal<EventView | null>(null);
+
 const pad = (value: number) => String(value).padStart(2, "0");
 
 /** Local calendar date, `YYYY-MM-DD`. */

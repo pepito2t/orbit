@@ -51,6 +51,7 @@ import {
   eventColor,
   eventDay,
   eventTitle,
+  eventToShow,
   invitationsOnly,
   listDay,
   localDay,
@@ -59,6 +60,7 @@ import {
   pickedDay,
   setCalendarAccount,
   setEditingEvent,
+  setEventToShow,
   setInvitationsOnly,
   setShownWeek,
   timeRange,
@@ -300,6 +302,21 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
       },
       { defer: true },
     ),
+  );
+
+  createEffect(
+    on(eventToShow, (event) => {
+      if (!event) return;
+      setEventToShow(null);
+      const today = localDay(new Date());
+      const day = eventDay(event);
+      const over = event.all_day
+        ? (event.end_date ?? "") <= today
+        : localDay(new Date(event.end ?? event.start ?? "")) < today;
+      if (over || day >= addDays(today, DAYS_AHEAD)) setView("week");
+      if (view() === "week") setWeek(weekStart(parseDay(day)));
+      showDetail(event);
+    }),
   );
 
   const [toDelete, setToDelete] = createSignal<EventView | null>(null);

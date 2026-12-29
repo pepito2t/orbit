@@ -57,6 +57,7 @@ import { focusPane, type ModuleId, navigate } from "./layout";
 import { loadThreads, setMailPlace, unreadIn } from "./mail";
 import { joinMeeting } from "./meetings";
 import { moduleMeta } from "./modules";
+import { showEvent } from "./open-event";
 import { senderPhoto } from "./sender-photos";
 import {
   openBlock,
@@ -719,7 +720,7 @@ function TodayCard(props: {
             />
             <button
               type="button"
-              onClick={props.onTitle}
+              onClick={() => showEvent(event)}
               class="min-w-0 flex-1 truncate text-left after:absolute after:inset-0 after:rounded-key focus-visible:outline-none focus-visible:after:outline-[1.5px] focus-visible:after:outline-accent"
             >
               {eventTitle(event)}
@@ -752,7 +753,7 @@ function TodayCard(props: {
               type="button"
               class={`${row} text-muted`}
               title={t("Tomorrow morning")}
-              onClick={props.onTitle}
+              onClick={() => showEvent(event)}
             >
               <span class={`min-w-10 ${time}`}>
                 {event.start ? localTime(new Date(event.start)) : ""}

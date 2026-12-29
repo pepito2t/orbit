@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Find events with `⌘K`.** The palette now lists calendar events. Opening one, from there, from Search or from Today on Home, shows its details in the calendar instead of only opening the calendar.
+- Calendars you show are filled with their color in the sidebar; hidden ones are an empty square.
+- Fix: "All day" no longer runs past the edge of the event window.
 - **Reply where you read.** With a conversation open, Reply, Reply all, `R` and `⇧R` put the cursor in the box under it instead of opening a window; `Esc` gives the keys back to the conversation. Snoozing it now opens the next one.
 - **Sort mail faster.** Archive and Trash are now buttons above an open conversation (Print moved to "…"), and archiving, trashing or moving it opens the next one.
 - Fix: with only unread mail shown, the conversation you open no longer closes as soon as it is marked read.

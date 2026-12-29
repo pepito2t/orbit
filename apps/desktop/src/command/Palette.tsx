@@ -1,10 +1,21 @@
+import CalendarDays from "lucide-solid/icons/calendar-days";
 import Search from "lucide-solid/icons/search";
 import SquareTerminal from "lucide-solid/icons/square-terminal";
-import { createEffect, createSignal, createUniqueId, For, type JSX, on, Show } from "solid-js";
+import {
+  createEffect,
+  createSignal,
+  createUniqueId,
+  For,
+  type JSX,
+  Match,
+  on,
+  Show,
+  Switch,
+} from "solid-js";
 import { type Block, displayTitle } from "../app/blocks";
 import { RowIcon } from "../app/tasks";
 import { shortTime } from "../app/time-groups";
-import { type BlockKind, commands as ipc } from "../bindings";
+import { type BlockKind, commands as ipc, type SearchResult } from "../bindings";
 import { t } from "../i18n";
 import type { Command } from "../keymap/keymap";
 import { Chip } from "../ui/Chip";
@@ -18,8 +29,19 @@ import { fuzzyFilter } from "./fuzzy";
 
 const BLOCK_LIMIT = 20;
 const COMMAND_LIMIT = 8;
+const EVENT_LIMIT = 5;
 
-type Item = { type: "command"; command: Command } | { type: "block"; block: Block };
+type FoundEvent = { id: string; title: string };
+
+type Item =
+  | { type: "command"; command: Command }
+  | { type: "block"; block: Block }
+  | { type: "event"; event: FoundEvent };
+
+const toEvents = (results: SearchResult[]): FoundEvent[] =>
+  results.flatMap(({ target, title }) =>
+    target.type === "event" ? [{ id: target.id, title }] : [],
+  );
 
 /** The palette's group title for a kind; mail and mail threads share one group. */
 function groupLabel(kind: BlockKind): string {
@@ -69,6 +91,7 @@ export function groupByKind(blocks: Block[]): Block[] {
 /** The group an item is listed and filtered under. */
 function groupOf(item: Item): string {
   if (item.type === "command") return t("Commands");
+  if (item.type === "event") return t("Events");
   return groupLabel(item.block.kind);
 }
 
@@ -90,11 +113,13 @@ interface PaletteProps {
   onOpenChange: (open: boolean) => void;
   commands: () => readonly Command[];
   onOpenBlock: (block: Block, inNewPane: boolean) => void;
+  onOpenEvent: (id: string) => void;
 }
 
 export function Palette(props: PaletteProps): JSX.Element {
   const [query, setQuery] = createSignal("");
   const [blocks, setBlocks] = createSignal<Block[]>([]);
+  const [events, setEvents] = createSignal<FoundEvent[]>([]);
   const [active, setActive] = createSignal(0);
   const [filter, setFilter] = createSignal<string | null>(null);
   const listId = createUniqueId();
@@ -110,6 +135,7 @@ export function Palette(props: PaletteProps): JSX.Element {
   const allItems = (): Item[] => [
     ...visibleCommands().map((command): Item => ({ type: "command", command })),
     ...groupByKind(blocks()).map((block): Item => ({ type: "block", block })),
+    ...events().map((event): Item => ({ type: "event", event })),
   ];
   const groups = () => groupCounts(allItems());
   // A filter whose group the new results lack shows everything again.
@@ -142,6 +168,19 @@ export function Palette(props: PaletteProps): JSX.Element {
           console.warn("Palette block search failed", error);
           if (request === latestRequest) setBlocks([]);
         });
+      if (!text.trim()) {
+        setEvents([]);
+        return;
+      }
+      ipc
+        .search(text, { kinds: [], sources: ["event"], tags: [], all_tags: false }, EVENT_LIMIT)
+        .then((found) => {
+          if (request === latestRequest) setEvents(toEvents(found));
+        })
+        .catch((error: unknown) => {
+          console.warn("Palette event search failed", error);
+          if (request === latestRequest) setEvents([]);
+        });
     }),
   );
 
@@ -157,6 +196,7 @@ export function Palette(props: PaletteProps): JSX.Element {
     // Let the palette unmount and hand focus back before the action moves it again.
     setTimeout(() => {
       if (item.type === "command") item.command.run();
+      else if (item.type === "event") props.onOpenEvent(item.event.id);
       else props.onOpenBlock(item.block, inNewPane);
     }, 0);
   };
@@ -261,31 +301,48 @@ export function Palette(props: PaletteProps): JSX.Element {
                   onClick={(event) => choose(item, event.shiftKey)}
                   class={`${listRow} h-9 px-2.5 text-text`}
                 >
-                  {item.type === "command" ? (
-                    <>
-                      <IconTile tint="muted">
-                        <SquareTerminal size={14} class="shrink-0 text-muted" />
-                      </IconTile>
-                      <span class="min-w-0 flex-1 truncate">{item.command.title}</span>
-                      <Show when={item.command.keys?.[0]}>
-                        {(keys) => (
-                          <span class="shrink-0">
-                            <Shortcut keys={keys()} />
+                  <Switch>
+                    <Match when={item.type === "command" && item.command}>
+                      {(command) => (
+                        <>
+                          <IconTile tint="muted">
+                            <SquareTerminal size={14} class="shrink-0 text-muted" />
+                          </IconTile>
+                          <span class="min-w-0 flex-1 truncate">{command().title}</span>
+                          <Show when={command().keys?.[0]}>
+                            {(keys) => (
+                              <span class="shrink-0">
+                                <Shortcut keys={keys()} />
+                              </span>
+                            )}
+                          </Show>
+                        </>
+                      )}
+                    </Match>
+                    <Match when={item.type === "event" && item.event}>
+                      {(event) => (
+                        <>
+                          <IconTile tint="muted">
+                            <CalendarDays size={14} class="shrink-0 text-muted" />
+                          </IconTile>
+                          <span class="min-w-0 flex-1 truncate">{event().title}</span>
+                        </>
+                      )}
+                    </Match>
+                    <Match when={item.type === "block" && item.block}>
+                      {(block) => (
+                        <>
+                          <IconTile tint={KIND_TINT[block().kind]}>
+                            <RowIcon id={block().id} kind={block().kind} size={14} />
+                          </IconTile>
+                          <span class="min-w-0 flex-1 truncate">{displayTitle(block())}</span>
+                          <span class="shrink-0 font-mono text-mono text-faint">
+                            {shortTime(new Date(block().updated_at))}
                           </span>
-                        )}
-                      </Show>
-                    </>
-                  ) : (
-                    <>
-                      <IconTile tint={KIND_TINT[item.block.kind]}>
-                        <RowIcon id={item.block.id} kind={item.block.kind} size={14} />
-                      </IconTile>
-                      <span class="min-w-0 flex-1 truncate">{displayTitle(item.block)}</span>
-                      <span class="shrink-0 font-mono text-mono text-faint">
-                        {shortTime(new Date(item.block.updated_at))}
-                      </span>
-                    </>
-                  )}
+                        </>
+                      )}
+                    </Match>
+                  </Switch>
                   <Show when={index() === active()}>
                     <Kbd>↵</Kbd>
                   </Show>

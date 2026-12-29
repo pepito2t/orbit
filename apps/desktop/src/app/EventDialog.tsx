@@ -162,7 +162,7 @@ export function EventDialog(): JSX.Element {
             </select>
           </div>
         </Show>
-        <div class={row}>
+        <div class={`${row} flex-wrap`}>
           <Clock size={15} class={rowIcon} />
           <input
             type="date"
