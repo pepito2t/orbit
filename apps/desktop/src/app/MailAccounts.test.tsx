@@ -274,26 +274,6 @@ describe("MailAccounts", () => {
     );
   });
 
-  it("never prefills the Apple address with a non-Apple Orbit account", async () => {
-    let asked = false;
-    mockIPC((command) => {
-      if (command === "mail_accounts") return [];
-      if (command === "google_client_settings") return BUILTIN;
-      if (command === "current_user") {
-        asked = true;
-        return { github_id: 7, login: "me", name: null, email: "me@github.example", avatar: null };
-      }
-      return null;
-    });
-    render(() => <MailAccounts />);
-    fireEvent.click(await screen.findByRole("button", { name: "+ iCloud" }));
-    const address = (await screen.findByLabelText("Apple Account address")) as HTMLInputElement;
-    await waitFor(() => expect(asked).toBe(true));
-    await new Promise((resolve) => setTimeout(resolve, 10));
-    expect(screen.getByLabelText("Apple Account address")).toBe(address);
-    expect(address.value).toBe("");
-  });
-
   it("offers Outlook only when a Microsoft application is there", async () => {
     let client = { client_id: "", available: false, builtin: false };
     const calls: string[] = [];

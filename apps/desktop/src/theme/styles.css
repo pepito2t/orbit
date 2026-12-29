@@ -467,14 +467,6 @@
     animation: guide-spin 9s linear infinite;
   }
 
-  .guide-switch {
-    animation: guide-switch 3s ease-in-out infinite;
-  }
-
-  .guide-knob {
-    animation: guide-knob 3s ease-in-out infinite;
-  }
-
   @keyframes guide-float {
     0%,
     100% {
@@ -606,28 +598,6 @@
     }
     to {
       transform: rotateX(70deg) rotateZ(360deg);
-    }
-  }
-
-  @keyframes guide-switch {
-    0%,
-    35% {
-      background: var(--bg-elev-2);
-    }
-    50%,
-    100% {
-      background: var(--accent);
-    }
-  }
-
-  @keyframes guide-knob {
-    0%,
-    35% {
-      transform: translateX(0);
-    }
-    50%,
-    100% {
-      transform: translateX(18px);
     }
   }
 

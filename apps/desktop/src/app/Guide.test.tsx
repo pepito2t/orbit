@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { APPS } from "./AppsSettings";
 import { GuideDialog, guideId, openGuide } from "./Guide";
 import { GUIDES } from "./guides";
@@ -23,11 +23,30 @@ describe("connection guides", () => {
   });
 
   it("renders several copy chips and copies the one clicked", async () => {
+    GUIDES.sample = {
+      title: "Sample",
+      minutes: 1,
+      steps: [
+        {
+          title: "Three values",
+          body: "Copy them.",
+          scene: { kind: "done", label: "Sample" },
+          copies: [
+            { field: "Application name", value: "Orbit" },
+            { field: "Homepage URL", value: "http://localhost" },
+            { field: "Callback URL", value: "http://localhost" },
+          ],
+        },
+      ],
+    };
+    onTestFinished(() => {
+      delete GUIDES.sample;
+    });
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.assign(navigator, { clipboard: { writeText } });
     render(() => <GuideDialog />);
-    openGuide("orbit");
-    expect(await screen.findByText("An OAuth App on GitHub")).toBeTruthy();
+    openGuide("sample");
+    expect(await screen.findByText("Three values")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Copy Homepage URL" }));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith("http://localhost"));
     expect(screen.getAllByRole("button", { name: /^Copy / })).toHaveLength(3);

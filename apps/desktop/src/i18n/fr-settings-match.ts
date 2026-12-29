@@ -65,7 +65,6 @@ export const FR_SETTINGS_MATCH: Readonly<Record<string, string>> = {
   "Add account": "Ajouter un compte",
   "OAuth · IMAP": "OAuth · IMAP",
   "OAuth · CalDAV": "OAuth · CalDAV",
-  "OAuth · GitHub": "OAuth · GitHub",
   "Local server": "Serveur local",
   "Local folder": "Dossier local",
   "QR code · phone": "QR code · téléphone",
@@ -94,9 +93,6 @@ export const FR_SETTINGS_MATCH: Readonly<Record<string, string>> = {
   "Per service": "Par service",
   "Fine-tune each kind of notification": "Régler chaque type de notification",
   Email: "E-mail",
-  "Your GitHub email: change it on GitHub.": "Votre e-mail GitHub : changez-le sur GitHub.",
-  "Signing out returns to the welcome screen. The workspace stays on this device.":
-    "Se déconnecter ramène à l'écran d'accueil. L'espace de travail reste sur cet appareil.",
   "Quiet hours, {from} to {to}": "Heures calmes, de {from} à {to}",
   "{count} unread": "{count} à lire",
   "{minutes} min before": "{minutes} min avant",

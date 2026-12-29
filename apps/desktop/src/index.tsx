@@ -8,8 +8,6 @@ import { GuideDialog } from "./app/Guide";
 import { flushSavesOnQuit } from "./app/pending-saves";
 import { StartupError } from "./app/StartupError";
 import { showToast } from "./app/state";
-import { WelcomeScreen } from "./app/WelcomeScreen";
-import type { OrbitUser } from "./bindings";
 import { commands } from "./bindings";
 import { locale, t } from "./i18n";
 import { loadSettingsFile, watchSettingsFile } from "./settings/settings-file";
@@ -25,31 +23,6 @@ async function loadStartupError(): Promise<string | null> {
     console.warn("startup_error unavailable", error);
     return null;
   }
-}
-
-/** `undefined`: no backend (plain browser, `vite dev`), so no sign-in to ask for. */
-async function loadUser(): Promise<OrbitUser | null | undefined> {
-  try {
-    return await commands.currentUser();
-  } catch (error) {
-    console.warn("current_user unavailable", error);
-    return undefined;
-  }
-}
-
-/** The app opens only once someone is signed in with GitHub. */
-function SignedIn(props: { children: JSX.Element }): JSX.Element {
-  const [user, { mutate }] = createResource(loadUser);
-  return (
-    <Show when={user.state === "ready"} fallback={<OrbitLoader label={t("Opening Orbit…")} />}>
-      <Show
-        when={user() !== null}
-        fallback={<WelcomeScreen onSignedIn={(signed) => mutate(signed)} />}
-      >
-        {props.children}
-      </Show>
-    </Show>
-  );
 }
 
 function Root(): JSX.Element {
@@ -74,9 +47,7 @@ function Root(): JSX.Element {
               );
             }}
           >
-            <SignedIn>
-              <App />
-            </SignedIn>
+            <App />
             <GuideDialog />
           </ErrorBoundary>
         }

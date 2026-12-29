@@ -23,8 +23,8 @@ import type {
   MailUnread_Serialize,
   MailView_Serialize,
   NotificationSettings_Serialize,
-  OrbitUser_Serialize,
   Priority,
+  Profile,
   Tag,
   TaskStatus,
   TelegramChat_Serialize,
@@ -909,13 +909,7 @@ const VAULTS: Vault[] = [
   { id: "vault-notes", path: "/Users/alex/Notes", name: "Notes", notes: false },
 ];
 
-const USER: OrbitUser_Serialize = {
-  github_id: 1,
-  login: "alex-morgan",
-  name: ME.name,
-  email: ME.email,
-  avatar: null,
-};
+const PROFILE: Profile = { name: ME.name, avatar: null };
 
 const VERSION = tauriConfig.version;
 const NEXT_VERSION = VERSION.replace(
@@ -1281,8 +1275,8 @@ const matches = (entry: DemoBlock, query: unknown): boolean =>
 const HANDLERS: Record<string, (args: Args) => unknown> = {
   open_external: () => null,
   startup_error: () => null,
-  current_user: () => USER,
-  update_profile: (args) => ({ ...USER, ...args }),
+  profile: () => PROFILE,
+  update_profile: (args) => ({ ...PROFILE, ...args }),
   set_locale: () => null,
   read_settings: () => ({ path: "/Users/alex/Orbit/settings.json", text: "{}", created: true }),
   write_settings: () => null,
@@ -1673,9 +1667,6 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
   trello_sign_out: () => null,
   trello_cancel_sign_in: () => null,
   trello_open_token_page: () => null,
-
-  upload_workspace_to_account: () => null,
-  github_client_configured: () => true,
 };
 
 const trelloConnected = (): boolean => localStorage.getItem("orbit.demo.trello") !== "disconnected";

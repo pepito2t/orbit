@@ -62,16 +62,14 @@ function emptyForm(): NewMailAccount {
 
 const isApple = (email: string) => ICLOUD_DOMAINS.some((domain) => domain === domainOf(email));
 
-/** The Apple Account address: an iCloud account already connected, else an Apple address. */
+/** The Apple Account address: the one of a mail account already connected. */
 async function guessAppleAddress(): Promise<string> {
   try {
     const accounts = await commands.mailAccounts();
     const apple = accounts.find(
       (account) => account.provider === "icloud" || isApple(account.email),
     );
-    if (apple) return apple.email;
-    const orbit = (await commands.currentUser())?.email ?? "";
-    return isApple(orbit) ? orbit : "";
+    return apple?.email ?? "";
   } catch (failure) {
     console.error("guess apple address failed", failure);
     return "";

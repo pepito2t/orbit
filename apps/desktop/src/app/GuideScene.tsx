@@ -32,9 +32,6 @@ export function GuideScene(props: { scene: Scene }): JSX.Element {
         <Match when={props.scene.kind === "terminal" && props.scene}>
           {(scene) => <Terminal command={scene().command} />}
         </Match>
-        <Match when={props.scene.kind === "toggle" && props.scene}>
-          {(scene) => <Toggle label={scene().label} />}
-        </Match>
         <Match when={props.scene.kind === "done" && props.scene}>
           {(scene) => <Done label={scene().label} />}
         </Match>
@@ -182,18 +179,6 @@ function Terminal(props: { command: string }): JSX.Element {
         </span>
         <span class="guide-caret ml-0.5 inline-block h-3.5 w-1.5 bg-terminal-text" />
       </div>
-    </div>
-  );
-}
-
-/** A setting switching on. */
-function Toggle(props: { label: string }): JSX.Element {
-  return (
-    <div class={`guide-float flex items-center gap-4 px-5 py-4 ${surface}`}>
-      <span class="guide-switch relative block h-6 w-11 rounded-full border border-border">
-        <span class="guide-knob absolute top-0.5 left-0.5 block size-[18px] rounded-full bg-on-color shadow" />
-      </span>
-      <span class="text-sm">{t(props.label)}</span>
     </div>
   );
 }

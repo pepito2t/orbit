@@ -46,7 +46,7 @@ describe("BlockView", () => {
         saved.snapshot = (args as { snapshot: number[] }).snapshot;
         return 2;
       }
-      return command === "rename_block" || command === "current_user" ? null : [];
+      return command === "rename_block" || command === "profile" ? null : [];
     });
 
   it("puts the cursor in a new doc, and keeps it there once the doc is saved", async () => {

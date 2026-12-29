@@ -335,22 +335,9 @@ export const commands = {
 	 *  Joins the account with the same address if there is one.
 	 */
 	connectCaldav: (server: string, email: string, username: string, password: string, options?: InvokeOptions) => __TAURI_INVOKE<MailAccountView_Serialize>("connect_caldav", { server, email, username, password }, options),
-	currentUser: (options?: InvokeOptions) => __TAURI_INVOKE<OrbitUser_Serialize | null>("current_user", undefined, options),
-	/**  Changes the name and photo Orbit shows for the signed-in user, on this device. */
-	updateProfile: (name: string, avatar: string | null, options?: InvokeOptions) => __TAURI_INVOKE<OrbitUser_Serialize>("update_profile", { name, avatar }, options),
-	/**  Whether a GitHub OAuth App client ID is known (built in, or entered once). */
-	githubClientConfigured: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("github_client_configured", undefined, options),
-	setGithubClientId: (clientId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_github_client_id", { clientId }, options),
-	/**  Asks GitHub for a code, opens github.com/login/device, and returns the code to show. */
-	startGithubSignIn: (options?: InvokeOptions) => __TAURI_INVOKE<DeviceCodeView>("start_github_sign_in", undefined, options),
-	/**
-	 *  Waits for approval on github.com, reads the profile and stores it. The token is not
-	 *  kept: nothing asks GitHub again.
-	 */
-	finishGithubSignIn: (options?: InvokeOptions) => __TAURI_INVOKE<OrbitUser_Serialize>("finish_github_sign_in", undefined, options),
-	cancelGithubSignIn: (options?: InvokeOptions) => __TAURI_INVOKE<null>("cancel_github_sign_in", undefined, options),
-	/**  Forgets the GitHub session on this device. Workspace data stays. */
-	signOut: (options?: InvokeOptions) => __TAURI_INVOKE<null>("sign_out", undefined, options),
+	profile: (options?: InvokeOptions) => __TAURI_INVOKE<Profile_Serialize>("profile", undefined, options),
+	/**  Changes the name and photo Orbit shows, on this device. */
+	updateProfile: (name: string, avatar: string | null, options?: InvokeOptions) => __TAURI_INVOKE<Profile_Serialize>("update_profile", { name, avatar }, options),
 	calendarAccounts: (options?: InvokeOptions) => __TAURI_INVOKE<CalendarAccountView_Serialize[]>("calendar_accounts", undefined, options),
 	calendars: (account: string | null, options?: InvokeOptions) => __TAURI_INVOKE<CalendarView_Serialize[]>("calendars", { account }, options),
 	setCalendarShown: (id: string, shown: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_calendar_shown", { id, shown }, options),
@@ -803,11 +790,6 @@ export type Delivery_Serialize =
 "system" | 
 /**  "in_app" is what the removed notification center stored. */
 "muted";
-
-export type DeviceCodeView = {
-	user_code: string,
-	verification_uri: string,
-};
 
 export type DocFile = {
 	/**  What the Markdown links to: `attachments/<file>`, relative to the doc. */
@@ -1881,28 +1863,6 @@ export type NotificationsEvent_Serialize = {
 	shown: NotificationView_Serialize[],
 };
 
-export type OrbitUser = OrbitUser_Serialize | OrbitUser_Deserialize;
-
-export type OrbitUser_Deserialize = {
-	/**  GitHub's numeric id: stable even if the login changes. */
-	github_id: number | null,
-	login: string,
-	name?: string | null,
-	email?: string | null,
-	/**  Profile photo as a `data:` URL. */
-	avatar?: string | null,
-};
-
-export type OrbitUser_Serialize = {
-	/**  GitHub's numeric id: stable even if the login changes. */
-	github_id: number | null,
-	login: string,
-	name: string | null,
-	email: string | null,
-	/**  Profile photo as a `data:` URL. */
-	avatar: string | null,
-};
-
 /**  A notification the window makes: what only it sees (an update found). */
 export type PostedNotice = PostedNotice_Serialize | PostedNotice_Deserialize;
 
@@ -1925,6 +1885,20 @@ export type PostedNotice_Serialize = {
 };
 
 export type Priority = "low" | "medium" | "high" | "urgent";
+
+export type Profile = Profile_Serialize | Profile_Deserialize;
+
+export type Profile_Deserialize = {
+	name?: string | null,
+	/**  Profile photo as a `data:` URL. */
+	avatar?: string | null,
+};
+
+export type Profile_Serialize = {
+	name: string | null,
+	/**  Profile photo as a `data:` URL. */
+	avatar: string | null,
+};
 
 /**  No system banners during these hours, except what the user lets through. */
 export type QuietHours = QuietHours_Serialize | QuietHours_Deserialize;

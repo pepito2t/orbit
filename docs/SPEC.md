@@ -173,9 +173,7 @@ Work phase by phase. At the end of each phase: green tests, clean clippy, the ap
 
 ### Phase 3 — Multi-device sync (removed)
 
-Sync between devices through a hosted server was built, then removed (ADR 0094). The sign-in stays:
-
-- **Orbit accounts: GitHub sign-in is required.** On first launch, a welcome screen asks to "Continue with GitHub" (device flow of a GitHub OAuth App: a code to enter on github.com, no secret in the app). Nothing else is accessible before that. The profile is then kept: the app stays usable offline without asking to sign in again.
+Sync between devices through a hosted server was built, then removed (ADR 0094). So was the GitHub sign-in it needed: Orbit has no account (ADR 0095).
 
 ### Phase 4 — Unified search + Home
 
@@ -207,7 +205,7 @@ Sync between devices through a hosted server was built, then removed (ADR 0094).
 
 ### Phase 7 — Git forges and Git client (removed)
 
-GitHub and GitLab pull requests and issues, and a local Git client, were built, then removed (ADR 0093). Orbit still signs in with GitHub (Phase 3), and still reads note folders on another machine over SSH (ADR 0070).
+GitHub and GitLab pull requests and issues, and a local Git client, were built, then removed (ADR 0093). Orbit still reads note folders on another machine over SSH (ADR 0070).
 
 ### Phase 8 — AI agents (removed)
 

@@ -25,10 +25,9 @@ describe("errorMessage", () => {
 
   it("translates the sentence and keeps a technical detail as sent", () => {
     setLanguage("fr");
-    const refused =
-      "GitHub refused the sign-in: check the Client ID and that Device Flow is enabled in the OAuth App. (device_flow_disabled)";
+    const refused = "Google unreachable, will retry on the next sync. (dns_error)";
     expect(errorMessage({ kind: "Invalid", message: refused }, "x")).toBe(
-      "GitHub a refusé la connexion : vérifie le Client ID et que Device Flow est activé dans l'OAuth App. (device_flow_disabled)",
+      "Google injoignable, nouvel essai à la prochaine synchro. (dns_error)",
     );
     expect(errorMessage({ kind: "Invalid", message: "Sign-in cancelled." }, "x")).toBe(
       "Connexion annulée.",

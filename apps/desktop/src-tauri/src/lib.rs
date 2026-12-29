@@ -1,5 +1,4 @@
 mod about;
-mod account;
 mod app_icon;
 #[cfg(target_os = "macos")]
 mod app_menu;
@@ -8,7 +7,6 @@ mod attachments;
 mod calendar;
 mod changes;
 mod commands;
-mod device_flow;
 mod digest;
 mod doc_files;
 mod docs;
@@ -32,6 +30,7 @@ mod notes;
 mod notifications;
 mod oauth;
 mod plain_files;
+mod profile;
 mod providers;
 mod quit;
 mod received_files;
@@ -199,14 +198,8 @@ fn specta_builder() -> Builder<tauri::Wry> {
             providers::detect_mail_servers,
             providers::connect_icloud,
             providers::connect_caldav,
-            account::current_user,
-            account::update_profile,
-            account::github_client_configured,
-            account::set_github_client_id,
-            account::start_github_sign_in,
-            account::finish_github_sign_in,
-            account::cancel_github_sign_in,
-            account::sign_out,
+            profile::profile,
+            profile::update_profile,
             calendar::calendar_accounts,
             calendar::calendars,
             calendar::set_calendar_shown,
@@ -399,7 +392,6 @@ pub fn run() -> anyhow::Result<()> {
         .plugin(links::navigation_guard(meetings::MEETING_WINDOW))
         .manage(vaults::VaultWatchers::default())
         .manage(mail::credentials::GoogleState::default())
-        .manage(account::DeviceSignIn::default())
         .manage(calendar::CalendarState::default())
         .manage(mail::MailSecrets(std::sync::Arc::from(
             mail::secrets::from_env(),
@@ -487,6 +479,7 @@ pub fn run() -> anyhow::Result<()> {
                     notifications::start(app.handle());
                     digest::start(app.handle());
                     note_trash::start(app.handle());
+                    profile::start(app.handle());
                     vaults::start(app.handle());
                     changes::start_polling(app.handle());
                     whatsapp::start(app.handle());

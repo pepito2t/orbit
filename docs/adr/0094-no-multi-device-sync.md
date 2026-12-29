@@ -1,6 +1,6 @@
 # 0094 — No sync between devices
 
-- Status: accepted
+- Status: accepted; the GitHub sign-in is gone too, see [0095](0095-no-orbit-account.md)
 - Date: 2026-12-29
 - Supersedes ADR 0014
 - Amends ADR 0026, ADR 0065 and ADR 0093

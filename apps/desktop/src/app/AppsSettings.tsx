@@ -33,7 +33,7 @@ export interface AppEntry {
   /** A neutral line icon, tinted by the kind of thing the app brings. */
   icon: Component<{ size?: number; strokeWidth?: number }>;
   tint: Tint;
-  /** How it signs in, shown in mono under the name: "OAuth · GitHub", "Phone + code". */
+  /** How it signs in, shown in mono under the name: "Phone + code". */
   method: string;
   /** What a linked item is called: accounts, or folders for vaults. */
   unit?: "folders";
@@ -236,10 +236,7 @@ export function AppsSettings(): JSX.Element {
         keyed
         fallback={
           <div class={`${card} min-h-0`}>
-            <EmptyState
-              title={t("Pick an app")}
-              message={t("The apps you link to Orbit. They are separate from your Orbit account.")}
-            />
+            <EmptyState title={t("Pick an app")} message={t("The apps you link to Orbit.")} />
           </div>
         }
       >
