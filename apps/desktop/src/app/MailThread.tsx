@@ -31,7 +31,7 @@ import { back } from "./layout";
 import { linkify } from "./linkify";
 import { MailAttachment } from "./MailAttachment";
 import { MailHtml } from "./MailHtml";
-import { MailInlineReply } from "./MailInlineReply";
+import { focusInlineReply, MailInlineReply } from "./MailInlineReply";
 import { MailInvite } from "./MailInvite";
 import { QuoteToggle } from "./MailQuoteToggle";
 import { type EditedRule, MailRuleDialog, ruleFromThread } from "./MailRules";
@@ -56,8 +56,10 @@ import { senderPhoto } from "./sender-photos";
 import { activeRoute, pushUndo, showError, showToast, updateLayout } from "./state";
 import { createCard } from "./trello";
 
-/** Replies to the thread's last received message, or its last one. */
+/** Replies to the thread's last received message, or its last one: in its reply box when the
+ * thread is open, else in the composer. */
 export async function replyToThread(id: string, all: boolean): Promise<void> {
+  if (focusInlineReply(id, all)) return;
   try {
     const [messages, accounts] = await Promise.all([
       commands.mailThread(id),

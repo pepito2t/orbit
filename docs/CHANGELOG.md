@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Reply where you read.** With a conversation open, Reply, Reply all, `R` and `⇧R` put the cursor in the box under it instead of opening a window; `Esc` gives the keys back to the conversation. Snoozing it now opens the next one.
 - **Sort mail faster.** Archive and Trash are now buttons above an open conversation (Print moved to "…"), and archiving, trashing or moving it opens the next one.
 - Fix: with only unread mail shown, the conversation you open no longer closes as soon as it is marked read.
 - Fix: the reply box under a conversation grows with your text instead of showing a single line.

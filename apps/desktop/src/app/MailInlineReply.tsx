@@ -16,7 +16,7 @@ import {
 } from "solid-js";
 import { commands, type HandedFile, type MailView } from "../bindings";
 import { t } from "../i18n";
-import { formatBinding, IS_MAC } from "../keymap/keymap";
+import { formatBinding, IS_MAC, isOverlayOpen } from "../keymap/keymap";
 import { Spinner } from "../ui/Feedback";
 import { iconButton, primaryButton } from "../ui/inputs";
 import { ready } from "./blocks";
@@ -42,6 +42,13 @@ const SEND_KEYS = formatBinding("mod+enter", IS_MAC)
 
 /** The box grows with the text up to this height, then scrolls. */
 const MAX_BOX_HEIGHT = 240;
+
+/** The reply boxes on screen, by thread. */
+const openBoxes = new Map<string, (all: boolean) => boolean>();
+
+/** Puts the cursor in the thread's reply box; false when none is on screen. */
+export const focusInlineReply = (threadId: string, all: boolean): boolean =>
+  openBoxes.get(threadId)?.(all) ?? false;
 
 /** Answers the thread from the reading pane; sending goes through the composer's own path. */
 export function MailInlineReply(props: { threadId: string; messages: MailView[] }): JSX.Element {
@@ -199,6 +206,24 @@ export function MailInlineReply(props: { threadId: string; messages: MailView[] 
     box.style.height = "auto";
     box.style.height = `${Math.min(box.scrollHeight, MAX_BOX_HEIGHT)}px`;
   });
+  const takeFocus = (everyone: boolean): boolean => {
+    if (!init() || !box) return false;
+    setAll(everyone && canReplyAll());
+    // An open menu keeps the focus to itself until it has closed.
+    const focusBox = () => {
+      if (isOverlayOpen()) requestAnimationFrame(focusBox);
+      else box?.focus();
+    };
+    focusBox();
+    return true;
+  };
+  createEffect(() => {
+    const thread = props.threadId;
+    openBoxes.set(thread, takeFocus);
+    onCleanup(() => {
+      if (openBoxes.get(thread) === takeFocus) openBoxes.delete(thread);
+    });
+  });
   const [picking, setPicking] = createSignal(false);
   const insert = (emoji: string) => {
     setPicking(false);
@@ -233,7 +258,7 @@ export function MailInlineReply(props: { threadId: string; messages: MailView[] 
       <div class="flex flex-col gap-2">
         <form
           aria-label={t("Reply")}
-          class="flex flex-col gap-2 rounded-card border border-border bg-elev-2 p-3"
+          class="flex flex-col gap-2 rounded-card border border-border bg-elev-2 p-3 focus-within:border-accent"
           onSubmit={(event) => {
             event.preventDefault();
             void submit();
@@ -242,6 +267,9 @@ export function MailInlineReply(props: { threadId: string; messages: MailView[] 
             if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
               event.preventDefault();
               void submit();
+            } else if (event.key === "Escape" && event.target === box && !event.isComposing) {
+              event.preventDefault();
+              box?.closest("article")?.focus();
             }
           }}
         >

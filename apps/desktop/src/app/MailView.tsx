@@ -57,6 +57,7 @@ import {
   composeFromDraft,
   composeNew,
   folderLabel,
+  lastSnooze,
   loadThreads,
   MAILBOX_LABELS,
   type MailPlace,
@@ -356,6 +357,21 @@ export function MailView(props: MailViewProps): JSX.Element {
     setChosenIds(new Set([...chosenIds()].filter((id) => !gone.has(id))));
     hide(threads, true);
   };
+
+  createEffect(
+    on(
+      lastSnooze,
+      (snooze) => {
+        if (!snooze || inResults()) return;
+        // Only the inbox hides snoozed threads; "Snoozed" loses those that come back.
+        const leaves = snooze.until
+          ? ["inbox", "signal", "noise"].includes(box())
+          : box() === "snoozed";
+        if (leaves) moveAway(items().filter((thread) => snooze.ids.includes(thread.id)));
+      },
+      { defer: true },
+    ),
+  );
 
   /** Runs `act` on every thread at once; those it fails on come back, with one error shown. */
   const each = async (

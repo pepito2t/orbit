@@ -8,6 +8,7 @@ import { writeSetting } from "../settings/settings-file";
 import { notifyDataChanged } from "./blocks";
 import { initialLayout } from "./layout";
 import { MailSidebar } from "./MailSidebar";
+import { MailSnoozeDialog } from "./MailSnoozeDialog";
 import { MailView } from "./MailView";
 import { composing, setComposing, setMailPlace } from "./mail";
 import { mailCommands } from "./mail-keys";
@@ -223,7 +224,7 @@ describe("Mail keys", () => {
     },
   );
 
-  it.each(THREAD_KEYS)(
+  it.each(THREAD_KEYS.filter(([, does]) => !does.startsWith("replies")))(
     "in the reader opened by a click, %s %s that thread",
     async (key, _, check) => {
       const { calls, user, list } = await setup();
@@ -235,6 +236,34 @@ describe("Mail keys", () => {
       await waitFor(() => check(calls, "t2"));
     },
   );
+
+  it("replying to the opened thread goes to its reply box, and Esc gives the keys back", async () => {
+    const { calls, user, list } = await setup();
+    await user.click(within(list).getByText("Promo"));
+    const box = await screen.findByRole("textbox", { name: "Reply" });
+    const reader = screen.getByRole("article", { name: "Promo" });
+    await user.keyboard("r");
+    expect(document.activeElement).toBe(box);
+    expect((box as HTMLTextAreaElement).value).toBe("");
+    await user.keyboard("{Escape}");
+    expect(document.activeElement).toBe(reader);
+    await user.keyboard("{Shift>}R{/Shift}");
+    expect(document.activeElement).toBe(box);
+    expect(screen.getByRole("button", { name: "Reply all", pressed: true })).toBeTruthy();
+    expect(composing()).toBeNull();
+    await user.keyboard("{Escape}e");
+    await waitFor(() => expect(called(calls, "archive_mail_thread")[0]?.args.id).toBe("t2"));
+  });
+
+  it("snoozing the opened thread opens the next one", async () => {
+    const { calls, user, list } = await setup();
+    render(() => <MailSnoozeDialog />);
+    await user.click(within(list).getByText("Budget Q1"));
+    await user.click(await screen.findByRole("button", { name: "Snooze" }));
+    await user.click(await screen.findByRole("button", { name: "Tomorrow, 9:00" }));
+    await waitFor(() => expect(called(calls, "snooze_mail_thread")[0]?.args.id).toBe("t1"));
+    await screen.findByRole("article", { name: "Promo" });
+  });
 
   it("archiving the opened thread leaves the selection on another thread alone", async () => {
     const archived: unknown[] = [];
