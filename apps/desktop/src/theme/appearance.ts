@@ -279,7 +279,6 @@ const COLOR_TOKENS = [
   "warning",
   "warning-soft",
   "info-soft",
-  "diff-added",
   "kind-doc",
   "kind-task",
   "kind-mail",

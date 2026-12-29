@@ -18,9 +18,17 @@ import { List } from "../ui/List";
 import type { Tint } from "../ui/OrbitRing";
 import { RowMenu, type RowMenuItem } from "../ui/RowMenu";
 import { SectionHeader } from "../ui/SectionHeader";
-import { BlockIcon, dataVersion, KIND_META, loadState, notifyDataChanged, ready } from "./blocks";
+import {
+  BlockIcon,
+  dataVersion,
+  displayTitle,
+  KIND_META,
+  loadState,
+  notifyDataChanged,
+  ready,
+} from "./blocks";
 import { HomeDashboard, type InboxGlance } from "./HomeDashboard";
-import { type FeedContext, feedDetail, feedTitle } from "./home-feed";
+import { type FeedContext, feedDetail } from "./home-feed";
 import { BlockPreview } from "./ModuleView";
 import { focusPaneIfIdle, openBlock, pushUndo, showToast } from "./state";
 import { shortTime, timeGroup } from "./time-groups";
@@ -53,17 +61,6 @@ const SECTION_TINTS: Tint[] = ["accent", "forge", "file", "agent"];
 
 const kindLabel = (kind: BlockKind) => t(SHORT_LABELS[kind] ?? KIND_META[kind].label);
 const sectionOf = (item: FeedItem) => timeGroup(new Date(item.summary.block.updated_at));
-
-async function loadForgeItems(): Promise<FeedContext["forge"]> {
-  try {
-    const items = await commands.forgeInbox(null);
-    return new Map(items.map((item) => [item.block_id, item]));
-  } catch (failure) {
-    // Without them, pull requests read as their plain title in the feed.
-    console.warn("Home: forge items failed", failure);
-    return new Map();
-  }
-}
 
 interface HomeViewProps {
   paneIndex: number;
@@ -98,9 +95,7 @@ export function HomeView(props: HomeViewProps): JSX.Element {
     ({ read, kinds }) => commands.homeFeed(read, kinds),
   );
   const [inbox, setInbox] = createSignal<InboxGlance | null>(null);
-  const [forgeItems] = createResource(dataVersion, loadForgeItems);
   const context = createMemo<FeedContext>(() => ({
-    forge: forgeItems() ?? new Map(),
     threads: new Map((inbox()?.threads ?? []).map((thread) => [thread.id, thread])),
   }));
   /** Mail the inbox card shows stays out of the feed, unless the feed is filtered by kind. */
@@ -314,7 +309,7 @@ export function HomeView(props: HomeViewProps): JSX.Element {
                     </span>
                     <span class="flex min-w-0 flex-1 flex-col">
                       <span class="truncate" classList={{ "font-medium": item.unread }}>
-                        {feedTitle(item, context())}
+                        {displayTitle(item.summary.block)}
                         <Show when={item.unread}>
                           <span class="sr-only">, {t("Unread")}</span>
                         </Show>

@@ -45,33 +45,14 @@ export const FR_RUST: Readonly<Record<string, string>> = {
   "Drop the file again.": "Dépose le fichier à nouveau.",
   "Token refused: replace it in Settings.": "Jeton refusé : remplace-le dans les Réglages.",
   "Rate limit reached, will retry later.": "Limite d'appels atteinte, reprise plus tard.",
-  "Use the instance's https:// address, without a user name or password in it.":
-    "Utilise l'adresse https:// de l'instance, sans nom d'utilisateur ni mot de passe.",
-  "Forge unreachable.": "Forge injoignable.",
-  "Unexpected response from the forge.": "Réponse inattendue de la forge.",
+  "GitHub unreachable.": "GitHub injoignable.",
   "Token not found: reconnect the account.": "Jeton introuvable : reconnecte le compte.",
   "Keychain unavailable.": "Trousseau inaccessible.",
-  "The comment is empty.": "Le commentaire est vide.",
-  "This block is neither an issue nor a PR.": "Ce block n'est ni une issue ni une PR.",
-  "This repository isn't in Orbit.": "Ce dépôt n'est pas dans Orbit.",
-  "This folder isn't a Git repository.": "Ce dossier n'est pas un dépôt Git.",
-  "Git isn't installed on this computer.": "Git n'est pas installé sur cet ordinateur.",
-  "The Git server isn't responding.": "Le serveur Git ne répond pas.",
   "SSH needs a key or an agent for this host: Orbit can't type a password.":
     "SSH a besoin d'une clé ou d'un agent pour cette machine : Orbit ne peut pas saisir de mot de passe.",
   "Couldn't reach the host over SSH.": "Impossible de joindre la machine en SSH.",
   "Not an SSH host: use an alias from your SSH config, or user@host.":
     "Ce n'est pas une machine SSH : utilise un alias de ta config SSH, ou user@machine.",
-  "Only Linux and macOS hosts are supported.":
-    "Seules les machines Linux et macOS sont prises en charge.",
-  "Path outside the repository.": "Chemin hors du dépôt.",
-  "The file changed in the meantime: try again.": "Le fichier a changé entre-temps : réessaie.",
-  "Invalid commit id.": "Identifiant de commit invalide.",
-  "Invalid name.": "Nom invalide.",
-  "Finish or abort the operation in progress first.":
-    "Termine ou annule d'abord l'opération en cours.",
-  "No merge, rebase, cherry-pick or revert in progress.":
-    "Aucun merge, rebase, cherry-pick ou revert en cours.",
   "Only web addresses can be opened.": "Seules les adresses web s'ouvrent.",
   "Credentials not found: reconnect the account.":
     "Identifiants introuvables : reconnecte le compte.",
@@ -107,9 +88,6 @@ export const FR_RUST: Readonly<Record<string, string>> = {
     "L'adresse du serveur doit commencer par https://.",
   "Drop a folder, not a file.": "Dépose un dossier, pas un fichier.",
   "This folder is already a vault.": "Ce dossier est déjà un coffre.",
-  "No changed line selected.": "Aucune ligne modifiée sélectionnée.",
-  "The commit message is empty.": "Le message de commit est vide.",
-  "Detached HEAD: nothing to push.": "HEAD détachée : rien à pousser.",
   " (conflict)": " (conflit)",
   "Attachments are limited to 25 MB in total.":
     "Les pièces jointes sont limitées à 25 Mo au total.",
@@ -155,4 +133,5 @@ export const FR_RUST: Readonly<Record<string, string>> = {
     "Le serveur de l'expéditeur a refusé le désabonnement.",
   "Unknown answer.": "Réponse inconnue.",
   "This invitation can't be answered any more.": "On ne peut plus répondre à cette invitation.",
+  'Sign-in expired: click "Reconnect".': "Connexion expirée : clique sur « Reconnecter ».",
 };

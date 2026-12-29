@@ -49,11 +49,10 @@ jobs:
             exit 1
           fi
       # A wrong value only shows when a user signs in, so check the shape before building.
-      - name: GitHub, GitLab, Google and Microsoft clients look like ones
+      - name: GitHub, Google and Microsoft clients look like ones
         shell: bash
         env:
           ORBIT_GITHUB_CLIENT_ID: ${{ secrets.ORBIT_GITHUB_CLIENT_ID }}
-          ORBIT_GITLAB_CLIENT_ID: ${{ secrets.ORBIT_GITLAB_CLIENT_ID }}
           ORBIT_GOOGLE_CLIENT_ID: ${{ secrets.ORBIT_GOOGLE_CLIENT_ID }}
           ORBIT_GOOGLE_CLIENT_SECRET: ${{ secrets.ORBIT_GOOGLE_CLIENT_SECRET }}
           ORBIT_MICROSOFT_CLIENT_ID: ${{ secrets.ORBIT_MICROSOFT_CLIENT_ID }}
@@ -66,13 +65,6 @@ jobs:
           done
           if [[ ! "$ORBIT_GITHUB_CLIENT_ID" =~ ^(Ov23[A-Za-z0-9]{16}|[0-9a-f]{20})$ ]]; then
             echo "::error::ORBIT_GITHUB_CLIENT_ID is not an OAuth App client ID (Ov23…): set it again (docs/RELEASING.md)"
-            exit 1
-          fi
-          # Optional: without it, GitLab accounts connect with a token. GitLab IDs have no fixed shape.
-          if [[ -z "$ORBIT_GITLAB_CLIENT_ID" ]]; then
-            echo "::warning::ORBIT_GITLAB_CLIENT_ID is not set: this release has no one-click GitLab sign-in (docs/RELEASING.md)"
-          elif [[ "$ORBIT_GITLAB_CLIENT_ID" =~ [[:space:]] ]]; then
-            echo "::error::ORBIT_GITLAB_CLIENT_ID contains whitespace: paste the Application ID alone (docs/RELEASING.md)"
             exit 1
           fi
           # Optional: without it, Outlook stays "Soon".
@@ -178,8 +170,6 @@ jobs:
           ORBIT_MICROSOFT_CLIENT_ID: ${{ secrets.ORBIT_MICROSOFT_CLIENT_ID }}
           # Orbit's GitHub OAuth App, for "Sign in with GitHub" (docs/RELEASING.md).
           ORBIT_GITHUB_CLIENT_ID: ${{ secrets.ORBIT_GITHUB_CLIENT_ID }}
-          # Orbit's gitlab.com application, for "+ GitLab account" in one click (docs/RELEASING.md).
-          ORBIT_GITLAB_CLIENT_ID: ${{ secrets.ORBIT_GITLAB_CLIENT_ID }}
           # Orbit's Telegram application, for Settings › Apps › Telegram (docs/RELEASING.md).
           ORBIT_TELEGRAM_API_ID: ${{ secrets.ORBIT_TELEGRAM_API_ID }}
           ORBIT_TELEGRAM_API_HASH: ${{ secrets.ORBIT_TELEGRAM_API_HASH }}

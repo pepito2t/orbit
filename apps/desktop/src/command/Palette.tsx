@@ -30,8 +30,6 @@ function groupLabel(kind: BlockKind): string {
     mail: () => t("Mail"),
     file: () => t("Files"),
     person: () => t("People"),
-    issue: () => t("Issues"),
-    pull_request: () => t("Pull requests"),
   };
   return labels[kind]();
 }
@@ -43,8 +41,6 @@ const KIND_TINT: Record<BlockKind, Tint> = {
   mail: "mail",
   file: "file",
   person: "person",
-  issue: "forge",
-  pull_request: "forge",
 };
 
 /** The tinted square a result's icon sits in. */
@@ -61,7 +57,6 @@ function IconTile(props: { tint: Tint; children: JSX.Element }): JSX.Element {
 /** Filter chips use the short names of the long group titles. */
 function chipLabel(group: string): string {
   if (group === t("Documents")) return t("Docs");
-  if (group === t("Pull requests")) return t("PRs");
   return group;
 }
 

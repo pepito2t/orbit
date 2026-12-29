@@ -15,14 +15,7 @@ mod docs;
 mod drop;
 mod error;
 mod event_notices;
-mod forge;
-mod forge_actions;
-mod forge_cli;
-mod forge_detail;
-mod forge_pipelines;
-mod forge_repo_items;
-mod forge_token;
-mod git;
+mod github_token;
 mod google;
 mod indexer;
 mod link_preview;
@@ -235,64 +228,9 @@ fn specta_builder() -> Builder<tauri::Wry> {
             calendar::respond_event,
             calendar::calendar_event,
             meeting_notes::create_meeting_note,
-            forge::forge_accounts,
-            forge::add_forge_account,
-            forge::forge_cli_account,
-            forge::add_forge_cli_account,
-            forge::start_forge_github_sign_in,
-            forge::finish_forge_github_sign_in,
-            forge::cancel_forge_github_sign_in,
-            forge::gitlab_client_configured,
-            forge::start_forge_gitlab_sign_in,
-            forge::finish_forge_gitlab_sign_in,
-            forge::cancel_forge_gitlab_sign_in,
-            forge::remove_forge_account,
-            forge::forge_inbox,
-            forge::forge_account_repos,
-            forge::set_forge_repo_followed,
-            forge::forge_item,
-            forge::sync_forges_now,
-            forge::comment_on_forge_item,
-            forge::forge_review,
-            forge_detail::forge_item_detail,
-            forge_detail::forge_item_checks,
-            forge::forge_review_reply,
-            forge::forge_review_resolve,
-            forge::forge_review_submit,
-            forge_actions::forge_review_verdict,
-            forge_actions::forge_merge_options,
-            forge_actions::forge_merge,
-            forge_actions::forge_set_open,
-            forge_actions::forge_set_draft,
-            forge_actions::forge_rerun_ci,
-            forge_repo_items::forge_repo_items,
-            forge_repo_items::keep_forge_item,
-            forge_pipelines::forge_pipelines,
-            forge_pipelines::forge_pipeline_jobs,
-            forge_pipelines::forge_job_log,
             links::open_external,
             links::open_chat_app,
-            git::git_repos,
-            git::add_git_repo,
-            git::add_remote_git_repo,
-            git::ssh_hosts,
-            git::remove_git_repo,
-            git::git_status,
-            git::git_diff,
-            git::git_line_counts,
-            git::git_stage,
-            git::git_stage_lines,
-            git::git_commit,
-            git::git_log,
-            git::git_commit_diff,
-            git::git_refs,
-            git::git_branch,
-            git::git_discard,
-            git::git_tag,
-            git::git_search,
-            git::git_compare,
-            git::git_operation,
-            git::git_remote,
+            remote_folders::ssh_hosts,
             meetings::join_meeting,
             meetings::toggle_meeting_float,
             calendar::start_instant_meeting,
@@ -400,7 +338,6 @@ fn start_secret_workers(app: &tauri::AppHandle) {
         mail::start(&app);
         sync::start(&app);
         calendar::start(&app);
-        forge::start(&app);
         telegram::start(&app);
     });
 }
@@ -470,8 +407,6 @@ pub fn run() -> anyhow::Result<()> {
         .manage(vaults::VaultWatchers::default())
         .manage(mail::credentials::GoogleState::default())
         .manage(account::DeviceSignIn::default())
-        .manage(forge::ForgeSignIn::default())
-        .manage(forge::GitLabSignIn::default())
         .manage(sync::SyncState::default())
         .manage(calendar::CalendarState::default())
         .manage(mail::MailSecrets(std::sync::Arc::from(

@@ -58,7 +58,6 @@ const TIMEZONE = "Europe/London";
 const MAC_CHROME =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36";
 const PLAN = "5e1d0c2a-7b3f-4c1e-9a6d-000000000001";
-const REPO = "/Users/alex/Code/lumen";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const outRoot = path.resolve(
@@ -69,26 +68,6 @@ const portfolioDir = path.join(outRoot, "portfolio");
 
 const visible = (locator: Locator) =>
   locator.first().waitFor({ state: "visible", timeout: 15_000 });
-// `1` switches to the repo's changes, as a user would.
-const openRepo = async (page: Page) => {
-  const forges = page.getByRole("region", { name: "Forges" });
-  await visible(forges);
-  await forges.press("1");
-};
-const forgesSidebar = (page: Page) => page.getByRole("listbox", { name: "Forges and repos" });
-const openInbox = async (page: Page) => {
-  await forgesSidebar(page)
-    .getByRole("option", { name: /^To review/ })
-    .click();
-  await visible(forgesSidebar(page).getByRole("option", { name: /^To review/, selected: true }));
-};
-/** Focuses the split, then shows one forge repo's pull requests there. */
-const showForgeRepo = async (page: Page, split: number, repo: string) => {
-  await page.getByRole("region", { name: `Split ${split}` }).click({ position: { x: 8, y: 200 } });
-  await forgesSidebar(page)
-    .getByRole("option", { name: new RegExp(`^${repo}(\\s*\\d+)?$`) })
-    .click();
-};
 const openSettings = async (page: Page, section: string) => {
   await page.keyboard.press("Meta+Comma");
   await page.getByRole("tab", { name: section }).click();
@@ -149,7 +128,7 @@ const SHOTS: Shot[] = [
     storage: {
       "orbit.home.layout": JSON.stringify({
         version: 2,
-        cards: ["today", "mail", "tasks", "forges", "activity", "notes"].map((id) => ({
+        cards: ["today", "mail", "tasks", "activity", "notes"].map((id) => ({
           id,
           x: 0,
           y: 0,
@@ -468,117 +447,6 @@ const SHOTS: Shot[] = [
     ],
   },
   {
-    name: "forges",
-    route: { type: "module", module: "forges" },
-    storage: { "orbit.git.repo": REPO },
-    prepare: async (page) => {
-      await openInbox(page);
-      await page
-        .getByRole("listbox", { name: "Pull requests & issues" })
-        .getByText("Retry queued writes with jittered backoff")
-        .click();
-      await visible(page.getByText("Ship it once CI is green."));
-    },
-  },
-  {
-    name: "forges-review",
-    route: { type: "module", module: "forges" },
-    storage: { "orbit.git.repo": REPO },
-    prepare: async (page) => {
-      await openInbox(page);
-      await page
-        .getByRole("listbox", { name: "Pull requests & issues" })
-        .getByText("Retry queued writes with jittered backoff")
-        .click();
-      await visible(page.getByRole("tab", { name: "Conversation", selected: true }));
-      await visible(page.getByText("Ship it once CI is green."));
-      await visible(
-        page.getByRole("button", { name: /checks passed|Checks running|Checks failed/ }),
-      );
-    },
-  },
-  {
-    name: "forges-split",
-    route: { type: "module", module: "forges" },
-    split: { type: "module", module: "forges" },
-    storage: { "orbit.git.repo": REPO },
-    onDemand: true,
-    prepare: async (page) => {
-      await showForgeRepo(page, 1, "lumen-app/lumen");
-      await showForgeRepo(page, 2, "lumen-app/design-tokens");
-      await visible(page.getByRole("heading", { name: "lumen-app/design-tokens" }));
-    },
-  },
-  {
-    name: "forges-ssh",
-    route: { type: "module", module: "forges" },
-    storage: { "orbit.git.repo": "ssh://dev@devbox/srv/orbit-dayz" },
-    onDemand: true,
-    prepare: async (page) => {
-      await visible(page.getByText("Over SSH"));
-      await visible(
-        page.getByRole("region", { name: "Recent commits" }).getByRole("button").first(),
-      );
-    },
-  },
-  {
-    name: "git-items",
-    route: { type: "module", module: "forges" },
-    storage: { "orbit.git.repo": REPO },
-    onDemand: true,
-    prepare: async (page) => {
-      await openRepo(page);
-      await page
-        .getByRole("listbox", { name: "Forges and repos" })
-        .getByText("Pull requests & issues")
-        .click();
-      await visible(page.getByRole("button", { name: /^Issues/ }));
-      await visible(page.getByText("Retry queued writes with jittered backoff"));
-    },
-  },
-  {
-    name: "git",
-    route: { type: "module", module: "forges" },
-    storage: { "orbit.git.repo": REPO },
-    portfolio: "git",
-    prepare: async (page) => {
-      await openRepo(page);
-      await visible(page.getByText("isRetryable"));
-    },
-    crops: [
-      {
-        name: "diff",
-        target: (page) => page.getByRole("region", { name: "Diff" }),
-        margin: 0,
-        maxHeight: 480,
-      },
-    ],
-  },
-  {
-    name: "git-history",
-    route: { type: "module", module: "forges" },
-    storage: { "orbit.git.repo": REPO },
-    prepare: async (page) => {
-      await openRepo(page);
-      await visible(page.getByText("isRetryable"));
-      await page.getByRole("region", { name: "Forges" }).press("2");
-      await visible(page.getByText("Merge pull request #212"));
-    },
-  },
-  {
-    name: "git-history-merge",
-    onDemand: true,
-    route: { type: "module", module: "forges" },
-    storage: { "orbit.git.repo": REPO },
-    prepare: async (page) => {
-      await openRepo(page);
-      await visible(page.getByText("isRetryable"));
-      await page.getByRole("region", { name: "Forges" }).press("2");
-      await page.getByText("Merge pull request #212").dblclick();
-      await visible(page.getByRole("button", { name: "Close the diff" }));
-    },
-  },
-  {
     name: "palette",
     route: { type: "module", module: "home" },
     prepare: async (page) => {
@@ -606,9 +474,8 @@ const SHOTS: Shot[] = [
     prepare: async (page) => {
       await visible(page.getByRole("listbox", { name: "Home" }));
       await openSettings(page, "Apps");
-      await visible(page.getByRole("button", { name: /^GitHub.*accounts?/ }));
-      await page.getByRole("button", { name: /^GitHub/ }).click();
-      await visible(page.getByRole("region", { name: "GitHub" }));
+      await page.getByRole("button", { name: /^Mail.*accounts?/ }).click();
+      await visible(page.getByRole("region", { name: "Mail" }));
     },
     crops: [{ name: "dialog", target: (page) => page.getByRole("dialog"), margin: 0 }],
   },
@@ -640,20 +507,6 @@ const SHOTS: Shot[] = [
         margin: 24,
       },
     ],
-  },
-  {
-    name: "settings-forge-cli",
-    route: { type: "module", module: "home" },
-    storage: { "orbit.demo.forge-cli": "offer" },
-    full: false,
-    onDemand: true,
-    prepare: async (page) => {
-      await visible(page.getByRole("listbox", { name: "Home" }));
-      await openSettings(page, "Apps");
-      await page.getByRole("button", { name: /^GitHub/ }).click();
-      await visible(page.getByRole("button", { name: /Use GitHub CLI \(gh\)/ }));
-    },
-    crops: [{ name: "dialog", target: (page) => page.getByRole("dialog"), margin: 0 }],
   },
   {
     name: "telegram",

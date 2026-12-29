@@ -15,14 +15,16 @@ pub enum BlockKind {
     Task,
     MailThread,
     Mail,
-    /// Kept so rows of the removed agent still read (ADR 0092); never sent to the UI.
+    /// Kept so rows of removed modules still read (ADRs 0092 and 0093); never sent to the UI.
     #[cfg_attr(feature = "specta", specta(skip))]
     AgentChat,
     File,
     Person,
-    /// A forge issue (GitHub, GitLab).
+    /// As `AgentChat`: an issue of the removed Forges.
+    #[cfg_attr(feature = "specta", specta(skip))]
     Issue,
-    /// A pull request (GitHub) or merge request (GitLab).
+    /// As `AgentChat`: a pull or merge request of the removed Forges.
+    #[cfg_attr(feature = "specta", specta(skip))]
     PullRequest,
     /// As `AgentChat`: a coding session of the removed agent.
     #[cfg_attr(feature = "specta", specta(skip))]
@@ -58,9 +60,15 @@ impl BlockKind {
         }
     }
 
-    /// Kinds whose module is gone: their blocks stay stored and show nowhere (ADR 0092).
+    /// Kinds whose module is gone: their blocks stay stored and show nowhere (ADRs 0092 and 0093).
     pub fn is_removed(self) -> bool {
-        matches!(self, BlockKind::AgentChat | BlockKind::CodeSession)
+        matches!(
+            self,
+            BlockKind::AgentChat
+                | BlockKind::CodeSession
+                | BlockKind::Issue
+                | BlockKind::PullRequest
+        )
     }
 }
 

@@ -30,4 +30,5 @@ export const FR_NOTES_TASKS: Readonly<Record<string, string>> = {
   "You edited {time}": "Modifié par toi {time}",
   "Show the file in its folder": "Afficher le fichier dans son dossier",
   "Couldn't show the file.": "Impossible d'afficher le fichier.",
+  Assignees: "Assignés",
 };

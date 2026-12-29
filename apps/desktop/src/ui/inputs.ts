@@ -46,8 +46,7 @@ export const menuContent =
   "z-50 min-w-44 rounded-tile border border-border bg-elev-2 p-1 text-row shadow-menu outline-none data-[expanded]:animate-pop-in";
 export const menuItem =
   "flex h-7 cursor-default items-center gap-2 rounded-key px-2 outline-none data-[highlighted]:bg-hover";
-/** Native checkbox or radio drawn in Orbit's style (see `.orbit-check` in styles.css). */
+/** Native checkbox drawn in Orbit's style (see `.orbit-check` in styles.css). */
 export const checkbox = "orbit-check";
-export const radio = "orbit-check orbit-radio";
 /** On/off setting: a native checkbox drawn as a switch; give it `role="switch"`. */
 export const switchInput = "orbit-switch";

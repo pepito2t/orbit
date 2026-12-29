@@ -92,7 +92,7 @@ impl SqliteBlocks {
         let rows: Vec<BlockRow> = sqlx::query_as(
             "SELECT id, kind, title, created_at, updated_at, archived_at, done_at
              FROM blocks
-             WHERE archived_at IS NULL AND kind NOT IN ('mail', 'mail_thread', 'agent_chat', 'code_session', 'task')
+             WHERE archived_at IS NULL AND kind NOT IN ('mail', 'mail_thread', 'agent_chat', 'code_session', 'issue', 'pull_request', 'task')
              ORDER BY updated_at DESC, id DESC
              LIMIT ?",
         )
@@ -115,7 +115,7 @@ impl SqliteBlocks {
             "SELECT id, kind, title, created_at, updated_at, archived_at, done_at
              FROM blocks
              WHERE archived_at IS NULL AND search_title LIKE ? ESCAPE '\\'
-               AND kind NOT IN ('mail', 'mail_thread', 'agent_chat', 'code_session', 'task')
+               AND kind NOT IN ('mail', 'mail_thread', 'agent_chat', 'code_session', 'issue', 'pull_request', 'task')
                AND (? IS NULL OR kind = ?)
              ORDER BY updated_at DESC, id DESC
              LIMIT ?",
@@ -203,7 +203,7 @@ impl BlockRepository for SqliteBlocks {
                 sqlx::query_as(
                     "SELECT id, kind, title, created_at, updated_at, archived_at, done_at
                      FROM blocks
-                     WHERE archived_at IS NULL AND kind NOT IN ('agent_chat', 'code_session')
+                     WHERE archived_at IS NULL AND kind NOT IN ('agent_chat', 'code_session', 'issue', 'pull_request')
                        -- Noise mail (newsletters, receipts) stays in the Mail module.
                        AND NOT EXISTS (SELECT 1 FROM mail_threads t
                                        WHERE t.block_id = blocks.id AND t.category = 'noise')
@@ -223,7 +223,7 @@ impl BlockRepository for SqliteBlocks {
             "SELECT id, kind, title, created_at, updated_at, archived_at, done_at
              FROM blocks
              WHERE archived_at IS NULL AND search_title LIKE ? ESCAPE '\\'
-               AND kind NOT IN ('agent_chat', 'code_session')
+               AND kind NOT IN ('agent_chat', 'code_session', 'issue', 'pull_request')
                AND NOT EXISTS (SELECT 1 FROM mail_threads t
                                WHERE t.block_id = blocks.id AND t.category = 'noise')
              ORDER BY updated_at DESC, id DESC

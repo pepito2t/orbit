@@ -1,4 +1,4 @@
-export type CardId = "today" | "due" | "mail" | "forges" | "activity" | "notes";
+export type CardId = "today" | "due" | "mail" | "activity" | "notes";
 
 /** Two stacks, a narrow one and a wide one, each read top to bottom. */
 export interface HomeLayout {
@@ -14,12 +14,12 @@ const VERSION = 3;
 
 /** The designed Home: agenda and due cards on the left; mail and the feed on the right. */
 export const DEFAULT_LAYOUT: Readonly<HomeLayout> = {
-  left: ["today", "due", "forges", "notes"],
+  left: ["today", "due", "notes"],
   right: ["mail", "activity"],
-  hidden: ["forges", "notes"],
+  hidden: ["notes"],
 };
 
-/** A saved layout's retired cards (tasks, Drive, agents) are dropped like any unknown id. */
+/** A saved layout's retired cards (tasks, Drive, agents, Forges) are dropped like any unknown id. */
 const CARD_IDS = [...DEFAULT_LAYOUT.left, ...DEFAULT_LAYOUT.right];
 const isCard = (value: unknown): value is CardId => CARD_IDS.includes(value as CardId);
 

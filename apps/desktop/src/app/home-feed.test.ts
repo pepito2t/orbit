@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { FeedItem, ForgeItemView, ThreadView } from "../bindings";
-import { type FeedContext, feedDetail, feedTitle } from "./home-feed";
+import type { FeedItem, ThreadView } from "../bindings";
+import { type FeedContext, feedDetail } from "./home-feed";
 
 const item = (
   kind: FeedItem["summary"]["block"]["kind"],
@@ -29,35 +29,7 @@ const item = (
   unread: false,
 });
 
-const pull = (extra: Partial<ForgeItemView>): ForgeItemView => ({
-  block_id: "b1",
-  account_id: "gh",
-  account_login: "me",
-  host: "github.com",
-  kind: "pull_request",
-  title: "Add the dune palette",
-  repo: "lumen-app/lumen",
-  number: 482,
-  state: "open",
-  url: "",
-  author: "maya",
-  author_avatar: null,
-  involvement: "review_requested",
-  ci: null,
-  additions: null,
-  deletions: null,
-  labels: [],
-  updated_at: "",
-  in_inbox: true,
-  ...extra,
-});
-
-const none: FeedContext = { forge: new Map(), threads: new Map() };
-const withPull = (extra: Partial<ForgeItemView>): FeedContext => ({
-  forge: new Map([["b1", pull(extra)]]),
-  threads: new Map(),
-});
-
+const none: FeedContext = { threads: new Map() };
 describe("feed rows", () => {
   it("says whether a block was created or changed, then its first tag", () => {
     expect(feedDetail(item("doc", 0), none)).toBe("Doc created");
@@ -65,22 +37,10 @@ describe("feed rows", () => {
     expect(feedDetail(item("person", 30), none)).toBe("Contact updated");
   });
 
-  it("names pull requests by number and says why they are there", () => {
-    const pr = item("pull_request");
-    expect(feedTitle(pr, withPull({}))).toBe("PR #482 · Add the dune palette");
-    expect(feedTitle(pr, withPull({ kind: "issue" }))).toBe("Issue #482 · Add the dune palette");
-    expect(feedTitle(pr, none)).toBe("Pricing model");
-    expect(feedDetail(pr, withPull({}))).toBe("maya requested your review");
-    expect(feedDetail(pr, withPull({ involvement: "authored", ci: "failure" }))).toBe(
-      "Checks failed · lumen",
-    );
-    expect(feedDetail(pr, withPull({ involvement: "assigned" }))).toBe("Assigned to you · lumen");
-  });
-
   it("says who wrote a mail the inbox knows", () => {
     const thread = { id: "b1", people: ["Priya Shah"], messages: 3 } as ThreadView;
-    expect(
-      feedDetail(item("mail_thread"), { forge: new Map(), threads: new Map([["b1", thread]]) }),
-    ).toBe("Priya Shah · 3 messages");
+    expect(feedDetail(item("mail_thread"), { threads: new Map([["b1", thread]]) })).toBe(
+      "Priya Shah · 3 messages",
+    );
   });
 });

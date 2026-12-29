@@ -16,7 +16,6 @@ use tauri::{AppHandle, Manager, State};
 use crate::changes::mark_seen;
 use crate::docs::RemoteNote;
 use crate::error::CommandError;
-use crate::git::{self, RepoEntry};
 use crate::vaults::{FolderScan, VaultWatchers};
 
 /// No file watcher reaches another machine: its folders are read again this often.
@@ -30,14 +29,12 @@ const SSH_PREFIX: &str = "ssh://";
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
 pub struct RemoteFolder {
-    /// `ssh://<host><absolute path>`, the form repositories over SSH use (ADR 0043).
+    /// `ssh://<host><absolute path>` (ADR 0043).
     pub id: String,
     pub name: String,
     /// The ssh destination, `:port` included when it isn't 22.
     pub host: String,
     pub path: String,
-    /// Its Forges repository id, when the folder is in a git work tree there.
-    pub repo: Option<String>,
 }
 
 /// The key ssh offers first for a host, and whether the agent (or the macOS keychain) holds it.
@@ -67,21 +64,34 @@ fn destination(host: &str, port: Option<u16>) -> Result<String, CommandError> {
     Ok(destination)
 }
 
-fn folder_of(host: String, probed: orbit_git::RemoteFolder) -> RemoteFolder {
-    let name = probed
-        .root
+fn folder_of(host: String, path: String) -> RemoteFolder {
+    let name = path
         .rsplit('/')
         .find(|part| !part.is_empty())
         .unwrap_or("/")
         .to_owned();
     RemoteFolder {
-        id: format!("{SSH_PREFIX}{host}{}", probed.root),
+        id: format!("{SSH_PREFIX}{host}{path}"),
         name,
-        repo: probed
-            .repo_root
-            .map(|root| format!("{SSH_PREFIX}{host}{root}")),
         host,
-        path: probed.root,
+        path,
+    }
+}
+
+fn ssh_error(error: GitError) -> CommandError {
+    match error {
+        GitError::Failed { message } => CommandError::invalid(message),
+        GitError::Parse(detail) => CommandError::internal(detail),
+        GitError::SshAuth => CommandError::invalid(
+            "SSH needs a key or an agent for this host: Orbit can't type a password.",
+        ),
+        GitError::Ssh(detail) => match detail.lines().rev().find(|line| !line.trim().is_empty()) {
+            Some(line) => CommandError::invalid(format!(
+                "Couldn't reach the host over SSH. ({})",
+                line.trim().replace(['(', ')'], "")
+            )),
+            None => CommandError::invalid("Couldn't reach the host over SSH."),
+        },
     }
 }
 
@@ -93,7 +103,7 @@ fn probe_error(error: GitError) -> CommandError {
         GitError::Failed { .. } => {
             CommandError::invalid("There's no folder at this path on that host.")
         }
-        other => git::git_error(other),
+        other => ssh_error(other),
     }
 }
 
@@ -106,10 +116,10 @@ async fn probe(
     let host = destination(host, port)?;
     let home = app.path().home_dir().ok();
     tauri::async_runtime::spawn_blocking(move || {
-        let probed = orbit_git::probe_remote_folder(&host, &path).map_err(probe_error)?;
+        let root = orbit_git::probe_remote_folder(&host, &path).map_err(probe_error)?;
         let key = home.and_then(|home| key_for(&host, &home));
         Ok(RemoteProbe {
-            folder: folder_of(host, probed),
+            folder: folder_of(host, root),
             key,
         })
     })
@@ -129,7 +139,7 @@ pub async fn test_remote_folder(
     probe(&app, &host, port, path).await
 }
 
-/// Adds a folder on an SSH host; one in a git work tree also adds its repository to Forges.
+/// Adds a folder on an SSH host.
 #[tauri::command]
 #[specta::specta]
 pub async fn add_remote_folder(
@@ -149,20 +159,6 @@ pub async fn add_remote_folder(
     if let Some(vault) = mount(&store, &folder).await? {
         poll(&app, vault);
     }
-    if let Some(repo) = &folder.repo {
-        let top = repo
-            .rsplit('/')
-            .find(|part| !part.is_empty())
-            .unwrap_or("/");
-        git::remember(
-            &store,
-            RepoEntry {
-                name: format!("{top} · {}", folder.host),
-                path: repo.clone(),
-            },
-        )
-        .await?;
-    }
     Ok(folder)
 }
 
@@ -172,7 +168,7 @@ pub async fn remote_folders(store: State<'_, Store>) -> Result<Vec<RemoteFolder>
     Ok(store.setting(REMOTE_FOLDERS_SETTING).await?)
 }
 
-/// Forgets the folder; nothing on the host changes, and its repository stays in Forges.
+/// Forgets the folder; nothing on the host changes.
 #[tauri::command]
 #[specta::specta]
 pub async fn remove_remote_folder(
@@ -326,7 +322,7 @@ pub(crate) async fn read_note(note: &RemoteNote) -> Result<(i64, String), Comman
     })
     .await
     .map_err(CommandError::internal)?
-    .map_err(git::git_error)
+    .map_err(ssh_error)
     .and_then(|found| match found {
         (Some(time), Some(text)) => Ok((time, text)),
         (None, _) => Err(CommandError::NotFound),
@@ -354,7 +350,7 @@ pub(crate) async fn write_note(
     })
     .await
     .map_err(CommandError::internal)?
-    .map_err(git::git_error)?
+    .map_err(ssh_error)?
     .ok_or(CommandError::Conflict)
 }
 
@@ -416,6 +412,48 @@ fn output(command: &mut Command) -> Option<String> {
         .then(|| String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
+/// Host aliases from `~/.ssh/config`, to suggest in the remote folder form.
+#[tauri::command]
+#[specta::specta]
+pub async fn ssh_hosts(app: AppHandle) -> Result<Vec<String>, CommandError> {
+    let Ok(home) = app.path().home_dir() else {
+        return Ok(Vec::new());
+    };
+    match tokio::fs::read_to_string(home.join(".ssh").join("config")).await {
+        Ok(config) => Ok(ssh_config_hosts(&config)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
+        Err(error) => {
+            tracing::warn!(%error, "couldn't read the SSH config");
+            Ok(Vec::new())
+        }
+    }
+}
+
+/// The names of `Host` blocks, without patterns (`*`, `?`, `!`).
+// shortcut: `Include`d files are not followed; read them too if users miss their hosts.
+fn ssh_config_hosts(config: &str) -> Vec<String> {
+    let mut hosts: Vec<String> = Vec::new();
+    for line in config.lines() {
+        let line = line.split('#').next().unwrap_or_default().trim();
+        let Some((keyword, names)) = line.split_once(|c: char| c.is_whitespace() || c == '=')
+        else {
+            continue;
+        };
+        if !keyword.eq_ignore_ascii_case("host") {
+            continue;
+        }
+        for name in names
+            .trim_start_matches(|c: char| c.is_whitespace() || c == '=')
+            .split_whitespace()
+        {
+            if orbit_git::valid_host(name) && !hosts.iter().any(|known| known == name) {
+                hosts.push(name.to_owned());
+            }
+        }
+    }
+    hosts
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -445,28 +483,28 @@ mod tests {
     }
 
     #[test]
-    fn a_folder_and_its_repository_get_ssh_ids() {
-        let folder = folder_of(
-            "dev@box:2222".into(),
-            orbit_git::RemoteFolder {
-                root: "/srv/orbit-dayz/notes".into(),
-                repo_root: Some("/srv/orbit-dayz".into()),
-            },
-        );
+    fn a_folder_gets_an_ssh_id() {
+        let folder = folder_of("dev@box:2222".into(), "/srv/orbit-dayz/notes".into());
         assert_eq!(folder.id, "ssh://dev@box:2222/srv/orbit-dayz/notes");
         assert_eq!(folder.name, "notes");
-        assert_eq!(
-            folder.repo.as_deref(),
-            Some("ssh://dev@box:2222/srv/orbit-dayz")
-        );
-        let root = folder_of(
-            "box".into(),
-            orbit_git::RemoteFolder {
-                root: "/".into(),
-                repo_root: None,
-            },
-        );
+        let root = folder_of("box".into(), "/".into());
         assert_eq!((root.id.as_str(), root.name.as_str()), ("ssh://box/", "/"));
+    }
+
+    #[test]
+    fn a_folder_saved_with_its_repository_still_loads() {
+        let saved = r#"{"id":"ssh://box/srv/notes","name":"notes","host":"box","path":"/srv/notes","repo":"ssh://box/srv"}"#;
+        let folder: RemoteFolder = serde_json::from_str(saved).unwrap();
+        assert_eq!(folder, folder_of("box".into(), "/srv/notes".into()));
+    }
+
+    #[test]
+    fn ssh_config_hosts_skip_patterns_and_comments() {
+        let config = "Host devbox workstation\n  HostName 10.0.0.2\nhost=build@ci # the CI box\nHost *\nHost *.lan !bad gpu?\n# Host hidden\nMatch host x\nHost devbox\n";
+        assert_eq!(
+            ssh_config_hosts(config),
+            ["devbox", "workstation", "build@ci"]
+        );
     }
 
     #[test]

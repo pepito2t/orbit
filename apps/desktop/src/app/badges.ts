@@ -12,7 +12,6 @@ export type Badge = { value: number | null; danger: boolean };
 const STYLE_KEYS = {
   mail: "mail",
   calendar: "calendar",
-  forges: "forges",
 } as const satisfies Partial<Record<ModuleId, string>>;
 
 type BadgedModule = keyof typeof STYLE_KEYS;
@@ -25,8 +24,6 @@ export function waiting(counts: BadgeCounts, module: BadgedModule): Badge | null
     case "calendar":
       if (counts.event_soon) return { value: null, danger: false };
       return counts.invitations > 0 ? { value: counts.invitations, danger: false } : null;
-    case "forges":
-      return counts.forges > 0 ? { value: counts.forges, danger: false } : null;
   }
 }
 

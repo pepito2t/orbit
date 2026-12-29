@@ -1,10 +1,4 @@
-import {
-  commands,
-  type EventView,
-  type ForgeItemView,
-  type MailDigest,
-  type ThreadView,
-} from "../bindings";
+import { commands, type EventView, type MailDigest, type ThreadView } from "../bindings";
 import { agendaOrder, eventDay, localDay } from "./calendar";
 import { type DueCard, loadDue } from "./HomeDashboard";
 import { loadThreads } from "./mail";
@@ -43,7 +37,6 @@ export interface WeekDigest {
   calendar: CalendarDigest | null;
   tasks: DueCard[] | null;
   mail: MailGlance | null;
-  reviews: ForgeItemView[] | null;
 }
 
 const inRange = (event: EventView, range: WeekRange): boolean => {
@@ -97,20 +90,6 @@ export async function loadMailDigest(now: Date): Promise<MailGlance | null> {
   };
 }
 
-export async function loadReviews(): Promise<ForgeItemView[] | null> {
-  const [accounts, items] = await Promise.all([
-    commands.forgeAccounts(),
-    commands.forgeInbox(null),
-  ]);
-  if (accounts.length === 0) return null;
-  return items.filter(
-    (item) =>
-      item.kind === "pull_request" &&
-      item.state === "open" &&
-      item.involvement === "review_requested",
-  );
-}
-
 const settled = <T>(promise: Promise<T | null>, what: string): Promise<T | null> =>
   promise.catch((failure: unknown) => {
     console.warn(`weekly digest: ${what} failed`, failure);
@@ -124,13 +103,12 @@ export async function loadWeekDigest(now = new Date()): Promise<WeekDigest> {
     current.end.getMonth(),
     current.end.getDate() - 1,
   );
-  const [calendar, tasks, mail, reviews] = await Promise.all([
+  const [calendar, tasks, mail] = await Promise.all([
     settled(loadCalendarDigest(now), "calendar"),
     settled(loadDue(localDay(lastDay)), "tasks"),
     settled(loadMailDigest(now), "mail"),
-    settled(loadReviews(), "reviews"),
   ]);
-  return { calendar, tasks, mail, reviews };
+  return { calendar, tasks, mail };
 }
 
 export const isQuietWeek = (digest: WeekDigest): boolean =>
@@ -139,8 +117,7 @@ export const isQuietWeek = (digest: WeekDigest): boolean =>
   (digest.tasks?.length ?? 0) === 0 &&
   (digest.mail?.received ?? 0) === 0 &&
   (digest.mail?.unread ?? 0) === 0 &&
-  (digest.mail?.waiting ?? 0) === 0 &&
-  (digest.reviews?.length ?? 0) === 0;
+  (digest.mail?.waiting ?? 0) === 0;
 
 export const isEmpty = (digest: WeekDigest): boolean =>
-  !digest.calendar && !digest.tasks && !digest.mail && !digest.reviews;
+  !digest.calendar && !digest.tasks && !digest.mail;

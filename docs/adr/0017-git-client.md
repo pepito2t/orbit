@@ -1,6 +1,6 @@
 # 0017 — Local Git client
 
-- Status: accepted; stash, blame, rebase and cherry-pick removed by [0088](0088-smaller-git-client.md)
+- Status: superseded by [0093](0093-no-forges-no-git-client.md)
 - Date: 2026-12-07
 
 ## Context

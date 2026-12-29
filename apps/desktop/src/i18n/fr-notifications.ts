@@ -35,16 +35,6 @@ export const FR_NOTIFICATIONS: Readonly<Record<string, string>> = {
   "Once, when the due date has passed.": "Une fois, quand l'échéance est passée.",
   "Task reminders": "Rappels de tâches",
   "At the time set with “Remind me”.": "À l'heure choisie avec « Me le rappeler ».",
-  "Review requests": "Demandes de relecture",
-  "Someone asks for your review.": "Quelqu'un te demande une relecture.",
-  "Failing CI": "CI en échec",
-  "The checks of one of your pull requests turn red.":
-    "Les vérifications d'une de tes pull requests passent au rouge.",
-  "Someone mentions you.": "Quelqu'un te mentionne.",
-  Assignments: "Assignations",
-  "An issue or pull request is assigned to you.": "Une issue ou une pull request t'est assignée.",
-  "Merged pull requests": "Pull requests fusionnées",
-  "One of your pull requests is merged.": "Une de tes pull requests est fusionnée.",
   Updates: "Mises à jour",
   "A new version of Orbit is available.": "Une nouvelle version d'Orbit est disponible.",
   "Sync errors": "Erreurs de synchronisation",
@@ -98,8 +88,7 @@ export const FR_NOTIFICATIONS: Readonly<Record<string, string>> = {
   "Tasks due or overdue": "Tâches à échéance ou en retard",
   "Still unread": "Encore non lus",
   "Snoozed, waiting": "Reportés, en attente",
-  "Reviews asked of you": "Revues qui te sont demandées",
-  "Connect a calendar, mail, tasks or a forge to see your week here.":
-    "Connecte un calendrier, une messagerie, des tâches ou une forge pour voir ta semaine ici.",
+  "Connect a calendar, mail or tasks to see your week here.":
+    "Connecte un calendrier, une messagerie ou des tâches pour voir ta semaine ici.",
   "A quiet week: nothing to report.": "Une semaine calme : rien à signaler.",
 };

@@ -169,7 +169,7 @@ Work phase by phase. At the end of each phase: green tests, clean clippy, the ap
 
 ### Cross-cutting — Settings and MCP server (shipped in Phase 2)
 
-- Settings (`⌘,`): light / dark / system theme, reconfigurable shortcuts, Markdown vaults, Claude connection (MCP), data. Each phase adds its own section (mail accounts, calendars, forges).
+- Settings (`⌘,`): light / dark / system theme, reconfigurable shortcuts, Markdown vaults, Claude connection (MCP), data. Each phase adds its own section (mail accounts, calendars).
 - MCP server built into the binary (`--mcp --db <database>`): search, read, create and update tasks and docs (ADR 0010).
 
 ### Phase 3 — Multi-device sync
@@ -204,27 +204,15 @@ Work phase by phase. At the end of each phase: green tests, clean clippy, the ap
 ### Phase 6 — Calendar
 
 - Multi-account: Google and Microsoft accounts (OAuth) and CalDAV (Infomaniak, iCloud, Nextcloud…). Credentials and tokens in the OS keychain.
-- **Visual account switcher** in every multi-account section (Mail, Calendar, forges): avatars, "All", switch with one click or `[` / `]`.
+- **Visual account switcher** in every multi-account section (Mail, Calendar): avatars, "All", switch with one click or `[` / `]`.
 - Day / week / month views, "upcoming" agenda in the sidebar, event creation and editing, invitations (accept / decline).
 - Events = blocks: mentionable, linkable to docs, tasks and mails.
 - Reminders: OS notification before each event (default lead time adjustable, per account and per event), with a button to join the video call.
 - ✅ Criterion: a Google account and a CalDAV account displayed together; an event created in Orbit appears at the provider and vice versa.
 
-### Phase 7 — Git forges (GitHub / GitLab)
+### Phase 7 — Git forges and Git client (removed)
 
-- Multi-account and multi-instance: GitHub.com, GitHub Enterprise, GitLab.com, self-hosted GitLab. Tokens (PAT first, OAuth later) in the OS keychain.
-- Issues, PRs/MRs, reviews and pipeline statuses synced as blocks: searchable, mentionable, linkable to tasks.
-- Forge notification inbox (review requested, mention, failed pipeline) in the Home feed.
-- Actions from Orbit: comment, assign, open in the browser; "Turn into a task".
-- ✅ Criterion: two GitHub accounts and a self-hosted GitLab instance connected at the same time; a PR mentioned in a doc appears in its References with its status up to date.
-- **Local Git client, on par with GitFourchette** (same features, code written for Orbit: GitFourchette is GPL, so we take neither its code nor its look). "Repos" module, `git2`/`gix` engine on the Rust side:
-  - graph history, commit search, blame, comparison of two commits;
-  - fine-grained staging: stage / unstage / discard per file, per hunk and per line;
-  - commit (amend, sign-off), branches (create, rename, delete, track, "hide all others"), merge, rebase, cherry-pick, revert, tags, stash;
-  - guided conflict resolution, fetch / pull / push per remote;
-  - browse a commit's files, open the folder in the terminal or the editor;
-  - a commit, a branch or a file is a block: mentionable with `@`, linkable to tasks and to forge PRs.
-- ✅ Criterion (Git client): on a real repository, stage a few lines of a file, commit, rebase a branch with a conflict resolved in Orbit, push; `git log` on the command line shows the same result.
+GitHub and GitLab pull requests and issues, and a local Git client, were built, then removed (ADR 0093). Orbit still signs in with GitHub (Phase 3), and still reads note folders on another machine over SSH (ADR 0070).
 
 ### Phase 8 — AI agents (removed)
 

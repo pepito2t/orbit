@@ -208,7 +208,7 @@ export function TrelloSettings(): JSX.Element {
   );
 }
 
-/** Where cards made from Orbit (the New dialog, mail, issues) go. */
+/** Where cards made from Orbit (the New dialog, mail) go. */
 function DefaultListPicker(props: { accounts: readonly TrelloAccount[] }): JSX.Element {
   const [boards, { refetch: refetchBoards }] = createResource(trelloVersion, () =>
     commands.trelloBoards(),

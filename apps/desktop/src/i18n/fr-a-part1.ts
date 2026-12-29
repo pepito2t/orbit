@@ -19,7 +19,6 @@ export const PART1: Readonly<Record<string, string>> = {
   Calendar: "Calendrier",
   Calendars: "Calendriers",
   Hide: "Masquer",
-  Show: "Afficher",
   "Couldn't change this calendar.": "Impossible de changer ce calendrier.",
   "Synced from 7 days back to 60 ahead": "Synchronisé de J-7 à J+60",
   "Previous week": "Semaine précédente",
@@ -120,12 +119,10 @@ export const PART1: Readonly<Record<string, string>> = {
   Agent: "Agent",
   File: "Fichier",
   Person: "Personne",
-  Issue: "Issue",
-  "Pull request": "Pull request",
   Untitled: "Sans titre",
   "Couldn't load.": "Chargement impossible.",
-  "Drop it on an area that accepts it (mail, doc, vaults, repos).":
-    "Dépose-le sur une zone qui l'accepte (mail, doc, coffres, dépôts).",
+  "Drop it on an area that accepts it (mail, doc, vaults).":
+    "Dépose-le sur une zone qui l'accepte (mail, doc, coffres).",
   "Couldn't load this block.": "Impossible de charger ce block.",
   Block: "Block",
   "This block no longer exists.": "Ce block n'existe plus.",

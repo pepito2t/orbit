@@ -6,7 +6,7 @@ import { smallButton } from "../ui/inputs";
 export interface ImageOptions {
   /** Turns an `attachments/…` link into something an `<img>` can show (a data URL). */
   resolveFile: ((link: string) => Promise<string>) | null;
-  /** Web images this renderer may load without a click (a forge's own uploads); others wait for one. */
+  /** Web images this renderer may load without a click (Trello's own uploads); others wait for one. */
   trustedImage: (src: string) => boolean;
 }
 

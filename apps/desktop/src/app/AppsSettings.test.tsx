@@ -9,12 +9,11 @@ afterEach(() => {
   setOpenedApp(null);
 });
 
-function mockApps(gitlabClient = false): void {
+function mockApps(): void {
   mockIPC((command) => {
-    if (command === "gitlab_client_configured") return gitlabClient;
     if (command === "google_client_settings")
       return { client_id: "", has_secret: false, builtin: true };
-    if (["mail_accounts", "calendar_accounts", "forge_accounts"].includes(command)) return [];
+    if (["mail_accounts", "calendar_accounts"].includes(command)) return [];
     return null;
   });
 }
@@ -24,20 +23,20 @@ describe("AppsSettings list", () => {
     mockApps();
     render(() => <AppsSettings />);
     fireEvent.input(screen.getByRole("searchbox", { name: "Search services" }), {
-      target: { value: "git" },
+      target: { value: "tel" },
     });
     expect(screen.queryByRole("button", { name: /^Mail/ })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: /^GitLab/ }));
-    expect(await screen.findByRole("region", { name: "GitLab" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /^Telegram/ }));
+    expect(await screen.findByRole("region", { name: "Telegram" })).toBeTruthy();
   });
 
   it("swaps the panel when another app is picked", async () => {
     mockApps();
-    setOpenedApp("github");
+    setOpenedApp("mail");
     render(() => <AppsSettings />);
-    await screen.findByRole("button", { name: "Add account" });
+    await screen.findByRole("heading", { name: "Add an account" });
     fireEvent.click(screen.getByRole("button", { name: /^Trello/ }));
     expect(await screen.findByText(/Your Trello boards on the Tasks kanban\. Orbit/)).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Add account" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Add an account" })).toBeNull();
   });
 });

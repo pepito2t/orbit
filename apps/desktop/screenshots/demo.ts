@@ -6,24 +6,15 @@ import type {
   Block_Serialize,
   BlockKind,
   BlockSummary_Serialize,
-  BranchView_Serialize,
   CalendarAccountView_Serialize,
   CalendarView_Serialize,
-  CommitView,
   Contributor_Serialize,
-  DiffView_Serialize,
   EventView_Serialize,
   FeedItem_Serialize,
-  FileView_Serialize,
-  ForgeAccountView_Serialize,
-  ForgeItemView_Serialize,
   InviteView_Serialize,
-  ItemDetailView_Serialize,
-  JobView_Serialize,
   KanbanBoard_Serialize,
   KanbanCard_Serialize,
   KanbanCardDetail_Serialize,
-  LineView,
   MailAccountView_Serialize,
   Mailbox,
   MailFolderView_Serialize,
@@ -34,10 +25,6 @@ import type {
   NotificationSettings_Serialize,
   OrbitUser_Serialize,
   Priority,
-  PullReviewView_Serialize,
-  RefsView_Serialize,
-  RepoEntry,
-  StatusView_Serialize,
   SyncStatus_Serialize,
   Tag,
   TaskStatus,
@@ -919,665 +906,6 @@ const EVENTS: EventView_Serialize[] = [
   },
 ];
 
-const REPO = "/Users/alex/Code/lumen";
-const REPOS: RepoEntry[] = [
-  { path: REPO, name: "lumen" },
-  { path: "/Users/alex/Code/lumen-docs", name: "lumen-docs" },
-  { path: "/Users/alex/Code/design-tokens", name: "design-tokens" },
-  { path: "ssh://dev@devbox/srv/orbit-dayz", name: "orbit-dayz · devbox" },
-];
-
-const STATUS: StatusView_Serialize = {
-  branch: "feat/offline-sync",
-  upstream: "origin/feat/offline-sync",
-  ahead: 2,
-  behind: 0,
-  operation: null,
-  files: [
-    {
-      path: "src/sync/queue.ts",
-      original: null,
-      staged: "modified",
-      unstaged: null,
-      untracked: false,
-      conflicted: false,
-    },
-    {
-      path: "src/sync/conflicts.ts",
-      original: null,
-      staged: null,
-      unstaged: "modified",
-      untracked: false,
-      conflicted: false,
-    },
-    {
-      path: "src/sync/conflicts.test.ts",
-      original: null,
-      staged: null,
-      unstaged: null,
-      untracked: true,
-      conflicted: false,
-    },
-    {
-      path: "docs/offline.md",
-      original: null,
-      staged: null,
-      unstaged: "modified",
-      untracked: false,
-      conflicted: false,
-    },
-  ] satisfies FileView_Serialize[],
-};
-
-/** Diff lines with their running line counters, from where the hunk starts on each side. */
-const numbered = (
-  oldStart: number,
-  newStart: number,
-  lines: { kind: string; text: string }[],
-): LineView[] => {
-  let [oldLine, newLine] = [oldStart, newStart];
-  return lines.map((line) => {
-    const view = { ...line, old_line: oldLine, new_line: newLine };
-    if (line.kind !== "added") oldLine += 1;
-    if (line.kind !== "removed") newLine += 1;
-    return view;
-  });
-};
-
-const QUEUE_DIFF: DiffView_Serialize = {
-  path: "src/sync/queue.ts",
-  old_path: null,
-  binary: false,
-  hunks: [
-    {
-      range: "-18,14 +18,24",
-      section: "export class SyncQueue {",
-      signature: "demo-1",
-      lines: numbered(18, 18, [
-        { kind: "context", text: "  async flush(): Promise<void> {" },
-        { kind: "removed", text: "    const batch = await this.store.pending(BATCH_SIZE);" },
-        { kind: "added", text: "    const batch = await this.store.pending(this.batchSize);" },
-        { kind: "context", text: "    if (batch.length === 0) return;" },
-        { kind: "removed", text: "    await this.client.push(batch);" },
-        { kind: "removed", text: "    await this.store.markSent(batch);" },
-        { kind: "added", text: "    try {" },
-        { kind: "added", text: "      await this.client.push(batch);" },
-        { kind: "added", text: "      await this.store.markSent(batch);" },
-        { kind: "added", text: "      this.attempts = 0;" },
-        { kind: "added", text: "    } catch (error) {" },
-        { kind: "added", text: "      if (!isRetryable(error)) throw error;" },
-        { kind: "added", text: "      this.attempts += 1;" },
-        { kind: "added", text: "      this.schedule(backoff(this.attempts));" },
-        { kind: "added", text: "    }" },
-        { kind: "context", text: "  }" },
-        { kind: "context", text: "" },
-        { kind: "context", text: "  private schedule(delayMs: number): void {" },
-        { kind: "removed", text: "    setTimeout(() => this.flush(), 1000);" },
-        { kind: "added", text: "    clearTimeout(this.timer);" },
-        { kind: "added", text: "    this.timer = setTimeout(() => void this.flush(), delayMs);" },
-        { kind: "context", text: "  }" },
-      ]),
-    },
-    {
-      range: "-61,6 +71,11",
-      section: "",
-      signature: "demo-2",
-      lines: numbered(61, 71, [
-        { kind: "context", text: "" },
-        { kind: "added", text: "/** 1 s, 2 s, 4 s… capped at one minute, with jitter. */" },
-        { kind: "added", text: "export function backoff(attempt: number): number {" },
-        { kind: "added", text: "  const base = Math.min(60_000, 1000 * 2 ** (attempt - 1));" },
-        { kind: "added", text: "  return base / 2 + Math.random() * (base / 2);" },
-        { kind: "added", text: "}" },
-      ]),
-    },
-  ],
-};
-
-const plainDiff = (path: string, lines: string[]): DiffView_Serialize => ({
-  path,
-  old_path: null,
-  binary: false,
-  hunks: [
-    {
-      range: `-1,${lines.length} +1,${lines.length + 1}`,
-      section: "",
-      signature: `demo-${path}`,
-      lines: numbered(1, 1, [
-        ...lines.map((text) => ({ kind: "context", text })),
-        { kind: "added", text: "// Last writer wins, the other title is kept in history." },
-      ]),
-    },
-  ],
-});
-
-interface RawCommit {
-  short: string;
-  author: string;
-  hoursAgo: number;
-  subject: string;
-  parents: string[];
-  refs?: string[];
-}
-
-const RAW_COMMITS: RawCommit[] = [
-  {
-    short: "a41c9e2",
-    author: "Alex Morgan",
-    hoursAgo: 1,
-    subject: "Retry failed pushes with exponential backoff",
-    parents: ["9be03f1"],
-    refs: ["feat/offline-sync", "origin/feat/offline-sync"],
-  },
-  {
-    short: "9be03f1",
-    author: "Alex Morgan",
-    hoursAgo: 4,
-    subject: "Queue edits while offline",
-    parents: ["5d2a7c0"],
-  },
-  {
-    short: "e7f31b8",
-    author: "Priya Shah",
-    hoursAgo: 6,
-    subject: "Bump version to 2.0.0-beta.3",
-    parents: ["c19d4a5"],
-    refs: ["main", "origin/main", "v2.0.0-beta.3"],
-  },
-  {
-    short: "5d2a7c0",
-    author: "Alex Morgan",
-    hoursAgo: 22,
-    subject: "Persist the sync queue in SQLite",
-    parents: ["c19d4a5"],
-  },
-  {
-    short: "c19d4a5",
-    author: "Daniel Okafor",
-    hoursAgo: 26,
-    subject: "Merge pull request #212 from fix/rename-conflict",
-    parents: ["0a8e6d3", "f3b7c21"],
-  },
-  {
-    short: "f3b7c21",
-    author: "Sofia Alvarez",
-    hoursAgo: 30,
-    subject: "Resolve rename conflicts by last writer",
-    parents: ["7c5e0b9"],
-    refs: ["fix/rename-conflict"],
-  },
-  {
-    short: "0a8e6d3",
-    author: "Mei Lin",
-    hoursAgo: 33,
-    subject: "Update onboarding copy",
-    parents: ["7c5e0b9"],
-  },
-  {
-    short: "7c5e0b9",
-    author: "Priya Shah",
-    hoursAgo: 48,
-    subject: "Add a flag for pricing page experiments",
-    parents: ["2e9f4d6"],
-  },
-  {
-    short: "2e9f4d6",
-    author: "Daniel Okafor",
-    hoursAgo: 70,
-    subject: "Index search in the background",
-    parents: ["b8a1c3e"],
-  },
-  {
-    short: "b8a1c3e",
-    author: "Priya Shah",
-    hoursAgo: 96,
-    subject: "Release 1.9.2",
-    parents: ["6f0d2b7"],
-    refs: ["v1.9.2"],
-  },
-  {
-    short: "6f0d2b7",
-    author: "Sofia Alvarez",
-    hoursAgo: 120,
-    subject: "Fix a crash when a calendar has no color",
-    parents: ["1c4e8a9"],
-  },
-  {
-    short: "1c4e8a9",
-    author: "Mei Lin",
-    hoursAgo: 150,
-    subject: "Docs: self-hosting guide",
-    parents: ["d2b6f40"],
-  },
-  {
-    short: "d2b6f40",
-    author: "Alex Morgan",
-    hoursAgo: 190,
-    subject: "Spike: offline mode",
-    parents: [],
-  },
-];
-
-/** Lanes for the history graph, newest first, as the backend computes them. */
-function layoutGraph(raw: RawCommit[]): CommitView[] {
-  let lanes: (string | null)[] = [];
-  const free = (list: (string | null)[]) => {
-    const index = list.indexOf(null);
-    return index === -1 ? list.length : index;
-  };
-  const rows = raw.map((commit) => {
-    let column = lanes.indexOf(commit.short);
-    if (column === -1) column = free(lanes);
-    const above: [number, number][] = [];
-    lanes.forEach((expected, lane) => {
-      if (expected === null) return;
-      above.push([lane, expected === commit.short ? column : lane]);
-    });
-    const next = lanes.map((expected) => (expected === commit.short ? null : expected));
-    const below: [number, number][] = [];
-    const assigned = new Set<number>();
-    commit.parents.forEach((parent, index) => {
-      const existing = next.indexOf(parent);
-      if (existing !== -1) {
-        below.push([column, existing]);
-        return;
-      }
-      const lane = index === 0 && next[column] == null ? column : free(next);
-      next[lane] = parent;
-      assigned.add(lane);
-      below.push([column, lane]);
-    });
-    next.forEach((expected, lane) => {
-      if (expected !== null && !assigned.has(lane)) below.push([lane, lane]);
-    });
-    while (next.length > 0 && next.at(-1) === null) next.pop();
-    lanes = next;
-    return { commit, column, above, below };
-  });
-  const width = Math.max(
-    1,
-    ...rows.flatMap((row) => [row.column + 1, ...row.below.map(([, to]) => to + 1)]),
-  );
-  return rows.map(({ commit, column, above, below }) => ({
-    id: `${commit.short}${"0".repeat(33)}`,
-    short: commit.short,
-    parents: commit.parents.map((parent) => `${parent}${"0".repeat(33)}`),
-    author: commit.author,
-    at: Math.round((NOW - commit.hoursAgo * 3_600_000) / 1000),
-    subject: commit.subject,
-    refs: commit.refs ?? [],
-    column,
-    above,
-    below,
-    width,
-  }));
-}
-
-const COMMITS = layoutGraph(RAW_COMMITS);
-
-const branch = (
-  name: string,
-  commit: string,
-  options: Partial<BranchView_Serialize> = {},
-): BranchView_Serialize => ({
-  name,
-  current: false,
-  remote: false,
-  upstream: null,
-  commit: `${commit}${"0".repeat(33)}`,
-  ahead: 0,
-  ...options,
-});
-
-const REFS: RefsView_Serialize = {
-  branches: [
-    branch("feat/offline-sync", "a41c9e2", {
-      current: true,
-      upstream: "origin/feat/offline-sync",
-      ahead: 2,
-    }),
-    branch("main", "e7f31b8", { upstream: "origin/main" }),
-    branch("fix/rename-conflict", "f3b7c21", { upstream: "origin/fix/rename-conflict", ahead: 1 }),
-    branch("origin/feat/offline-sync", "a41c9e2", { remote: true }),
-    branch("origin/main", "e7f31b8", { remote: true }),
-  ],
-  remotes: ["origin"],
-  remote_urls: [{ name: "origin", url: "git@github.com:lumen-app/lumen.git" }],
-  forge_repos: ["lumen-app/lumen"],
-  tags: [
-    { name: "v2.0.0-beta.3", commit: `e7f31b8${"0".repeat(33)}`, message: "Beta 3" },
-    { name: "v1.9.2", commit: `b8a1c3e${"0".repeat(33)}`, message: "" },
-  ],
-  fetched_at: Math.round(NOW / 1000) - 120,
-};
-
-const FORGE_ACCOUNTS: ForgeAccountView_Serialize[] = [
-  {
-    id: "forge-gh",
-    kind: "github",
-    host: "github.com",
-    login: "alex-morgan",
-    name: ME.name,
-    avatar: null,
-    last_sync_at: ago(4),
-    last_error: null,
-    reconnect: false,
-    from_cli: false,
-  },
-  {
-    id: "forge-studio",
-    kind: "github",
-    host: "github.com",
-    login: "lumen-studio",
-    name: "Lumen Studio",
-    avatar: null,
-    last_sync_at: ago(4),
-    last_error: null,
-    reconnect: false,
-    from_cli: true,
-  },
-];
-
-const forgeItem = (
-  number: number,
-  repo: string,
-  title: string,
-  options: Partial<ForgeItemView_Serialize> = {},
-): ForgeItemView_Serialize => ({
-  block_id: `forge-${repo}-${number}`,
-  account_id: "forge-gh",
-  account_login: "alex-morgan",
-  host: "github.com",
-  kind: "pull_request",
-  title,
-  repo,
-  number,
-  state: "open",
-  url: `https://github.com/${repo}/pull/${number}`,
-  author: "sam-lee",
-  author_avatar: null,
-  involvement: "review_requested",
-  ci: "success",
-  labels: [],
-  updated_at: ago(35),
-  additions: null,
-  deletions: null,
-  in_inbox: true,
-  ...options,
-});
-
-const FORGE_INBOX: ForgeItemView_Serialize[] = [
-  forgeItem(214, "lumen-app/lumen", "Retry queued writes with jittered backoff", {
-    labels: ["sync", "offline"],
-    ci: "pending",
-    additions: 142,
-    deletions: 37,
-    updated_at: ago(12),
-  }),
-  forgeItem(41, "lumen-app/design-tokens", "Add the dune palette and amber accent", {
-    account_id: "forge-studio",
-    account_login: "lumen-studio",
-    author: "noor-haddad",
-    additions: 38,
-    deletions: 12,
-    updated_at: ago(140),
-  }),
-  forgeItem(88, "lumen-app/site", "Pricing copy: three tiers, one ladder", {
-    author: "sofia-ortiz",
-    ci: "pending",
-    additions: 54,
-    deletions: 31,
-    updated_at: ago(60 * 3),
-  }),
-  forgeItem(211, "lumen-app/lumen", "Fix sync conflict on rename", {
-    author: "priya-raman",
-    ci: "failure",
-    additions: 88,
-    deletions: 20,
-    updated_at: ago(60 * 22),
-  }),
-  forgeItem(208, "lumen-app/lumen", "Settings: keyboard shortcut editor", {
-    author: "noor-haddad",
-    additions: 240,
-    deletions: 18,
-    updated_at: ago(60 * 27),
-  }),
-  forgeItem(97, "lumen-app/site", "Docs: offline mode FAQ", {
-    author: "maya-chen",
-    additions: 64,
-    deletions: 2,
-    updated_at: ago(60 * 72),
-  }),
-  forgeItem(209, "lumen-app/lumen", "Keep both versions when a renamed file conflicts", {
-    involvement: "assigned",
-    kind: "issue",
-    ci: null,
-    url: "https://github.com/lumen-app/lumen/issues/209",
-    author: "jordan-kim",
-    labels: ["bug"],
-    updated_at: ago(60 * 5),
-  }),
-  forgeItem(212, "lumen-app/lumen", "Offline sync: local queue and replay", {
-    involvement: "authored",
-    author: "alex-morgan",
-    state: "draft",
-    additions: 610,
-    deletions: 4,
-    updated_at: ago(60 * 26),
-  }),
-  forgeItem(18, "lumen-app/lumen-docs", "Document the 2.0 pricing tiers", {
-    involvement: "authored",
-    account_id: "forge-studio",
-    account_login: "lumen-studio",
-    author: "alex-morgan",
-    ci: "failure",
-    additions: 21,
-    deletions: 9,
-    updated_at: ago(60 * 30),
-  }),
-  forgeItem(205, "lumen-app/lumen", "Calendar view drops all-day events after DST", {
-    involvement: "mentioned",
-    kind: "issue",
-    ci: null,
-    url: "https://github.com/lumen-app/lumen/issues/205",
-    author: "camille-roy",
-    updated_at: ago(60 * 50),
-  }),
-];
-
-/** Pull requests waiting for a review, as the feed shows their blocks. */
-const FORGE_FEED: FeedItem_Serialize[] = FORGE_INBOX.filter(
-  (item) => item.involvement === "review_requested",
-)
-  .slice(0, 2)
-  .map((item) => ({
-    summary: {
-      block: {
-        id: item.block_id,
-        kind: "pull_request",
-        title: item.title,
-        created_at: item.updated_at,
-        updated_at: item.updated_at,
-        archived_at: null,
-        done_at: null,
-      },
-      status: null,
-      priority: null,
-      due: null,
-      remind_at: null,
-      tags: [],
-      assignees: [],
-      favorite: false,
-      in_vault: false,
-    },
-    unread: true,
-  }));
-
-/** The pull request opened in the README shot: its description, reviews and checks. */
-const ITEM_DETAIL: ItemDetailView_Serialize = {
-  title: "Retry queued writes with jittered backoff",
-  state: "open",
-  url: "https://github.com/lumen-app/lumen/pull/214",
-  author: { login: "sam-lee", avatar: null },
-  body: [
-    "Queued writes retried on a fixed 5 s timer: after an outage, every device hit the API at once.",
-    "",
-    "## What changes",
-    "",
-    "- Retries back off exponentially, from **1 s** up to **5 min**, with full jitter.",
-    "- A success resets the timer; a non-retryable error drops the write and tells the user.",
-    "- The delay lives in `sync/backoff.ts`, covered by `backoff.test.ts`.",
-    "",
-    "- [x] Unit tests for the delay curve",
-    "- [x] Replay after reconnecting",
-    "- [ ] Field test on a flaky network",
-    "",
-    "Closes #198.",
-  ].join("\n"),
-  created_at: ago(60 * 28),
-  updated_at: ago(12),
-  labels: ["sync", "offline"],
-  assignees: [{ login: "sam-lee", avatar: null }],
-  reviewers: [
-    { person: { login: "noor-haddad", avatar: null }, state: "approved" },
-    { person: { login: "alex-morgan", avatar: null }, state: "requested" },
-  ],
-  milestone: "2.0",
-  source_branch: "feat/jittered-backoff",
-  target_branch: "main",
-  commits: 4,
-  changed_files: 2,
-  timeline: [
-    {
-      author: { login: "jordan-kim", avatar: null },
-      body: "Does the jitter keep **two** devices of the same account apart too? They share a queue.",
-      created_at: ago(60 * 20),
-      review: null,
-      path: null,
-      diff_hunk: null,
-    },
-    {
-      author: { login: "sam-lee", avatar: null },
-      body: "Yes: each device draws its own delay, so they drift apart after the first retry.",
-      created_at: ago(60 * 19),
-      review: null,
-      path: null,
-      diff_hunk: null,
-    },
-    {
-      author: { login: "noor-haddad", avatar: null },
-      body: "Push and mark-sent now fail together, so a failed mark retries the whole batch. Good.",
-      created_at: ago(50),
-      review: null,
-      path: QUEUE_DIFF.path,
-      diff_hunk: [
-        "@@ -18,14 +18,24 @@ export class SyncQueue {",
-        "   async flush(): Promise<void> {",
-        "-    const batch = await this.store.pending(BATCH_SIZE);",
-        "+    const batch = await this.store.pending(this.batchSize);",
-        "     if (batch.length === 0) return;",
-        "-    await this.client.push(batch);",
-        "-    await this.store.markSent(batch);",
-        "+    try {",
-        "+      await this.client.push(batch);",
-      ].join("\n"),
-    },
-    {
-      author: { login: "noor-haddad", avatar: null },
-      body: "Clear and well tested. Ship it once CI is green.",
-      created_at: ago(40),
-      review: "approved",
-      path: null,
-      diff_hunk: null,
-    },
-  ],
-};
-
-/** A function: `seconds` is declared further down. */
-const itemChecks = (): JobView_Serialize[] =>
-  (
-    [
-      ["build", "success", seconds(14), seconds(11)],
-      ["lint", "success", seconds(14), seconds(13)],
-      ["test (macos)", "running", seconds(9), null],
-      ["test (windows)", "pending", null, null],
-    ] as const
-  ).map(([name, status, started_at, finished_at], index) => ({
-    id: index + 1,
-    name,
-    stage: null,
-    status,
-    started_at,
-    finished_at,
-    url: `https://github.com/lumen-app/lumen/runs/${index + 1}`,
-  }));
-
-/** The pull request under review in the README shot: two files and a thread. */
-const PULL_REVIEW: PullReviewView_Serialize = {
-  refs: { base: "9c1e4a7", start: "9c1e4a7", head: "4f2b8d0" },
-  files: [
-    {
-      path: QUEUE_DIFF.path,
-      old_path: null,
-      status: "modified",
-      additions: 17,
-      deletions: 4,
-      diff: QUEUE_DIFF,
-    },
-    {
-      path: "src/sync/backoff.test.ts",
-      old_path: null,
-      status: "added",
-      additions: 6,
-      deletions: 0,
-      diff: {
-        path: "src/sync/backoff.test.ts",
-        old_path: null,
-        binary: false,
-        hunks: [
-          {
-            range: "-0,0 +1,6",
-            section: "",
-            signature: "demo-review",
-            lines: numbered(0, 1, [
-              { kind: "added", text: 'import { backoff } from "./queue";' },
-              { kind: "added", text: "" },
-              { kind: "added", text: 'test("caps the wait at one minute", () => {' },
-              { kind: "added", text: "  expect(backoff(20)).toBeLessThanOrEqual(60_000);" },
-              { kind: "added", text: "  expect(backoff(20)).toBeGreaterThanOrEqual(30_000);" },
-              { kind: "added", text: "});" },
-            ]),
-          },
-        ],
-      },
-    },
-  ],
-  threads: [
-    {
-      id: "demo-thread",
-      reply_to: "1",
-      path: QUEUE_DIFF.path,
-      side: "new",
-      line: 28,
-      start_line: null,
-      resolved: false,
-      can_resolve: true,
-      comments: [
-        {
-          author: "noor-haddad",
-          body: "Should a non-retryable error still reset the timer?",
-          created_at: ago(45),
-        },
-        {
-          author: "alex-morgan",
-          body: "It throws before scheduling, so the old timer just runs out.",
-          created_at: ago(30),
-        },
-      ],
-    },
-  ],
-};
-
 const VAULTS: Vault[] = [
   { id: "vault-notes", path: "/Users/alex/Notes", name: "Notes", notes: false },
 ];
@@ -1627,7 +955,6 @@ const NOTIFICATION_SETTINGS: NotificationSettings_Serialize = {
     mail: "number",
     calendar: "number",
     tasks: "number",
-    forges: "number",
   },
   summary_hour: 9,
   paused_until: null,
@@ -1645,7 +972,6 @@ const BADGE_COUNTS: BadgeCounts = {
   mail: 2,
   event_soon: false,
   invitations: 1,
-  forges: 2,
 };
 
 const SYNC_STATUS: SyncStatus_Serialize = {
@@ -1986,7 +1312,6 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
   storage_usage: () => [
     { service: "mail", data_bytes: 2_100_000_000, cache_bytes: 38_000_000 },
     { service: "calendar", data_bytes: 24_000_000, cache_bytes: 0 },
-    { service: "forges", data_bytes: 61_000_000, cache_bytes: 0 },
     { service: "telegram", data_bytes: 0, cache_bytes: 412_000_000 },
     { service: "whatsapp", data_bytes: 96_000_000, cache_bytes: 188_000_000 },
     { service: "workspace", data_bytes: 140_000_000, cache_bytes: 0 },
@@ -2044,7 +1369,6 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
         args.read === "unread" ? entry.unread : args.read === "read" ? !entry.unread : true,
       )
       .map((entry) => ({ summary: summaryOf(entry), unread: entry.unread }))
-      .concat(kinds.length === 0 || kinds.includes("pull_request") ? FORGE_FEED : [])
       .sort((a, b) => b.summary.block.updated_at.localeCompare(a.summary.block.updated_at));
   },
   get_doc: (args) => ({
@@ -2074,7 +1398,6 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
       name: "orbit-dayz",
       host: "dev@lumen-server:2222",
       path: "/srv/orbit-dayz",
-      repo: "ssh://dev@lumen-server:2222/srv/orbit-dayz",
     },
     key: { path: "~/.ssh/id_ed25519", loaded: true },
   }),
@@ -2084,7 +1407,6 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
       name: "orbit-dayz",
       host: "dev@lumen-server:2222",
       path: "/srv/orbit-dayz",
-      repo: "ssh://dev@lumen-server:2222/srv/orbit-dayz",
     },
   ],
   vault_trees: () =>
@@ -2105,7 +1427,6 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
   move_note_entry: () => null,
   trash_note_entry: () => null,
   open_plain_file: () => null,
-  forge_pipelines: () => [],
   notes_folder: () => "/Users/alex/Documents/Orbit",
   move_notes_folder: () => null,
   notes_folder_available: () => true,
@@ -2204,61 +1525,6 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
 
   pick_files: () => [],
   pick_photos: () => [],
-
-  forge_accounts: () => FORGE_ACCOUNTS,
-  forge_account_repos: () => [
-    { repo: "lumen/site", followed: true },
-    { repo: "orbit/orbit", followed: true },
-    { repo: "lumen/api", followed: false },
-  ],
-  set_forge_repo_followed: () => null,
-  forge_inbox: (args) =>
-    FORGE_INBOX.filter((item) => !args.account || item.account_id === args.account),
-  forge_repo_items: () => FORGE_INBOX.filter((item) => item.repo === "lumen-app/lumen"),
-  keep_forge_item: (args) =>
-    FORGE_INBOX.find((item) => item.kind === args.kind && item.number === args.number)?.block_id,
-  forge_merge_options: () => ({
-    methods: ["squash", "merge"],
-    head: "9f2c1a",
-    delete_branch: true,
-    checking: false,
-    blocked: null,
-    warning: null,
-  }),
-  forge_item: (args) => FORGE_INBOX.find((item) => item.block_id === args.id) ?? null,
-  forge_review: () => structuredClone(PULL_REVIEW),
-  forge_item_detail: () => structuredClone(ITEM_DETAIL),
-  forge_item_checks: () => itemChecks(),
-  forge_review_reply: () => null,
-  forge_review_resolve: () => null,
-  forge_review_verdict: () => null,
-  forge_rerun_ci: () => 1,
-  forge_review_submit: () => ({ sent: 0, summary_sent: true, error: null }),
-
-  git_repos: () => REPOS,
-  git_status: () => STATUS,
-  git_diff: (args) =>
-    args.file === QUEUE_DIFF.path
-      ? QUEUE_DIFF
-      : plainDiff(String(args.file), [
-          "export function resolveRename(local, remote) {",
-          "  return remote;",
-          "}",
-        ]),
-  git_line_counts: (args) =>
-    args.staged
-      ? [{ path: "src/sync/queue.ts", added: 17, removed: 4 }]
-      : [
-          { path: "src/sync/conflicts.ts", added: 12, removed: 5 },
-          { path: "docs/offline.md", added: 8, removed: 2 },
-        ],
-  git_log: () => COMMITS,
-  git_search: (args) =>
-    COMMITS.filter((commit) =>
-      commit.subject.toLowerCase().includes(String(args.query).toLowerCase()),
-    ),
-  git_commit_diff: () => [QUEUE_DIFF],
-  git_refs: () => REFS,
 
   pick_meeting_notes_folder: () => null,
   calendar_event: (args) => EVENTS.find((entry) => entry.id === args.id) ?? null,
@@ -2405,12 +1671,6 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
   sync_status: () => SYNC_STATUS,
   upload_workspace_to_account: () => null,
   github_client_configured: () => true,
-  gitlab_client_configured: () => true,
-  forge_cli_account: (args) =>
-    localStorage.getItem("orbit.demo.forge-cli") === "offer" &&
-    (args as { kind: string }).kind === "github"
-      ? { kind: "github", host: "github.com", login: "alex-oss" }
-      : null,
 };
 
 const trelloConnected = (): boolean => localStorage.getItem("orbit.demo.trello") !== "disconnected";

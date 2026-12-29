@@ -1,6 +1,6 @@
 # 0043. Git repositories on another machine, over SSH
 
-Date: 2026-12-10 · Status: accepted
+Date: 2026-12-10 · Status: superseded by [0093](0093-no-forges-no-git-client.md); its SSH rules still hold for note folders (0069, 0070)
 
 ## Context
 

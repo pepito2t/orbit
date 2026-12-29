@@ -4,8 +4,6 @@ export const FR_PALETTE: Readonly<Record<string, string>> = {
   Code: "Code",
   Documents: "Documents",
   People: "Personnes",
-  Issues: "Issues",
-  "Pull requests": "Pull requests",
   esc: "échap",
   navigate: "naviguer",
   open: "ouvrir",
@@ -15,7 +13,6 @@ export const FR_PALETTE: Readonly<Record<string, string>> = {
     "Le redémarrage prend quelques secondes. Rien n'est perdu.",
   All: "Tout",
   "Filter results": "Filtrer les résultats",
-  PRs: "PR",
   "More actions": "Plus d'actions",
   "{count} messages": "{count} messages",
 };

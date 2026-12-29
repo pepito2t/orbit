@@ -18,30 +18,10 @@ pub struct BadgeCounts {
     pub event_soon: bool,
     /// Invitations still waiting for an answer.
     pub invitations: u32,
-    /// Review requests and the user's pull requests whose CI fails.
-    pub forges: u32,
 }
 
 fn millis(at: OffsetDateTime) -> i64 {
     (at.unix_timestamp_nanos() / 1_000_000) as i64
-}
-
-async fn forge_count(store: &Store) -> Result<u32, CommandError> {
-    let waiting = store
-        .forge()
-        .inbox(None)
-        .await?
-        .into_iter()
-        .filter(|stored| {
-            let item = &stored.item;
-            let open = item.state == "open" || item.state == "draft";
-            open && (item.involvement == "review_requested"
-                || item.kind == "pull_request"
-                    && item.involvement == "authored"
-                    && item.ci.as_deref() == Some("failure"))
-        })
-        .count();
-    Ok(u32::try_from(waiting).unwrap_or(u32::MAX))
 }
 
 #[tauri::command]
@@ -63,6 +43,5 @@ pub async fn badge_counts(store: State<'_, Store>) -> Result<BadgeCounts, Comman
                 .len(),
         )
         .unwrap_or(u32::MAX),
-        forges: forge_count(&store).await?,
     })
 }

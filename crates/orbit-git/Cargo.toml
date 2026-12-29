@@ -1,6 +1,6 @@
 [package]
 name = "orbit-git"
-description = "Git through the git command, locally or over SSH: status, history, diffs, staging by hunk or line, commits, branches, tags, merge, revert."
+description = "Folders on an SSH host, read and written through the user's own ssh command."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

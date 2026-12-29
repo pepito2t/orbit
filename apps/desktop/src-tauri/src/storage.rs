@@ -17,18 +17,16 @@ use crate::settings_file::SettingsFile;
 pub enum StorageService {
     Mail,
     Calendar,
-    Forges,
     Telegram,
     #[serde(rename = "whatsapp")]
     WhatsApp,
-    /// Docs, tasks, search and everything else, with what the removed agent left (ADR 0092).
+    /// Docs, tasks, search and everything else, with what removed modules left (ADRs 0092 and 0093).
     Workspace,
 }
 
-const SERVICES: [StorageService; 6] = [
+const SERVICES: [StorageService; 5] = [
     StorageService::Mail,
     StorageService::Calendar,
-    StorageService::Forges,
     StorageService::Telegram,
     StorageService::WhatsApp,
     StorageService::Workspace,
@@ -45,7 +43,6 @@ impl StorageService {
         match self {
             StorageService::Mail => table.starts_with("mail_"),
             StorageService::Calendar => matches!(table, "calendars" | "events"),
-            StorageService::Forges => table.starts_with("forge_"),
             StorageService::Telegram | StorageService::WhatsApp => false,
             StorageService::Workspace => !SERVICES
                 .iter()

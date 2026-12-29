@@ -54,24 +54,7 @@ To re-run an existing release: Actions → Release → Run workflow, `tag` = `v0
 
    Required: the release workflow checks its shape and stops before building when it is missing or malformed. Google's client is set up in `docs/GOOGLE.md`, Microsoft's (optional: Outlook stays "Soon" without it) in `docs/MICROSOFT.md`.
 
-4. "+ GitLab account" in one click: on gitlab.com, avatar → **Edit profile** → **Access** → **Applications** → **Add new application**:
-
-   | Field | Value |
-   |---|---|
-   | Name | `Orbit` |
-   | Redirect URI | `https://orbit.tmbk.ch` |
-   | Confidential | unchecked (Orbit ships no secret; a confidential application refuses the device flow without one) |
-   | Scopes | `api` only (comments and reviews need write access; `read_api` cannot write) |
-
-   Tick **Device authorization grant**: it is off by default on a new application, and without it the one-click sign-in fails. Save, then copy the **Application ID**:
-
-   ```bash
-   gh secret set ORBIT_GITLAB_CLIENT_ID -R pepito2t/orbit   # paste the Application ID
-   ```
-
-   Optional: without it, the release still builds and GitLab accounts connect with a personal access token, as in dev builds.
-
-5. Telegram: sign in at <https://my.telegram.org> with the Telegram account that will own the application, open **API development tools** and create an application (title `Orbit`, short name `orbit`, platform **Desktop**). Copy its **api_id** and **api_hash**:
+4. Telegram: sign in at <https://my.telegram.org> with the Telegram account that will own the application, open **API development tools** and create an application (title `Orbit`, short name `orbit`, platform **Desktop**). Copy its **api_id** and **api_hash**:
 
    ```bash
    gh secret set ORBIT_TELEGRAM_API_ID -R pepito2t/orbit     # paste the api_id (a number)
@@ -80,7 +63,7 @@ To re-run an existing release: Actions → Release → Run workflow, `tag` = `v0
 
    Optional: without them, the release still builds and Settings › Apps › Telegram says Telegram isn't available in this build.
 
-6. Trello: at <https://trello.com/power-ups/admin> create a Power-Up (name `Orbit`, any workspace you own, iframe connector URL left empty), open its **API key** tab and generate a new API key. In **Allowed origins** add `http://127.0.0.1:47613`: Trello sends the user's token back to Orbit on that address, and blocks the redirect to any origin not listed (ADR 0060). Copy the **API key** (not the secret):
+5. Trello: at <https://trello.com/power-ups/admin> create a Power-Up (name `Orbit`, any workspace you own, iframe connector URL left empty), open its **API key** tab and generate a new API key. In **Allowed origins** add `http://127.0.0.1:47613`: Trello sends the user's token back to Orbit on that address, and blocks the redirect to any origin not listed (ADR 0060). Copy the **API key** (not the secret):
 
    ```bash
    gh secret set ORBIT_TRELLO_API_KEY -R pepito2t/orbit   # paste the API key
@@ -88,7 +71,7 @@ To re-run an existing release: Actions → Release → Run workflow, `tag` = `v0
 
    Optional: without it, the release still builds and Settings › Apps › Trello says Trello isn't available in this build. Without the allowed origin, users can still connect by pasting the token Trello shows them.
 
-7. Every job runs on GitHub-hosted runners. The release workflow never triggers on `pull_request`, so a fork can never reach the signing secrets. Every action is pinned to a commit SHA (Dependabot proposes updates), and checkouts don't keep the job token.
+6. Every job runs on GitHub-hosted runners. The release workflow never triggers on `pull_request`, so a fork can never reach the signing secrets. Every action is pinned to a commit SHA (Dependabot proposes updates), and checkouts don't keep the job token.
 
 ## Updates
 
@@ -101,7 +84,7 @@ To re-run an existing release: Actions → Release → Run workflow, `tag` = `v0
   brew upgrade --cask orbit   # the cask declares auto_updates: a plain `brew upgrade` skips it
   ```
 
-- **Dev with Orbit's clients**: `pnpm dev` reads them from `.env` at the repository root (ignored by Git), one `KEY=value` per line: `ORBIT_GITHUB_CLIENT_ID`, `ORBIT_GITLAB_CLIENT_ID`, `ORBIT_GOOGLE_CLIENT_ID`, `ORBIT_GOOGLE_CLIENT_SECRET`, `ORBIT_MICROSOFT_CLIENT_ID`, `ORBIT_TELEGRAM_API_ID`, `ORBIT_TELEGRAM_API_HASH`. A variable set in the shell wins. Without them, the app offers the token / own-client fallbacks, and Telegram is unavailable.
+- **Dev with Orbit's clients**: `pnpm dev` reads them from `.env` at the repository root (ignored by Git), one `KEY=value` per line: `ORBIT_GITHUB_CLIENT_ID`, `ORBIT_GOOGLE_CLIENT_ID`, `ORBIT_GOOGLE_CLIENT_SECRET`, `ORBIT_MICROSOFT_CLIENT_ID`, `ORBIT_TELEGRAM_API_ID`, `ORBIT_TELEGRAM_API_HASH`. A variable set in the shell wins. Without them, the app offers the token / own-client fallbacks, and Telegram is unavailable.
 - **Local build**: `createUpdaterArtifacts` requires the private key. Without it:
 
   ```bash

@@ -13,7 +13,7 @@ use tokio::sync::Notify;
 use crate::changes::mark_seen;
 use crate::device_flow::Endpoints;
 use crate::error::CommandError;
-use crate::forge_token::{self, Credential, TokenError};
+use crate::github_token::{self, Credential, TokenError};
 use crate::mail::secrets::{SecretError, Secrets};
 use crate::mail::MailSecrets;
 
@@ -176,19 +176,13 @@ async fn github_token(
     github_api: &str,
     stale: bool,
 ) -> Result<Credential, SyncError> {
-    forge_token::refreshed(
-        secrets,
-        crate::account::TOKEN_KEY,
-        "github",
-        github_api,
-        stale,
-    )
-    .await
-    .map_err(|error| match error {
-        TokenError::Missing | TokenError::Reconnect => SyncError::SignedOut,
-        TokenError::Unreachable => SyncError::Network(error.to_string()),
-        other => SyncError::Protocol(other.to_string()),
-    })
+    github_token::refreshed(secrets, crate::account::TOKEN_KEY, github_api, stale)
+        .await
+        .map_err(|error| match error {
+            TokenError::Missing | TokenError::Reconnect => SyncError::SignedOut,
+            TokenError::Unreachable => SyncError::Network(error.to_string()),
+            other => SyncError::Protocol(other.to_string()),
+        })
 }
 
 /// One sync. An access token that expires during a long sync is renewed once and the sync
@@ -571,7 +565,7 @@ mod tests {
         let url = fake_server_and_github().await;
         let client = SyncClient::new(&url).unwrap();
         let secrets = MemorySecrets::default();
-        let expiring = forge_token::OAuthTokens {
+        let expiring = github_token::OAuthTokens {
             access_token: "gho_a1".into(),
             refresh_token: Some("ghr_r1".into()),
             expires_at: Some(time::OffsetDateTime::now_utc().unix_timestamp() + 3600),

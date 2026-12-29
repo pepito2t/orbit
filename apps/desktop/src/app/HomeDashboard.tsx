@@ -1,6 +1,5 @@
 import { DropdownMenu } from "@kobalte/core/dropdown-menu";
 import Circle from "lucide-solid/icons/circle";
-import GitPullRequest from "lucide-solid/icons/git-pull-request";
 import Plus from "lucide-solid/icons/plus";
 import {
   createContext,
@@ -16,13 +15,7 @@ import {
   useContext,
 } from "solid-js";
 import { Dynamic } from "solid-js/web";
-import {
-  commands,
-  type EventView,
-  type ForgeItemView,
-  type KanbanCard_Serialize,
-  type ThreadView,
-} from "../bindings";
+import { commands, type EventView, type KanbanCard_Serialize, type ThreadView } from "../bindings";
 import { intlLocale, t } from "../i18n";
 import { Avatar } from "../ui/Avatar";
 import { Chip } from "../ui/Chip";
@@ -47,7 +40,6 @@ import {
   localTime,
   parseDay,
 } from "./calendar";
-import { CiBadge } from "./ForgeView";
 import {
   type CardId,
   type Column,
@@ -86,7 +78,6 @@ import {
 
 const MAX_ALL_DAY_CHIPS = 2;
 const MAX_EVENTS = 8;
-const MAX_PULLS = 6;
 /** The inbox card keeps every unread thread, and tops up with read ones to this many rows. */
 const MIN_INBOX = 4;
 const MAX_MAILS = 12;
@@ -118,11 +109,6 @@ export interface DueCard {
   account: string;
   board: string;
   card: KanbanCard_Serialize;
-}
-
-interface ForgeGlance {
-  review: ForgeItemView[];
-  mine: ForgeItemView[];
 }
 
 async function loadAgenda(day: string): Promise<Connected<EventView[]>> {
@@ -185,22 +171,6 @@ async function loadMail(): Promise<Connected<MailGlance>> {
   };
 }
 
-async function loadForges(): Promise<Connected<ForgeGlance>> {
-  const [accounts, items] = await Promise.all([
-    commands.forgeAccounts(),
-    commands.forgeInbox(null),
-  ]);
-  if (accounts.length === 0) return null;
-  const open = items.filter((item) => item.kind === "pull_request" && item.state === "open");
-  // The inbox knows CI but not mergeability: a passing PR of mine is the one likely ready to go.
-  const mine = open
-    .filter(
-      (item) => item.involvement === "authored" && (item.ci === "failure" || item.ci === "success"),
-    )
-    .sort((a, b) => Number(b.ci === "failure") - Number(a.ci === "failure"));
-  return { review: open.filter((item) => item.involvement === "review_requested"), mine };
-}
-
 /** One card's data; a failure only hides that card, the feed and the other cards carry on. */
 function cardResource<S, T>(
   name: string,
@@ -252,7 +222,6 @@ const CARD_MODULE: Record<CardId, ModuleId> = {
   today: "calendar",
   due: "tasks",
   mail: "mail",
-  forges: "forges",
   activity: "home",
   notes: "docs",
 };
@@ -261,7 +230,6 @@ const CARD_TINT: Record<CardId, Tint> = {
   today: "accent",
   due: "task",
   mail: "mail",
-  forges: "forge",
   activity: "accent",
   notes: "doc",
 };
@@ -280,10 +248,6 @@ function cardTitle(id: CardId): string {
 const row = `${listRow} h-10 px-2`;
 const meta = "shrink-0 text-meta text-faint";
 const time = "shrink-0 font-mono text-mono text-faint tabular-nums";
-
-function Subheading(props: { title: string }): JSX.Element {
-  return <SectionHeader plain as="div" title={props.title} class="px-2 pt-2 pb-1" />;
-}
 
 /** A card's right-click menu: move, switch column, hide. */
 const CardMenuContext = createContext<(id: CardId) => RowMenuItem[][]>(() => []);
@@ -386,13 +350,11 @@ export function HomeDashboard(props: HomeDashboardProps): JSX.Element {
     when("due", () => ({ day: today(), version: dataVersion(), trello: trelloVersion() })),
     ({ day }) => loadDue(day),
   );
-  const forges = cardResource("forges", when("forges", changes), loadForges);
   const notes = cardResource("notes", when("notes", changes), () =>
     commands.listBlocks("doc", MAX_NOTES),
   );
-  /** Due cards, unread mail and reviews asked of you: what the shown cards count as waiting. */
-  const needsYou = () =>
-    (due()?.length ?? 0) + (mail()?.unread ?? 0) + (forges()?.review.length ?? 0);
+  /** Due cards and unread mail: what the shown cards count as waiting. */
+  const needsYou = () => (due()?.length ?? 0) + (mail()?.unread ?? 0);
   /** Rows Due today adds to fill the left column when it is taller than its cards. */
   const [spareRows, setSpareRows] = createSignal(0);
   const inLeft = (id: CardId) => shown(id) && layout().left.includes(id);
@@ -496,11 +458,6 @@ export function HomeDashboard(props: HomeDashboardProps): JSX.Element {
         )}
       </Show>
     ),
-    forges: () => (
-      <Show when={forges()}>
-        {(glance) => <ForgesCard glance={glance()} onOpen={open} onTitle={() => go("forges")} />}
-      </Show>
-    ),
     activity: () => (
       <section
         aria-label={cardTitle("activity")}
@@ -544,7 +501,6 @@ export function HomeDashboard(props: HomeDashboardProps): JSX.Element {
     today: () => Boolean(agenda()),
     due: () => (due()?.length ?? 0) > 0,
     mail: () => Boolean(mail()),
-    forges: () => Boolean(forges()),
     activity: () => true,
     notes: () => Boolean(notes()),
   };
@@ -887,41 +843,6 @@ function DueTodayCard(props: { cards: DueCard[]; rows: number; onTitle: () => vo
         <button type="button" class={`${row} text-muted hover:text-text`} onClick={props.onTitle}>
           {t("{count} more", { count: open().length - props.rows })}
         </button>
-      </Show>
-    </Card>
-  );
-}
-
-function ForgesCard(props: {
-  glance: ForgeGlance;
-  onOpen: (id: string, event: MouseEvent) => void;
-  onTitle: () => void;
-}): JSX.Element {
-  const empty = () => props.glance.review.length === 0 && props.glance.mine.length === 0;
-  const pull = (item: ForgeItemView) => (
-    <button type="button" class={row} onClick={(event) => props.onOpen(item.block_id, event)}>
-      <GitPullRequest size={14} class="shrink-0 text-kind-forge" />
-      <span class="min-w-0 flex-1 truncate">{item.title}</span>
-      <CiBadge ci={item.ci} />
-      <span class="max-w-[40%] shrink-0 truncate text-meta text-muted">
-        {item.repo.split("/").pop()}#{item.number}
-      </span>
-    </button>
-  );
-  return (
-    <Card
-      id="forges"
-      count={props.glance.review.length}
-      quiet={empty() && t("Nothing waiting for you.")}
-      onTitle={props.onTitle}
-    >
-      <Show when={props.glance.review.length > 0}>
-        <Subheading title={t("To review")} />
-        <For each={props.glance.review.slice(0, MAX_PULLS)}>{pull}</For>
-      </Show>
-      <Show when={props.glance.mine.length > 0}>
-        <Subheading title={t("Mine")} />
-        <For each={props.glance.mine.slice(0, MAX_PULLS)}>{pull}</For>
       </Show>
     </Card>
   );

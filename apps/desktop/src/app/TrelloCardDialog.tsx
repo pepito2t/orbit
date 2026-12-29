@@ -33,8 +33,8 @@ import {
   smallButton,
 } from "../ui/inputs";
 import { loadState } from "./blocks";
-import { ForgeMarkdown } from "./ForgeMarkdown";
 import { openExternal } from "./links";
+import { RemoteMarkdown } from "./RemoteMarkdown";
 import { showError } from "./state";
 import { checklistCount, dueDay, dueOn, labelColor } from "./trello";
 
@@ -509,7 +509,11 @@ function Description(props: {
             fallback={<p class="px-2 text-row text-muted">{t("No description.")}</p>}
           >
             <div class="px-2">
-              <ForgeMarkdown text={props.text} label={t("Description")} site="https://trello.com" />
+              <RemoteMarkdown
+                text={props.text}
+                label={t("Description")}
+                site="https://trello.com"
+              />
             </div>
           </Show>
         }

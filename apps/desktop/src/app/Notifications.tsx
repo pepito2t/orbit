@@ -38,7 +38,6 @@ const APP_MODULES: Record<string, ModuleId> = {
   mail: "mail",
   calendar: "calendar",
   task: "tasks",
-  forge: "forges",
   whatsapp: "whatsapp",
   telegram: "telegram",
 };

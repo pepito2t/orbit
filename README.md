@@ -8,7 +8,7 @@
 <h1 align="center">Orbit</h1>
 
 <p align="center">
-  A desktop workspace: mail, calendar, docs, tasks and Git in one window, linked by @mentions.
+  A desktop workspace: mail, calendar, docs and tasks in one window, linked by @mentions.
 </p>
 
 <p align="center">
@@ -28,7 +28,7 @@
   </picture>
 </p>
 
-Orbit is a local-first desktop app built with Tauri 2, Rust and SolidJS. Your workspace lives in one SQLite file on your machine, and every doc is also a Markdown file in a folder you own (`~/Documents/Orbit` by default); every block (doc, mail thread, issue, pull request) can mention any other, and every action is a click away, with a shortcut for those who want one.
+Orbit is a local-first desktop app built with Tauri 2, Rust and SolidJS. Your workspace lives in one SQLite file on your machine, and every doc is also a Markdown file in a folder you own (`~/Documents/Orbit` by default); every block (doc, mail thread, person) can mention any other, and every action is a click away, with a shortcut for those who want one.
 
 ## Install
 
@@ -59,7 +59,7 @@ Every action has a button, a click or a right-click menu. Keyboard shortcuts exi
 
 ### Home
 
-Two columns: today's agenda (join a call from its Meet link) and the Trello cards due today (tick one to complete it) on the left; the inbox and "What changed", one feed of everything that changed grouped by time and saying what happened, on the right. "All activity" opens the feed's filters by read state and kind; clicking an item shows a live preview, and a right-click archives it, with undo. Right-click a card's header to move it, send it to the other column or hide it; "Add card" brings back hidden cards, Forges and Recent docs among them.
+Two columns: today's agenda (join a call from its Meet link) and the Trello cards due today (tick one to complete it) on the left; the inbox and "What changed", one feed of everything that changed grouped by time and saying what happened, on the right. "All activity" opens the feed's filters by read state and kind; clicking an item shows a live preview, and a right-click archives it, with undo. Right-click a card's header to move it, send it to the other column or hide it; "Add card" brings back hidden cards, Recent docs among them.
 
 "Only what matters" narrows Home to unread items, and Refresh reloads every card.
 
@@ -72,7 +72,7 @@ Two columns: today's agenda (join a call from its Meet link) and the Trello card
 
 ### Search
 
-One search for docs, mail, pull requests and issues (by title, repo, number or author), people, calendar events, WhatsApp messages and Telegram chats, with a chip per kind to narrow it down. Accents and case don't matter, the last word matches while you type, and "quotes" find an exact phrase. A result opens the item: the doc, the thread, the event's day in the calendar or the chat. Everything is searched on this computer; nothing is sent anywhere. Telegram keeps no messages here, so only chat names and each chat's last message are found.
+One search for docs, mail, people, calendar events, WhatsApp messages and Telegram chats, with a chip per kind to narrow it down. Accents and case don't matter, the last word matches while you type, and "quotes" find an exact phrase. A result opens the item: the doc, the thread, the event's day in the calendar or the chat. Everything is searched on this computer; nothing is sent anywhere. Telegram keeps no messages here, so only chat names and each chat's last message are found.
 
 ### Docs and backlinks
 
@@ -136,7 +136,7 @@ Your personal WhatsApp account, linked like WhatsApp Web: scan the QR code with 
 
 ### Tasks
 
-Tasks are Trello cards (ADR 0071). Connect Trello in Settings › Apps › Trello (add as many accounts as you like, a personal and a work one say) and choose the list new cards go to; the Tasks module then shows your open Trello boards, grouped by account and then by workspace in its board picker. Everything that makes a task makes a card in that list: `c` or "New card", `t` on a mail thread (the card links back to it), `t` on an issue or pull request (the card carries its link), and the agent. A toast names the list and opens the card. Orbit's own tasks from earlier versions stay in your database, hidden; a mention of one still opens it. A board shows its lists as columns and its cards with their labels, members, due date and checklist progress. Drag a card to another list or place, add a card with a list's "+", and mark a due date complete from the card. Double-click a card (or press Enter) to open it in a dialog: edit its title, Markdown description, due date, labels, members and checklists, read and add comments, see attachments, move it to another list, archive it or open it in Trello. A list's "…" menu renames or archives it, "Add a list" follows the last column, and the board picker's "New board…" creates a board (in a workspace if you have one) and opens it. Changes show at once and go back with a message if Trello refuses them. Each account's access token stays in the system keychain, and a token Trello refuses only asks that account to reconnect; boards are read from Trello when opened (kept 30 seconds in memory) and are not stored, synced or searched.
+Tasks are Trello cards (ADR 0071). Connect Trello in Settings › Apps › Trello (add as many accounts as you like, a personal and a work one say) and choose the list new cards go to; the Tasks module then shows your open Trello boards, grouped by account and then by workspace in its board picker. Everything that makes a task makes a card in that list: `c` or "New card", and `t` on a mail thread (the card links back to it). A toast names the list and opens the card. Orbit's own tasks from earlier versions stay in your database, hidden; a mention of one still opens it. A board shows its lists as columns and its cards with their labels, members, due date and checklist progress. Drag a card to another list or place, add a card with a list's "+", and mark a due date complete from the card. Double-click a card (or press Enter) to open it in a dialog: edit its title, Markdown description, due date, labels, members and checklists, read and add comments, see attachments, move it to another list, archive it or open it in Trello. A list's "…" menu renames or archives it, "Add a list" follows the last column, and the board picker's "New board…" creates a board (in a workspace if you have one) and opens it. Changes show at once and go back with a message if Trello refuses them. Each account's access token stays in the system keychain, and a token Trello refuses only asks that account to reconnect; boards are read from Trello when opened (kept 30 seconds in memory) and are not stored, synced or searched.
 
 <p align="center">
   <picture>
@@ -144,47 +144,6 @@ Tasks are Trello cards (ADR 0071). Connect Trello in Settings › Apps › Trell
     <img alt="A Trello board on the Tasks kanban, its lists as columns" src="https://github.com/pepito2t/orbit/releases/download/readme-assets/tasks-board-light.webp">
   </picture>
 </p>
-
-### Forges: Git, GitHub and GitLab
-
-One module for your code. Its collapsible sidebar (`⌘B`) starts with the GitHub and GitLab pull requests and issues that involve you, by reason (to review, assigned, yours, mentions) with their CI state and the lines each pull request adds and removes, then each linked account with the repos where it has items (with a single account, its repos and the repos where you are mentioned), and the repos over SSH. While every account shows, the list keeps each account's first three items and a row at the end brings the rest. The sidebar's title switches between that inbox and a local repo's Git: its changes, history and branches, with its remote branches, tags, CI/CD and its own PRs and issues behind the repo's `···` menu. The Git client: status, staging by file, hunk or line, commits (amend, sign-off), history with a branch graph, search and compare, branches, tags, merge and revert. Stash, blame, rebase and cherry-pick are left to your terminal or editor; a rebase or cherry-pick stopped there on a conflict can still be continued or aborted here. It runs your `git` command, so hooks, commit signing, credential helpers and SSH keys behave as in a terminal. A repo can also live on another machine: + › Remote over SSH… takes a host from your `~/.ssh/config` (or `user@host`) and a path there, and git then runs on that machine through your own `ssh`, keys and agent (ADR 0043). Its overview says when Orbit last fetched it, and every local branch shows how many commits it is ahead of its upstream. Open an issue or a pull request to read it all, with the list it came from kept beside it: description in Markdown, labels, assignees, reviewers and their verdicts, the comments and review summaries with a box to answer, and for a pull request how many commits and files it brings, the code a review comment points at, its branches and the checks of its latest commit (GitHub check runs and statuses, GitLab pipeline jobs), refreshed while they run. Its Files tab reviews pull and merge requests without leaving it: the changed files and their diffs, inline threads to reply to or resolve, comments on a line or a range kept pending until you submit the review with Approve, Request changes or Comment, all from the keyboard (`r` from the inbox). From a pull request's page or its review's header, merge with the repository's allowed methods (`⇧M`, with the forge's reason when it can't), close or reopen (`⇧X`), switch draft and ready (`⇧D`) and re-run failed CI (`⇧B`; also from the inbox's right-click menu and the failing-CI notification). A review request's notification and the right-click menu of a pull request in the inbox also approve or request changes (asking for the comment) in one step. A repo's sidebar also has "Pull requests & issues": every open one of its project, with a filter for pull (merge) requests or issues.
-
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://github.com/pepito2t/orbit/releases/download/readme-assets/git-diff-dark.webp">
-    <img alt="A staged diff in Forges, with the inbox and the repo's branches in the sidebar" src="https://github.com/pepito2t/orbit/releases/download/readme-assets/git-diff-light.webp">
-  </picture>
-</p>
-
-<details>
-<summary>History and branch graph</summary>
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://github.com/pepito2t/orbit/releases/download/readme-assets/git-history-dark.webp">
-    <img alt="Commit history with its branch graph, and the branches in the sidebar" src="https://github.com/pepito2t/orbit/releases/download/readme-assets/git-history-light.webp">
-  </picture>
-</p>
-</details>
-
-<details>
-<summary>A pull request's conversation</summary>
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://github.com/pepito2t/orbit/releases/download/readme-assets/forges-review-dark.webp">
-    <img alt="A pull request opened in Forges: branches, labels, reviewers and their verdicts, the Markdown description with a task list, its checks and the comments" src="https://github.com/pepito2t/orbit/releases/download/readme-assets/forges-review-light.webp">
-  </picture>
-</p>
-</details>
-
-<details>
-<summary>Pull requests and issues</summary>
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://github.com/pepito2t/orbit/releases/download/readme-assets/forges-dark.webp">
-    <img alt="The forge inbox grouped by reason, with labels, CI dots and authors" src="https://github.com/pepito2t/orbit/releases/download/readme-assets/forges-light.webp">
-  </picture>
-</p>
-</details>
 
 ### Your workspace in Claude (MCP)
 
@@ -198,7 +157,7 @@ Tools: `search_blocks`, `read_block`, `create_doc`, `append_to_doc`, and with Tr
 
 ### Notifications and badges
 
-Every kind of notification (mail to you, VIP mail, invitations, event reminders, review requests, failing CI, an account to reconnect…) can be a system banner or off, with or without sound. Clicking a banner opens its item; with Orbit in front, a toast shows instead, with actions like Archive, Join or Done. Badges on the rail say where something waits and hide once you've looked. Each service has one switch (All, Mentions, Off) above its detailed rules, and "Mute for an hour" pauses everything until the hour is up. Quiet hours hold banners back in the evening and at weekends, and a burst of mail becomes one banner. Every Monday at 08:00 one notification says the weekly digest is ready (late, once, if Orbit was closed then); it opens a summary of last week and this week built from your local data, also found as "Weekly digest" in the command palette, and the Digest card of the settings switches it off.
+Every kind of notification (mail to you, VIP mail, invitations, event reminders, an account to reconnect…) can be a system banner or off, with or without sound. Clicking a banner opens its item; with Orbit in front, a toast shows instead, with actions like Archive, Join or Done. Badges on the rail say where something waits and hide once you've looked. Each service has one switch (All, Mentions, Off) above its detailed rules, and "Mute for an hour" pauses everything until the hour is up. Quiet hours hold banners back in the evening and at weekends, and a burst of mail becomes one banner. Every Monday at 08:00 one notification says the weekly digest is ready (late, once, if Orbit was closed then); it opens a summary of last week and this week built from your local data, also found as "Weekly digest" in the command palette, and the Digest card of the settings switches it off.
 
 <p align="center">
   <picture>
@@ -207,13 +166,13 @@ Every kind of notification (mail to you, VIP mail, invitations, event reminders,
   </picture>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="https://github.com/pepito2t/orbit/releases/download/readme-assets/rail-badges-dark.webp">
-    <img alt="The rail with badges on Mail, Calendar, Notes and Forges" width="90" src="https://github.com/pepito2t/orbit/releases/download/readme-assets/rail-badges-light.webp">
+    <img alt="The rail with badges on Mail, Calendar and Notes" width="90" src="https://github.com/pepito2t/orbit/releases/download/readme-assets/rail-badges-light.webp">
   </picture>
 </p>
 
 ### Apps
 
-Settings › Apps links the services Orbit talks to: Mail and Calendar (Google, Outlook, iCloud, any IMAP or CalDAV server), Telegram, WhatsApp, Trello, GitHub, GitLab, local Git, MCP clients and Markdown vaults. They are separate from your Orbit account. GitHub and gitlab.com accounts connect in one click (a code to approve in the browser); GitHub Enterprise and self-managed GitLab take a personal access token. If the GitHub CLI (`gh`) or GitLab CLI (`glab`) is signed in on your computer, Orbit offers to use its account instead: the token stays with the CLI and is read when needed. Apps marked "Soon" are not built yet. Each service shows a neutral line icon, tinted by what it brings (mail, forge, files…), rather than its brand colours.
+Settings › Apps links the services Orbit talks to: Mail and Calendar (Google, Outlook, iCloud, any IMAP or CalDAV server), Telegram, WhatsApp, Trello, MCP clients and Markdown vaults. They are separate from your Orbit account. Apps marked "Soon" are not built yet. Each service shows a neutral line icon, tinted by what it brings (mail, files…), rather than its brand colours.
 
 <p align="center">
   <picture>
@@ -227,7 +186,7 @@ Settings › Apps links the services Orbit talks to: Mail and Calendar (Google, 
 - Your workspace is one SQLite file on your machine (`orbit.db` in the app data folder: `~/Library/Application Support/dev.orbit.workspace/` on macOS). It works offline.
 - Passwords, tokens and API keys go to the OS keychain, never into the database.
 - Settings › Data shows what each service keeps on this device and empties the photo and media caches. "Export everything" writes your `settings.json` and a copy of the database to a folder you pick, without any password, token or key; "Import settings" puts an exported `settings.json` back. On a Mac, "Import from Apple Notes" copies your Apple Notes into the notes folder as Markdown files, without changing them.
-- The network is used for the GitHub sign-in, the services you link (mail, calendar, Telegram, WhatsApp, Trello, forges), Mozilla's mail settings database when an address's provider is unknown, Gravatar for senders' photos in Mail (a SHA-256 hash of each sender's address; off in Settings › Apps › Mail), update checks, the contributor list in Settings › About, and multi-device sync if you turn it on.
+- The network is used for the GitHub sign-in, the services you link (mail, calendar, Telegram, WhatsApp, Trello), Mozilla's mail settings database when an address's provider is unknown, Gravatar for senders' photos in Mail (a SHA-256 hash of each sender's address; off in Settings › Apps › Mail), update checks, the contributor list in Settings › About, and multi-device sync if you turn it on.
 - Multi-device sync is encrypted in transit (HTTPS) but not end to end: the sync server can read your docs, notes, tasks and tags. See [PRIVACY.md](PRIVACY.md).
 - No telemetry.
 
@@ -272,8 +231,7 @@ Hexagonal: `orbit-core` holds the domain without I/O, and adapters implement its
 | `orbit-search` | Full-text index (tantivy), rebuilt from SQLite at any time |
 | `orbit-mail` | IMAP folders and sync (CONDSTORE / QRESYNC, Gmail labels), SMTP sending, parsing, Important / Other classification, threading |
 | `orbit-calendar` | Google Calendar, Microsoft Graph and CalDAV clients, iCalendar parsing and recurrence |
-| `orbit-forge` | GitHub and GitLab clients: the issues and pull requests involving you |
-| `orbit-git` | Git through the `git` command, locally or over SSH |
+| `orbit-git` | Commands on another machine over SSH, for note folders there |
 | `orbit-mcp` | MCP server over the same database |
 | `orbit-sync` | Multi-device sync, client side |
 | `orbit-server` | Sync server: GitHub sign-in, sessions, record log |

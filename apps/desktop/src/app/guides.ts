@@ -88,7 +88,7 @@ export const GUIDES: Record<string, Guide> = {
       },
       {
         title: "Welcome",
-        body: "This account identifies you and syncs your devices. It only reads your profile and email; your repos are linked separately, in Settings › Apps.",
+        body: "This account identifies you and syncs your devices. It only reads your profile and email.",
         scene: { kind: "done", label: "Orbit account" },
       },
     ],
@@ -309,104 +309,6 @@ export const GUIDES: Record<string, Guide> = {
         title: "Your boards are here",
         body: "In Tasks › Kanban, the board picker next to List / Kanban lists your Trello boards by workspace.",
         scene: { kind: "done", label: "Trello" },
-      },
-    ],
-  },
-  github: {
-    title: "Link a work GitHub account",
-    minutes: 2,
-    steps: [
-      {
-        title: "A token prepared for Orbit",
-        body: 'This account is for work: issues, PRs, reviews, CI. It\'s independent of your Orbit account, and you can link several. The link opens a token already set up with the "repo" scope.',
-        scene: {
-          kind: "browser",
-          url: "github.com/settings/tokens/new",
-          crumbs: ["Developer settings", "Personal access tokens"],
-          button: "Generate token",
-        },
-        links: [
-          {
-            label: "Prepare the token",
-            url: "https://github.com/settings/tokens/new?scopes=repo,read:user&description=Orbit",
-          },
-        ],
-        copies: [
-          { field: "Note", value: "Orbit" },
-          { field: "Select scopes", value: "repo, read:user" },
-        ],
-      },
-      {
-        title: "Generate it and copy it",
-        body: "Pick an expiration (short is safer), generate, and copy it right away: GitHub only shows it once.",
-        scene: {
-          kind: "browser",
-          url: "github.com/settings/tokens",
-          crumbs: ["Expiration", "Scopes: repo"],
-          button: "Copy",
-        },
-      },
-      {
-        title: "Paste it into Orbit",
-        body: '"+ GitHub account", paste the token. Orbit checks who it belongs to, then stores it in the keychain.',
-        scene: { kind: "key", label: "GitHub token" },
-      },
-      {
-        title: "Your PRs show up",
-        body: "Mention a PR in a doc with @: its status stays up to date.",
-        scene: { kind: "done", label: "GitHub" },
-      },
-    ],
-  },
-  gitlab: {
-    title: "Link a GitLab account",
-    minutes: 2,
-    steps: [
-      {
-        title: "An access token",
-        body: 'Preferences › Access tokens. "read_api" is enough to read, "api" to comment. On your own instance, it\'s the same page on your domain.',
-        scene: {
-          kind: "browser",
-          url: "gitlab.com/-/user_settings/personal_access_tokens",
-          crumbs: ["Preferences", "Access tokens"],
-          button: "Add new token",
-        },
-        links: [
-          {
-            label: "Prepare the token",
-            url: "https://gitlab.com/-/user_settings/personal_access_tokens?name=Orbit&scopes=read_api",
-          },
-        ],
-        copies: [
-          { field: "Token name", value: "Orbit" },
-          { field: "Scopes", value: "read_api" },
-        ],
-      },
-      {
-        title: "Paste it into Orbit",
-        body: '"+ GitLab account", the instance address if it isn\'t gitlab.com, then the token. It goes in the keychain.',
-        scene: { kind: "key", label: "GitLab token" },
-      },
-      {
-        title: "Your merge requests show up",
-        body: "Forges shows your MRs, issues and pipelines.",
-        scene: { kind: "done", label: "GitLab" },
-      },
-    ],
-  },
-  git: {
-    title: "Add a Git repo",
-    minutes: 1,
-    steps: [
-      {
-        title: "Pick a folder",
-        body: 'In Forges, click "+" and pick any folder inside your repo. Orbit uses your Git configuration: SSH keys, signing, hooks.',
-        scene: { kind: "folder", files: ["src/", ".git/", "README.md"] },
-      },
-      {
-        title: "You're set",
-        body: "Space stages a file, Enter opens the line-by-line diff, c writes the commit.",
-        scene: { kind: "done", label: "Repo" },
       },
     ],
   },

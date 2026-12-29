@@ -19,7 +19,6 @@ const settings: NotificationSettings_Serialize = {
     mail: "number",
     calendar: "number",
     tasks: "number",
-    forges: "number",
   },
   summary_hour: 9,
   paused_until: null,
@@ -46,11 +45,13 @@ describe("notification settings", () => {
     });
     render(() => <NotificationSettingsPanel />);
 
-    const merged = await screen.findByRole("combobox", { name: "Merged pull requests" });
+    const changed = await screen.findByRole("combobox", { name: "Changed or cancelled events" });
     expect(screen.queryByRole("option", { name: "In Orbit" })).toBeNull();
-    fireEvent.change(merged, { target: { value: "muted" } });
+    fireEvent.change(changed, { target: { value: "muted" } });
     await waitFor(() => expect(saved).toHaveLength(1));
-    expect(saved[0]?.rules.find((rule) => rule.kind === "forge.merged")?.delivery).toBe("muted");
+    expect(saved[0]?.rules.find((rule) => rule.kind === "calendar.changed")?.delivery).toBe(
+      "muted",
+    );
 
     fireEvent.input(screen.getByRole("textbox", { name: "VIP" }), {
       target: { value: "Boss@X.ch" },
@@ -113,19 +114,19 @@ describe("notification settings", () => {
     });
     render(() => <NotificationSettingsPanel />);
 
-    const forges = await screen.findByRole("group", { name: "Forges notifications" });
-    expect(within(forges).getByRole("button", { name: "All" }).getAttribute("aria-pressed")).toBe(
+    const calendar = await screen.findByRole("group", { name: "Calendar notifications" });
+    expect(within(calendar).getByRole("button", { name: "All" }).getAttribute("aria-pressed")).toBe(
       "true",
     );
-    fireEvent.click(within(forges).getByRole("button", { name: "Mentions" }));
+    fireEvent.click(within(calendar).getByRole("button", { name: "Mentions" }));
     await waitFor(() => expect(saved).toHaveLength(1));
-    const forgeOn = saved[0]?.rules
-      .filter((rule) => rule.kind.startsWith("forge.") && rule.delivery === "system")
+    const calendarOn = saved[0]?.rules
+      .filter((rule) => rule.kind.startsWith("calendar.") && rule.delivery === "system")
       .map((rule) => rule.kind);
-    expect(forgeOn).toEqual(["forge.review_requested", "forge.mentioned", "forge.assigned"]);
+    expect(calendarOn).toEqual(["calendar.reminder", "calendar.invite"]);
     expect(saved[0]?.rules.find((rule) => rule.kind === "mail.other")?.delivery).toBe("system");
     expect(
-      within(forges).getByRole("button", { name: "Mentions" }).getAttribute("aria-pressed"),
+      within(calendar).getByRole("button", { name: "Mentions" }).getAttribute("aria-pressed"),
     ).toBe("true");
 
     fireEvent.click(screen.getByRole("button", { name: "Mute for an hour" }));

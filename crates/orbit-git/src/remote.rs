@@ -1,5 +1,5 @@
-//! The files of a folder on an SSH host, for note folders read in place (ADR 0070). Same `ssh`
-//! as the git calls: the user's config and agent, one shared connection, never a prompt.
+//! The files of a folder on an SSH host, for note folders read in place (ADR 0070). Runs `ssh`
+//! with the user's config and agent, one shared connection, never a prompt.
 
 use crate::{run_bytes, shell_quote, ssh, valid_host, GitError};
 

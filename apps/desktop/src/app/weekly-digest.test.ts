@@ -80,13 +80,12 @@ describe("counts", () => {
   });
 
   it("tells an empty week from a service that is not connected", () => {
-    const none = { calendar: null, tasks: null, mail: null, reviews: null };
+    const none = { calendar: null, tasks: null, mail: null };
     expect(isEmpty(none)).toBe(true);
     const quiet = {
       calendar: { meetings: 0, upcoming: [] },
       tasks: [],
       mail: { received: null, unread: 0, waiting: 0, threads: [] },
-      reviews: [],
     };
     expect(isEmpty(quiet)).toBe(false);
     expect(isQuietWeek(quiet)).toBe(true);

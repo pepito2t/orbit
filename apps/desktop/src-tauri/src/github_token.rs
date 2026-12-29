@@ -1,15 +1,13 @@
-//! What the keychain keeps for a forge account or the Orbit account: a personal access token
-//! as it is, or the OAuth pair of a sign-in that expires (gitlab.com, and github.com when its
-//! OAuth App issues expiring tokens) as one JSON value, refreshed here before it expires.
+//! What the keychain keeps for the Orbit account: GitHub's token as it is, or the OAuth pair of
+//! a sign-in that expires (when the OAuth App issues expiring tokens) as one JSON value,
+//! refreshed here before it expires.
 
 use std::sync::LazyLock;
 
-use orbit_core::{OffsetDateTime, Uuid};
-use orbit_store::forge::ForgeAccount;
+use orbit_core::OffsetDateTime;
 use serde::{Deserialize, Serialize};
 
 use crate::device_flow::{self, DeviceFlowError, Granted};
-use crate::forge_cli::{self, CliError, Tool};
 use crate::mail::secrets::{SecretError, Secrets};
 
 /// Refreshed this long before it expires, so a sync pass never starts with a dying token.
@@ -18,15 +16,11 @@ const REFRESH_MARGIN_SECONDS: i64 = 5 * 60;
 /// Refresh tokens rotate: two refreshes at once would burn the pair, so they take turns.
 static REFRESHING: LazyLock<tokio::sync::Mutex<()>> = LazyLock::new(Default::default);
 
-pub(crate) fn token_key(account: Uuid) -> String {
-    format!("forge:{account}")
-}
-
 /// No `Debug` here or on `Credential`: it would print the tokens.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct OAuthTokens {
     pub access_token: String,
-    /// `None` once the forge refused it: only a new sign-in helps.
+    /// `None` once GitHub refused it: only a new sign-in helps.
     pub refresh_token: Option<String>,
     /// Unix seconds; `None` for a token that does not expire.
     pub expires_at: Option<i64>,
@@ -57,8 +51,6 @@ impl OAuthTokens {
 pub(crate) enum Credential {
     Token(String),
     OAuth(OAuthTokens),
-    /// Read from `gh` / `glab`, never written to the keychain.
-    Cli(String),
 }
 
 impl Credential {
@@ -71,7 +63,7 @@ impl Credential {
         }
     }
 
-    /// A personal access token never starts with `{`, so JSON means an OAuth pair.
+    /// A plain token never starts with `{`, so JSON means an OAuth pair.
     fn decode(stored: String) -> Self {
         serde_json::from_str(&stored)
             .map(Credential::OAuth)
@@ -80,31 +72,21 @@ impl Credential {
 
     pub fn encode(&self) -> Result<String, serde_json::Error> {
         match self {
-            Credential::Token(token) | Credential::Cli(token) => Ok(token.clone()),
+            Credential::Token(token) => Ok(token.clone()),
             Credential::OAuth(tokens) => serde_json::to_string(tokens),
         }
     }
 
     pub fn access(&self) -> &str {
         match self {
-            Credential::Token(token) | Credential::Cli(token) => token,
+            Credential::Token(token) => token,
             Credential::OAuth(tokens) => &tokens.access_token,
         }
     }
 
-    /// A refused token may be replaced by a fresh one: an OAuth refresh, or the CLI read again.
+    /// A refused token may be replaced by a fresh one.
     pub fn renewable(&self) -> bool {
-        matches!(self, Credential::OAuth(_) | Credential::Cli(_))
-    }
-
-    /// Granted by a sign-in through Orbit rather than pasted: GitHub prefixes its OAuth app
-    /// tokens with `gho_`, and only a sign-in stores a pair.
-    pub fn signed_in(&self) -> bool {
-        match self {
-            Credential::Token(token) => token.starts_with("gho_"),
-            Credential::OAuth(_) => true,
-            Credential::Cli(_) => false,
-        }
+        matches!(self, Credential::OAuth(_))
     }
 }
 
@@ -119,10 +101,8 @@ pub(crate) enum TokenError {
     Encode(#[from] serde_json::Error),
     #[error("Sign-in expired: click \"Reconnect\".")]
     Reconnect,
-    #[error("Forge unreachable.")]
+    #[error("GitHub unreachable.")]
     Unreachable,
-    #[error("{0}")]
-    Cli(#[from] CliError),
 }
 
 fn read(secrets: &dyn Secrets, key: &str) -> Result<Credential, TokenError> {
@@ -142,16 +122,9 @@ fn save(secrets: &dyn Secrets, key: &str, tokens: OAuthTokens) -> Result<(), Tok
     Ok(())
 }
 
-/// `https://gitlab.com/api/v4` → `https://gitlab.com/oauth/token`;
 /// `https://api.github.com` → `https://github.com/login/oauth/access_token`.
-fn token_url(kind: &str, api: &str) -> String {
+fn token_url(api: &str) -> String {
     let root = api.trim_end_matches('/');
-    if kind != "github" {
-        return format!(
-            "{}/oauth/token",
-            root.strip_suffix("/api/v4").unwrap_or(root)
-        );
-    }
     let site = match root {
         "https://api.github.com" => "https://github.com",
         root => root.strip_suffix("/api/v3").unwrap_or(root),
@@ -159,33 +132,11 @@ fn token_url(kind: &str, api: &str) -> String {
     format!("{site}/login/oauth/access_token")
 }
 
-/// The account's credential for the next calls. An OAuth pair is refreshed when it expires
-/// within five minutes, or right away when `stale` (the forge just refused its token); a CLI
-/// account's token is asked to its CLI again when `stale`.
-pub(crate) async fn current(
-    secrets: &dyn Secrets,
-    account: &ForgeAccount,
-    stale: bool,
-) -> Result<Credential, TokenError> {
-    if account.from_cli {
-        let token = forge_cli::token(Tool::of(&account.kind), &account.host, stale).await?;
-        return Ok(Credential::Cli(token));
-    }
-    refreshed(
-        secrets,
-        &token_key(account.id),
-        &account.kind,
-        &account.api,
-        stale,
-    )
-    .await
-}
-
-/// Like `current`, for the credential kept under `key` that `kind`'s forge at `api` issued.
+/// The credential kept under `key` that GitHub at `api` issued. An OAuth pair is refreshed when
+/// it expires within five minutes, or right away when `stale` (its token was just refused).
 pub(crate) async fn refreshed(
     secrets: &dyn Secrets,
     key: &str,
-    kind: &str,
     api: &str,
     stale: bool,
 ) -> Result<Credential, TokenError> {
@@ -208,27 +159,20 @@ pub(crate) async fn refreshed(
     let Some(refresh) = tokens.refresh_token.clone() else {
         return Err(TokenError::Reconnect);
     };
-    let url = token_url(kind, api);
+    let url = token_url(api);
     match device_flow::refresh_token(&url, &tokens.client_id, &refresh).await {
         Ok(granted) => {
             let fresh = OAuthTokens::granted(granted, &tokens.client_id);
             // The fresh pair still serves this pass; the next one will ask for a reconnect.
             match save(secrets, key, fresh.clone()) {
-                Ok(()) => {
-                    tracing::info!(%key, %kind, "forge token refreshed")
-                }
-                Err(error) => tracing::error!(
-                    %error,
-                    %key,
-                    %kind,
-                    "forge token refreshed but not saved"
-                ),
+                Ok(()) => tracing::info!("GitHub token refreshed"),
+                Err(error) => tracing::error!(%error, "GitHub token refreshed but not saved"),
             }
             Ok(Credential::OAuth(fresh))
         }
         Err(DeviceFlowError::Refused(code)) => {
-            tracing::warn!(%code, %key, %kind, "forge refused the refresh token");
-            // Forgotten so later passes ask for a reconnect without asking the forge again.
+            tracing::warn!(%code, "GitHub refused the refresh token");
+            // Forgotten so later passes ask for a reconnect without asking GitHub again.
             save(
                 secrets,
                 key,
@@ -240,7 +184,7 @@ pub(crate) async fn refreshed(
             Err(TokenError::Reconnect)
         }
         Err(error) => {
-            tracing::warn!(%error, %key, %kind, "cannot refresh the forge token");
+            tracing::warn!(%error, "cannot refresh the GitHub token");
             Err(TokenError::Unreachable)
         }
     }
@@ -254,9 +198,9 @@ mod tests {
 
     #[test]
     fn a_plain_token_and_an_oauth_pair_share_the_keychain_entry() {
-        let token = Credential::decode("glpat-x".into());
-        assert!(token == Credential::Token("glpat-x".into()));
-        assert_eq!(token.encode().unwrap(), "glpat-x");
+        let token = Credential::decode("gho_x".into());
+        assert!(token == Credential::Token("gho_x".into()));
+        assert_eq!(token.encode().unwrap(), "gho_x");
 
         let pair = Credential::OAuth(OAuthTokens {
             access_token: "a1".into(),
@@ -271,19 +215,11 @@ mod tests {
     #[test]
     fn the_token_endpoint_sits_beside_the_api() {
         assert_eq!(
-            token_url("gitlab", "https://gitlab.com/api/v4"),
-            "https://gitlab.com/oauth/token"
-        );
-        assert_eq!(
-            token_url("gitlab", "http://127.0.0.1:9/api/v4/"),
-            "http://127.0.0.1:9/oauth/token"
-        );
-        assert_eq!(
-            token_url("github", "https://api.github.com"),
+            token_url("https://api.github.com"),
             "https://github.com/login/oauth/access_token"
         );
         assert_eq!(
-            token_url("github", "https://ghe.boite.ch/api/v3"),
+            token_url("https://ghe.boite.ch/api/v3"),
             "https://ghe.boite.ch/login/oauth/access_token"
         );
     }

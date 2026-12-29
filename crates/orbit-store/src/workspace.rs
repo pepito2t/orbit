@@ -293,22 +293,6 @@ async fn index_sources(
         }
         let body = if block.kind == BlockKind::MailThread {
             store.mail().thread_text(block.id).await?
-        } else if matches!(block.kind, BlockKind::Issue | BlockKind::PullRequest) {
-            store
-                .forge()
-                .item(block.id)
-                .await?
-                .map(|stored| {
-                    let item = stored.item;
-                    format!(
-                        "{} #{} {} {}",
-                        item.repo,
-                        item.number,
-                        item.author,
-                        item.labels.join(" ")
-                    )
-                })
-                .unwrap_or_default()
         } else {
             store
                 .docs()
@@ -356,7 +340,7 @@ pub async fn home_feed(
                 (r.read_at IS NULL OR r.read_at < b.updated_at) AS unread
          FROM blocks b LEFT JOIN block_reads r ON r.block_id = b.id
          WHERE b.archived_at IS NULL AND b.done_at IS NULL
-           AND b.kind NOT IN ('agent_chat', 'code_session')
+           AND b.kind NOT IN ('agent_chat', 'code_session', 'issue', 'pull_request')
            -- Noise mail (newsletters, receipts) stays in the Mail module; snoozed mail waits.
            AND NOT EXISTS (SELECT 1 FROM mail_threads t
                            WHERE t.block_id = b.id

@@ -104,4 +104,7 @@ export const FR_TRELLO: Readonly<Record<string, string>> = {
   "New cards go to": "Les nouvelles cartes vont dans",
   "Board for new cards": "Tableau des nouvelles cartes",
   "List for new cards": "Liste des nouvelles cartes",
+  "No description.": "Aucune description.",
+  Comments: "Commentaires",
+  "List actions": "Actions de la liste",
 };

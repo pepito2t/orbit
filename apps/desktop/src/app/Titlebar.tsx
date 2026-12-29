@@ -1,15 +1,13 @@
 import ArrowLeft from "lucide-solid/icons/arrow-left";
 import ArrowRight from "lucide-solid/icons/arrow-right";
 import Search from "lucide-solid/icons/search";
-import { createResource, type JSX, Show } from "solid-js";
-import { commands } from "../bindings";
+import { type JSX, Show } from "solid-js";
 import { t } from "../i18n";
 import { IS_MAC } from "../keymap/keymap";
 import { overrides } from "../keymap/overrides";
 import { Shortcut } from "../ui/Shortcut";
-import { type Block, dataVersion, displayTitle, ready } from "./blocks";
+import { type Block, displayTitle } from "./blocks";
 import { moduleTitle, subViewLabel } from "./breadcrumb";
-import { switchableForges } from "./forges";
 import { back, focusedPane, forward } from "./layout";
 import { moduleForKind } from "./modules";
 import { activeRoute, layout, setPaletteOpen, updateLayout } from "./state";
@@ -29,13 +27,9 @@ export function Titlebar(props: { block?: Block | null }): JSX.Element {
     if (route?.type === "module") return moduleTitle(route.module);
     return props.block ? moduleTitle(moduleForKind(props.block.kind)) : "";
   };
-  // Several forge accounts name the inbox by the accounts it shows.
-  const [forgeAccounts] = createResource(dataVersion, () => commands.forgeAccounts());
-
   const subView = () => {
     const route = activeRoute();
-    if (route?.type !== "module") return null;
-    return subViewLabel(route.module, switchableForges(ready(forgeAccounts) ?? []));
+    return route?.type === "module" ? subViewLabel(route.module) : null;
   };
 
   // Pixels, not rem: the native traffic lights keep their place whatever the text size or density.

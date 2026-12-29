@@ -20,7 +20,7 @@ pub fn startup_error(app: AppHandle) -> Option<String> {
 // shortcut: lists return at most 10 000 blocks (the virtual list's target); add paging past that.
 const MAX_LIMIT: u32 = 10_000;
 
-/// Orbit's own tasks (ADR 0071) and the blocks of removed modules (ADR 0092) stay in the
+/// Orbit's own tasks (ADR 0071) and the blocks of removed modules (ADRs 0092 and 0093) stay in the
 /// database, out of lists, search and the feed.
 pub(crate) fn shown(kind: BlockKind) -> bool {
     kind != BlockKind::Task && !kind.is_removed()

@@ -2,5 +2,5 @@ import { PART1 } from "./fr-a-part1";
 import { PART2 } from "./fr-a-part2";
 import { PART3 } from "./fr-a-part3";
 
-/** French texts for the first half of the app (calendar, forges, git, guides…). */
+/** French texts for the first half of the app (calendar, guides…). */
 export const FR_A: Readonly<Record<string, string>> = { ...PART1, ...PART2, ...PART3 };

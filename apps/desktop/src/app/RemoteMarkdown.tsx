@@ -6,19 +6,19 @@ import { createEffect, type JSX, onCleanup, onMount } from "solid-js";
 import { Details, DetailsSummary } from "../editor/details";
 import { markdownOfItsOwn } from "../editor/extensions";
 import { OrbitImage } from "../editor/image";
-import { parseForgeBody } from "./forge-html";
 import { openExternal } from "./links";
+import { parseRemoteBody } from "./remote-html";
 
 const WEB_LINK = /^https?:\/\//i;
 const SAFE_IMAGE = /^https:\/\//i;
 
-/** Hosts where forges keep what people upload to an issue, a PR or a card. */
+/** Hosts where Trello and GitHub keep what people upload to a card or an issue. */
 const UPLOAD_HOSTS = ["githubusercontent.com", "trello-attachments.s3.amazonaws.com"];
 
 const within = (host: string, domain: string) => host === domain || host.endsWith(`.${domain}`);
 
-/** An image the forge hosts itself: on `site`'s host (or below it) or the forges' upload hosts. */
-export function forgeHostedImage(src: string, site: string): boolean {
+/** An image the site hosts itself: on `site`'s host (or below it) or the known upload hosts. */
+export function hostedImage(src: string, site: string): boolean {
   try {
     const host = new URL(src).hostname;
     const siteHost = new URL(site).hostname;
@@ -29,7 +29,7 @@ export function forgeHostedImage(src: string, site: string): boolean {
 }
 
 /**
- * Parsed Markdown without what a forge body must not do here: links go to web addresses only,
+ * Parsed Markdown without what text from a service must not do here: links go to web addresses only,
  * images load over https only (the others become their alt text).
  */
 export function safeContent(node: JSONContent): JSONContent | null {
@@ -52,11 +52,11 @@ export function safeContent(node: JSONContent): JSONContent | null {
 }
 
 /**
- * A forge's Markdown and HTML, read-only. `site` is the item's web address: images the forge hosts
+ * A service's Markdown and HTML, read-only. `site` is its web address: images it hosts itself
  * load, other web images wait for a click. The editor's schema is the sanitizer: attributes it does
- * not know (event handlers) are dropped, and `parseForgeBody` removes the tags it has no node for.
+ * not know (event handlers) are dropped, and `parseRemoteBody` removes the tags it has no node for.
  */
-export function ForgeMarkdown(props: { text: string; label: string; site: string }): JSX.Element {
+export function RemoteMarkdown(props: { text: string; label: string; site: string }): JSX.Element {
   let host: HTMLDivElement | undefined;
   onMount(() => {
     const editor = new Editor({
@@ -68,7 +68,7 @@ export function ForgeMarkdown(props: { text: string; label: string; site: string
         TaskItem.configure({ nested: true }),
         TableKit.configure({ table: { resizable: false } }),
         markdownOfItsOwn(),
-        OrbitImage.configure({ trustedImage: (src) => forgeHostedImage(src, props.site) }),
+        OrbitImage.configure({ trustedImage: (src) => hostedImage(src, props.site) }),
         Details,
         DetailsSummary,
       ],
@@ -76,7 +76,7 @@ export function ForgeMarkdown(props: { text: string; label: string; site: string
     });
     createEffect(() => {
       const parse = (markdown: string) => editor.markdown?.parse(markdown);
-      editor.commands.setContent(safeContent(parseForgeBody(props.text, parse)) ?? "", {
+      editor.commands.setContent(safeContent(parseRemoteBody(props.text, parse)) ?? "", {
         emitUpdate: false,
       });
     });

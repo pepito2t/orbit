@@ -1,8 +1,5 @@
 import Calendar from "lucide-solid/icons/calendar";
 import Folder from "lucide-solid/icons/folder";
-import GitBranch from "lucide-solid/icons/git-branch";
-import GitMerge from "lucide-solid/icons/git-merge";
-import GitPullRequest from "lucide-solid/icons/git-pull-request";
 import Mail from "lucide-solid/icons/mail";
 import MessageCircle from "lucide-solid/icons/message-circle";
 import Plug from "lucide-solid/icons/plug";
@@ -20,7 +17,6 @@ import { TINT_TEXT, type Tint } from "../ui/OrbitRing";
 import { dataVersion, ready } from "./blocks";
 import { CalendarAccounts } from "./CalendarAccounts";
 import { ClaudeSettings } from "./ClaudeSettings";
-import { ForgeAccounts } from "./ForgeAccounts";
 import { GuideLauncher } from "./Guide";
 import { linkedCounts } from "./linked-apps";
 import { MailAccounts } from "./MailAccounts";
@@ -66,30 +62,6 @@ export const APPS: AppEntry[] = [
     method: "OAuth · CalDAV",
   },
   {
-    id: "github",
-    name: "GitHub",
-    tagline: "Issues, pull requests, reviews and CI",
-    icon: GitPullRequest,
-    tint: "forge",
-    method: "OAuth · GitHub",
-  },
-  {
-    id: "gitlab",
-    name: "GitLab",
-    tagline: "Issues, merge requests and pipelines",
-    icon: GitMerge,
-    tint: "forge",
-    method: "OAuth · GitLab",
-  },
-  {
-    id: "git",
-    name: "Git",
-    tagline: "Your local repos: stage, commit, push",
-    icon: GitBranch,
-    tint: "task",
-    method: "SSH key",
-  },
-  {
     id: "mcp",
     name: "Claude and MCP clients",
     tagline: "Claude Code, Claude Desktop, opencode",
@@ -132,11 +104,9 @@ export const APPS: AppEntry[] = [
   },
 ];
 
-const FORGE_APPS = ["github", "gitlab"];
-
 const GUIDE_INSIDE = ["telegram", "vaults"];
 
-const SIGN_IN_APPS = ["github", "gitlab", "telegram", "whatsapp"];
+const SIGN_IN_APPS = ["telegram", "whatsapp"];
 
 /** "3 accounts", "1 folder": what is linked, counted in the app's own unit. */
 const linkedLabel = (app: AppEntry, count: number): string =>
@@ -170,10 +140,6 @@ function AppPanel(props: { id: string }): JSX.Element {
       return <MailAccounts />;
     case "calendar":
       return <CalendarAccounts />;
-    case "github":
-      return <ForgeAccounts only="github" />;
-    case "gitlab":
-      return <ForgeAccounts only="gitlab" />;
     case "mcp":
       return <ClaudeSettings />;
     case "vaults":
@@ -184,14 +150,6 @@ function AppPanel(props: { id: string }): JSX.Element {
       return <WhatsAppSettings />;
     case "trello":
       return <TrelloSettings />;
-    case "git":
-      return (
-        <p class="text-muted">
-          {t(
-            'Add repos in Forges ("+" button). Git uses your usual configuration: SSH keys, signing, hooks.',
-          )}
-        </p>
-      );
     default:
       return null;
   }
@@ -280,9 +238,7 @@ export function AppsSettings(): JSX.Element {
           <div class={`${card} min-h-0`}>
             <EmptyState
               title={t("Pick an app")}
-              message={t(
-                "The apps you link to Orbit. They are separate from your Orbit account: linking GitHub here gives access to your issues and PRs, not your identity.",
-              )}
+              message={t("The apps you link to Orbit. They are separate from your Orbit account.")}
             />
           </div>
         }
@@ -314,8 +270,8 @@ export function AppsSettings(): JSX.Element {
               </span>
             </div>
             <AppPanel id={app.id} />
-            {/* Forge panels keep their guide inside "Advanced"; the others place it themselves. */}
-            <Show when={!FORGE_APPS.includes(app.id) && !GUIDE_INSIDE.includes(app.id)}>
+            {/* The others place their guide themselves. */}
+            <Show when={!GUIDE_INSIDE.includes(app.id)}>
               <GuideLauncher id={app.id} />
             </Show>
           </section>
