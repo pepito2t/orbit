@@ -15,7 +15,6 @@ import { SectionHeader } from "../ui/SectionHeader";
 import { AgentSidebar } from "./AgentView";
 import { dataVersion, displayTitle, ready } from "./blocks";
 import { CalendarSidebar } from "./CalendarSidebar";
-import { DriveSidebar } from "./DriveSidebar";
 import { GitSidebar } from "./GitSidebar";
 import { type ModuleId, navigate } from "./layout";
 import { MailSidebar } from "./MailSidebar";
@@ -145,10 +144,6 @@ export function Sidebar(props: { module: ModuleId }): JSX.Element {
 
       <Show when={props.module === "whatsapp"}>
         <WhatsAppSidebar />
-      </Show>
-
-      <Show when={props.module === "drive"}>
-        <DriveSidebar />
       </Show>
 
       <Show when={props.module === "calendar"}>

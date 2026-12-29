@@ -1,6 +1,6 @@
 # 0055 — Drive uploads and the wider Google permission
 
-- Status: accepted
+- Status: superseded by [0091](0091-no-google-drive.md)
 - Date: 2026-12-12
 - Amends: 0033
 

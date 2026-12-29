@@ -3,13 +3,9 @@ import SquareTerminal from "lucide-solid/icons/square-terminal";
 import { createEffect, createSignal, createUniqueId, For, type JSX, on, Show } from "solid-js";
 import { askAgent } from "../app/agents";
 import { type Block, displayTitle } from "../app/blocks";
-import { DriveIcon } from "../app/DriveView";
-import { createDebounced, driveKey, setDriveRequest } from "../app/drive";
-import { navigate } from "../app/layout";
-import { updateLayout } from "../app/state";
 import { RowIcon } from "../app/tasks";
 import { shortTime } from "../app/time-groups";
-import { type BlockKind, type DriveFileView, commands as ipc } from "../bindings";
+import { type BlockKind, commands as ipc } from "../bindings";
 import { t } from "../i18n";
 import type { Command } from "../keymap/keymap";
 import { Chip } from "../ui/Chip";
@@ -23,14 +19,8 @@ import { fuzzyFilter } from "./fuzzy";
 
 const BLOCK_LIMIT = 20;
 const COMMAND_LIMIT = 8;
-const DRIVE_LIMIT = 6;
-const DRIVE_MIN_CHARS = 2;
-const DRIVE_DELAY_MS = 300;
 
-type Item =
-  | { type: "command"; command: Command }
-  | { type: "block"; block: Block }
-  | { type: "drive"; file: DriveFileView };
+type Item = { type: "command"; command: Command } | { type: "block"; block: Block };
 
 /** The palette's group title for a kind; mail and mail threads share one group. */
 function groupLabel(kind: BlockKind): string {
@@ -89,7 +79,6 @@ export function groupByKind(blocks: Block[]): Block[] {
 /** The group an item is listed and filtered under. */
 function groupOf(item: Item): string {
   if (item.type === "command") return t("Commands");
-  if (item.type === "drive") return t("Google Drive");
   return groupLabel(item.block.kind);
 }
 
@@ -118,10 +107,8 @@ export function Palette(props: PaletteProps): JSX.Element {
   const [blocks, setBlocks] = createSignal<Block[]>([]);
   const [active, setActive] = createSignal(0);
   const [filter, setFilter] = createSignal<string | null>(null);
-  const [driveFiles, setDriveFiles] = createSignal<DriveFileView[]>([]);
   const listId = createUniqueId();
   let latestRequest = 0;
-  let latestDriveRequest = 0;
 
   const visibleCommands = () =>
     fuzzyFilter(
@@ -133,7 +120,6 @@ export function Palette(props: PaletteProps): JSX.Element {
   const allItems = (): Item[] => [
     ...visibleCommands().map((command): Item => ({ type: "command", command })),
     ...groupByKind(blocks()).map((block): Item => ({ type: "block", block })),
-    ...driveFiles().map((file): Item => ({ type: "drive", file })),
   ];
   const groups = () => groupCounts(allItems());
   // A filter whose group the new results lack shows everything again.
@@ -149,27 +135,6 @@ export function Palette(props: PaletteProps): JSX.Element {
     setFilter(group);
     setActive(0);
   };
-
-  // Drive is asked live, never indexed: only once the user pauses, and its failure hides nothing else.
-  const driveQuery = createDebounced(() => (props.open ? query().trim() : ""), DRIVE_DELAY_MS);
-  createEffect(
-    on(driveQuery, (text) => {
-      const request = ++latestDriveRequest;
-      if (text.length < DRIVE_MIN_CHARS) {
-        setDriveFiles([]);
-        return;
-      }
-      ipc
-        .driveFiles(null, "search", text)
-        .then((found) => {
-          if (request === latestDriveRequest) setDriveFiles(found.files.slice(0, DRIVE_LIMIT));
-        })
-        .catch((error: unknown) => {
-          console.warn("Palette Drive search failed", error);
-          if (request === latestDriveRequest) setDriveFiles([]);
-        });
-    }),
-  );
 
   createEffect(
     on([() => props.open, query], ([open, text]) => {
@@ -204,15 +169,11 @@ export function Palette(props: PaletteProps): JSX.Element {
 
   const choose = (item: Item | undefined, inNewPane: boolean) => {
     if (!item) return;
-    const text = query();
     close();
     // Let the palette unmount and hand focus back before the action moves it again.
     setTimeout(() => {
       if (item.type === "command") item.command.run();
-      else if (item.type === "drive") {
-        setDriveRequest({ query: text.trim() || item.file.name, key: driveKey(item.file) });
-        updateLayout((current) => navigate(current, { type: "module", module: "drive" }));
-      } else props.onOpenBlock(item.block, inNewPane);
+      else props.onOpenBlock(item.block, inNewPane);
     }, 0);
   };
 
@@ -319,17 +280,7 @@ export function Palette(props: PaletteProps): JSX.Element {
                   onClick={(event) => choose(item, event.shiftKey)}
                   class={`${listRow} h-9 px-2.5 text-text`}
                 >
-                  {item.type === "drive" ? (
-                    <>
-                      <IconTile tint="doc">
-                        <DriveIcon mimeType={item.file.mime_type} size={14} />
-                      </IconTile>
-                      <span class="min-w-0 flex-1 truncate">{item.file.name}</span>
-                      <Show when={item.file.owner}>
-                        {(owner) => <span class="shrink-0 text-meta text-faint">{owner()}</span>}
-                      </Show>
-                    </>
-                  ) : item.type === "command" ? (
+                  {item.type === "command" ? (
                     <>
                       <IconTile tint="muted">
                         <SquareTerminal size={14} class="shrink-0 text-muted" />

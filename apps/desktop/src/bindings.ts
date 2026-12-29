@@ -362,11 +362,6 @@ export const commands = {
 	 *  to Google in place: its conversations stay.
 	 */
 	connectGoogle: (loginHint: string | null, options?: InvokeOptions) => __TAURI_INVOKE<MailAccountView_Serialize>("connect_google", { loginHint }, options),
-	/**
-	 *  Signs the account in again with Drive (read and upload) added to what it already allows.
-	 *  Also how an account turned on before uploads existed gets the wider permission.
-	 */
-	turnOnDrive: (accountId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("turn_on_drive", { accountId }, options),
 	microsoftClientSettings: (options?: InvokeOptions) => __TAURI_INVOKE<MicrosoftClientView>("microsoft_client_settings", undefined, options),
 	/**
 	 *  Uses the user's own Microsoft application; empty goes back to Orbit's. Accounts signed in
@@ -378,23 +373,6 @@ export const commands = {
 	 *  mail and the calendar. Creates the account, or reconnects the one with this address.
 	 */
 	connectMicrosoft: (loginHint: string | null, options?: InvokeOptions) => __TAURI_INVOKE<MailAccountView_Serialize>("connect_microsoft", { loginHint }, options),
-	driveAccounts: (options?: InvokeOptions) => __TAURI_INVOKE<DriveAccountView_Serialize[]>("drive_accounts", undefined, options),
-	/**  `account`: one account, or every account with Drive. */
-	driveFiles: (account: string | null, section: DriveSection, query: string | null, options?: InvokeOptions) => __TAURI_INVOKE<DriveListing_Serialize>("drive_files", { account, section, query }, options),
-	drivePreview: (account: string, fileId: string, options?: InvokeOptions) => __TAURI_INVOKE<DrivePreview_Serialize>("drive_preview", { account, fileId }, options),
-	/**
-	 *  Orbit stops reading Drive for this account. Google keeps the permission until the user
-	 *  revokes it in their Google account: a token cannot drop one permission on its own.
-	 */
-	turnOffDrive: (accountId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("turn_off_drive", { accountId }, options),
-	driveQuota: (account: string, options?: InvokeOptions) => __TAURI_INVOKE<DriveQuota_Serialize>("drive_quota", { account }, options),
-	/**  Opens a file or folder picker (from Rust: the page never chooses paths); empty when cancelled. */
-	drivePickUpload: (source: UploadSource, options?: InvokeOptions) => __TAURI_INVOKE<string[]>("drive_pick_upload", { source }, options),
-	/**
-	 *  Uploads files and folders into `parent` (a folder id, or `root` for My Drive), one file at a
-	 *  time. Returns at once: progress comes as `drive-upload` events.
-	 */
-	driveUpload: (account: string, parent: string, paths: string[], options?: InvokeOptions) => __TAURI_INVOKE<null>("drive_upload", { account, parent, paths }, options),
 	cancelGoogleSignIn: (options?: InvokeOptions) => __TAURI_INVOKE<null>("cancel_google_sign_in", undefined, options),
 	/**  Server settings for an address: known providers first, then Mozilla's database. */
 	detectMailServers: (email: string, options?: InvokeOptions) => __TAURI_INVOKE<MailServersView_Serialize | null>("detect_mail_servers", { email }, options),
@@ -1399,146 +1377,6 @@ export type Draft_Serialize = {
 	attachments: string[],
 	/**  The server draft this message was written from: it goes to the trash once sent. */
 	from_draft: string | null,
-};
-
-export type DriveAccountView = DriveAccountView_Serialize | DriveAccountView_Deserialize;
-
-export type DriveAccountView_Deserialize = {
-	account_id: string,
-	name: string,
-	email: string,
-	avatar?: string | null,
-	/**  The Drive permission is granted. */
-	enabled: boolean,
-	/**  The permission includes uploading: accounts turned on before uploads must reconnect. */
-	can_upload: boolean,
-};
-
-export type DriveAccountView_Serialize = {
-	account_id: string,
-	name: string,
-	email: string,
-	avatar: string | null,
-	/**  The Drive permission is granted. */
-	enabled: boolean,
-	/**  The permission includes uploading: accounts turned on before uploads must reconnect. */
-	can_upload: boolean,
-};
-
-export type DriveFileView = DriveFileView_Serialize | DriveFileView_Deserialize;
-
-export type DriveFileView_Deserialize = {
-	account_id: string,
-	id: string,
-	name: string,
-	mime_type: string,
-	/**  RFC 3339. */
-	modified_at?: string | null,
-	owner?: string | null,
-	web_link?: string | null,
-	/**  Bytes, as Google gives it (a decimal string). */
-	size?: string | null,
-	starred: boolean,
-};
-
-export type DriveFileView_Serialize = {
-	account_id: string,
-	id: string,
-	name: string,
-	mime_type: string,
-	/**  RFC 3339. */
-	modified_at: string | null,
-	owner: string | null,
-	web_link: string | null,
-	/**  Bytes, as Google gives it (a decimal string). */
-	size: string | null,
-	starred: boolean,
-};
-
-export type DriveListing = DriveListing_Serialize | DriveListing_Deserialize;
-
-export type DriveListing_Deserialize = {
-	files: DriveFileView_Deserialize[],
-	problems: DriveProblem[],
-};
-
-export type DriveListing_Serialize = {
-	files: DriveFileView_Serialize[],
-	problems: DriveProblem[],
-};
-
-export type DrivePreview = DrivePreview_Serialize | DrivePreview_Deserialize;
-
-export type DrivePreview_Deserialize = {
-	/**  Docs and Slides as plain text, Sheets as CSV (first sheet), text files as they are. */
-	text?: string | null,
-	truncated: boolean,
-	/**  A `data:` URL: the window only loads local images. */
-	thumbnail?: string | null,
-};
-
-export type DrivePreview_Serialize = {
-	/**  Docs and Slides as plain text, Sheets as CSV (first sheet), text files as they are. */
-	text: string | null,
-	truncated: boolean,
-	/**  A `data:` URL: the window only loads local images. */
-	thumbnail: string | null,
-};
-
-/**  One account could not answer; the others' files are still shown. */
-export type DriveProblem = {
-	account_id: string,
-	email: string,
-	message: string,
-};
-
-export type DriveQuota = DriveQuota_Serialize | DriveQuota_Deserialize;
-
-export type DriveQuota_Deserialize = {
-	used: number | null,
-	/**  None for plans with unlimited storage. */
-	limit?: number | null,
-};
-
-export type DriveQuota_Serialize = {
-	used: number | null,
-	/**  None for plans with unlimited storage. */
-	limit: number | null,
-};
-
-export type DriveSection = "recent" | "starred" | 
-/**  Files others shared with the user. */
-"shared" | 
-/**  `query` is the text searched. */
-"search" | 
-/**  `query` is the folder's id. */
-"folder" | 
-/**  `query` is the folder's id; only its subfolders come back. */
-"folders";
-
-/**  Progress of one file being uploaded; the window follows them by `id`. */
-export type DriveUploadEvent = DriveUploadEvent_Serialize | DriveUploadEvent_Deserialize;
-
-/**  Progress of one file being uploaded; the window follows them by `id`. */
-export type DriveUploadEvent_Deserialize = {
-	id: string,
-	account_id: string,
-	name: string,
-	sent: number | null,
-	total: number | null,
-	state: UploadState,
-	error?: string | null,
-};
-
-/**  Progress of one file being uploaded; the window follows them by `id`. */
-export type DriveUploadEvent_Serialize = {
-	id: string,
-	account_id: string,
-	name: string,
-	sent: number | null,
-	total: number | null,
-	state: UploadState,
-	error: string | null,
 };
 
 /**
@@ -3738,10 +3576,6 @@ export type UnsubscribeView = {
 	/**  The `https:` link takes a one-click POST (`unsubscribe_mail`) instead of being opened. */
 	one_click: boolean,
 };
-
-export type UploadSource = "files" | "folder";
-
-export type UploadState = "queued" | "running" | "done" | "failed";
 
 /**  A folder of Markdown files mounted as docs (Obsidian, ZenNotes…), or Orbit's own notes folder. */
 export type Vault = {

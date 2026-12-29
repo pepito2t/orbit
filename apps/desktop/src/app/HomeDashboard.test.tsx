@@ -141,7 +141,6 @@ interface World {
   threads?: ThreadView[];
   pulls?: ForgeItemView_Serialize[];
   chats?: Block_Serialize[];
-  files?: string[];
   /** Trello cards of one board; absent: Trello isn't connected. */
   trello?: KanbanCard_Serialize[];
   feed?: FeedItem_Serialize[];
@@ -166,6 +165,8 @@ const trelloCard = (
   checklist: null,
   ...extra,
 });
+
+const dueCards = [trelloCard("c1", "Send the invoice", at(-60))];
 
 function mockWorld(world: World) {
   const account = { enabled: true, has_mail: true, id: "acc", account_id: "acc" };
@@ -208,7 +209,6 @@ function mockWorld(world: World) {
       case "calendar_accounts":
       case "mail_accounts":
       case "forge_accounts":
-      case "drive_accounts":
         return accounts;
       case "events":
         return world.events ?? [];
@@ -226,21 +226,6 @@ function mockWorld(world: World) {
         return world.threads ?? [];
       case "forge_inbox":
         return world.pulls ?? [];
-      case "drive_files":
-        return {
-          files: (world.files ?? []).map((name) => ({
-            account_id: "acc",
-            id: name,
-            name,
-            mime_type: "application/vnd.google-apps.document",
-            modified_at: at(-20),
-            owner: null,
-            web_link: null,
-            size: null,
-            starred: false,
-          })),
-          problems: [],
-        };
       case "list_blocks":
         return world.chats ?? [];
       default:
@@ -264,7 +249,7 @@ const showEveryCard = () =>
     "orbit.home.layout",
     JSON.stringify({
       version: 3,
-      left: ["today", "drive", "forges", "agents", "notes"],
+      left: ["today", "forges", "agents", "notes"],
       right: ["mail", "activity"],
       hidden: [],
     }),
@@ -285,7 +270,6 @@ describe("Home dashboard", () => {
         pull("p2", "My red PR", { involvement: "authored", ci: "failure" }),
         pull("p3", "My draft", { involvement: "authored", ci: "failure", state: "draft" }),
       ],
-      files: ["Roadmap"],
       chats: [block("c1", "agent_chat", "Plan the week")],
     });
     showEveryCard();
@@ -306,7 +290,6 @@ describe("Home dashboard", () => {
     expect(within(forges).getByText("My red PR")).toBeTruthy();
     expect(within(forges).queryByText("My draft")).toBeNull();
 
-    await within(await card("Drive")).findByText("Roadmap");
     const agents = await card("Agents");
     await within(agents).findByText("Plan the week");
     expect(within(agents).getByText("New conversation")).toBeTruthy();
@@ -330,7 +313,6 @@ describe("Home dashboard", () => {
     await within(await card("Today")).findByText("Nothing else today");
     await within(await card("Inbox")).findByText("Inbox zero");
     await within(await card("Forges")).findByText("Nothing waiting for you.");
-    await within(await card("Drive")).findByText("No files yet.");
     expect(screen.queryByText(/needs? you/)).toBeNull();
   });
 
@@ -339,7 +321,7 @@ describe("Home dashboard", () => {
     render(() => <HomeView paneIndex={0} focused={false} />);
     await screen.findByText("Connect mail and calendar…");
     await card("What changed");
-    for (const name of ["Today", "Inbox", "Forges", "Drive"]) {
+    for (const name of ["Today", "Inbox", "Forges"]) {
       expect(screen.queryByRole("region", { name })).toBeNull();
     }
   });
@@ -411,23 +393,23 @@ describe("Home dashboard", () => {
   });
 
   it("opens on the designed columns and offers the other cards from a card's right-click", async () => {
-    mockWorld({ connected: true, files: ["Roadmap"] });
+    mockWorld({ connected: true, trello: dueCards });
     render(() => <HomeView paneIndex={0} focused={false} />);
-    await within(await card("Drive")).findByText("Roadmap");
-    expect(column(0)).toEqual(["Today", "Drive"]);
+    await within(await card("Due today")).findByText("Send the invoice");
+    expect(column(0)).toEqual(["Today", "Due today"]);
     expect(column(1)).toEqual(["Inbox", "What changed"]);
     expect(screen.queryByRole("button", { name: "Add card" })).toBeNull();
 
     const user = userEvent.setup();
-    const header = (await card("Drive")).querySelector("header") as HTMLElement;
+    const header = (await card("Due today")).querySelector("header") as HTMLElement;
     await user.pointer({ keys: "[MouseRight]", target: header });
     await user.click(await screen.findByRole("menuitem", { name: "Show Forges" }));
     await card("Forges");
-    expect(column(0)).toEqual(["Today", "Drive", "Forges"]);
+    expect(column(0)).toEqual(["Today", "Due today", "Forges"]);
   });
 
   it("keeps Add card on screen once every card is hidden", async () => {
-    const all = ["today", "drive", "forges", "agents", "notes", "mail", "activity"];
+    const all = ["today", "due", "forges", "agents", "notes", "mail", "activity"];
     localStorage.setItem(
       "orbit.home.layout",
       JSON.stringify({ version: 3, left: all.slice(0, 5), right: all.slice(5), hidden: all }),
@@ -436,11 +418,11 @@ describe("Home dashboard", () => {
     render(() => <HomeView paneIndex={0} focused={false} />);
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: "Add card" }));
-    await user.click(await screen.findByRole("menuitem", { name: "Drive" }));
-    await card("Drive");
+    await user.click(await screen.findByRole("menuitem", { name: "Recent docs" }));
+    await card("Recent docs");
   });
 
-  it("shows a saved grid's cards in the designed columns, without the retired tasks card", async () => {
+  it("shows a saved grid's cards in the designed columns, without the retired cards", async () => {
     // The grid an existing user kept: every card on screen.
     localStorage.setItem(
       "orbit.home.layout",
@@ -453,24 +435,24 @@ describe("Home dashboard", () => {
     );
     mockWorld({ connected: true });
     render(() => <HomeView paneIndex={0} focused={false} />);
-    for (const name of ["Drive", "Recent docs", "Agents", "Forges"]) await card(name);
-    expect(column(0)).toEqual(["Today", "Drive", "Forges", "Agents", "Recent docs"]);
+    for (const name of ["Recent docs", "Agents", "Forges"]) await card(name);
+    expect(column(0)).toEqual(["Today", "Forges", "Agents", "Recent docs"]);
     expect(column(1)).toEqual(["Inbox", "What changed"]);
   });
 
   it("moves, sends across and hides cards from a right-click on their header", async () => {
     const user = userEvent.setup();
-    mockWorld({ connected: true });
+    mockWorld({ connected: true, trello: dueCards });
     const { unmount } = render(() => <HomeView paneIndex={0} focused={false} />);
-    await card("Drive");
+    await card("Due today");
     const rightClick = async (name: string, item: string) => {
       const header = (await card(name)).querySelector("header") as HTMLElement;
       await user.pointer({ keys: "[MouseRight]", target: header });
       await user.click(await screen.findByRole("menuitem", { name: item }));
     };
 
-    await rightClick("Drive", "Move up");
-    expect(column(0)).toEqual(["Drive", "Today"]);
+    await rightClick("Due today", "Move up");
+    expect(column(0)).toEqual(["Due today", "Today"]);
     await rightClick("Today", "Move to the right column");
     expect(column(1)).toEqual(["Inbox", "Today", "What changed"]);
     await rightClick("Inbox", "Hide");
@@ -478,13 +460,13 @@ describe("Home dashboard", () => {
 
     unmount();
     render(() => <HomeView paneIndex={0} focused={false} />);
-    await card("Drive");
-    expect(column(0)).toEqual(["Drive"]);
+    await card("Due today");
+    expect(column(0)).toEqual(["Due today"]);
     expect(column(1)).toEqual(["Today", "What changed"]);
 
-    await rightClick("Drive", "Reset layout");
+    await rightClick("Due today", "Reset layout");
     expect(localStorage.getItem("orbit.home.layout")).toBeNull();
-    await waitFor(() => expect(column(0)).toEqual(["Today", "Drive"]));
+    await waitFor(() => expect(column(0)).toEqual(["Today", "Due today"]));
   });
 
   it("lists the Trello cards due today or overdue, and completes one from its circle", async () => {
@@ -514,7 +496,7 @@ describe("Home dashboard", () => {
     expect(within(due).getByText("marketing")).toBeTruthy();
     expect(within(due).getByText("Today")).toBeTruthy();
     expect(screen.getByText("2 things need you")).toBeTruthy();
-    expect(column(0)).toEqual(["Today", "Due today", "Drive"]);
+    expect(column(0)).toEqual(["Today", "Due today"]);
 
     fireEvent.click(within(due).getByRole("button", { name: "Complete Draft press kit" }));
     await waitFor(() =>
@@ -526,7 +508,7 @@ describe("Home dashboard", () => {
     expect(within(due).queryByText("Draft press kit")).toBeNull();
   });
 
-  it("shows more tasks and files when the window is tall, and fewer when it shrinks", async () => {
+  it("shows more due cards when the window is tall, and fewer when it shrinks", async () => {
     let height = 1000;
     const callbacks: (() => void)[] = [];
     vi.stubGlobal(
@@ -545,13 +527,10 @@ describe("Home dashboard", () => {
         .length;
     vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(() => height);
     vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(
-      () => 200 + 40 * (rows("Due today") + rows("Drive")),
+      () => 200 + 40 * rows("Due today"),
     );
     document.documentElement.style.fontSize = "16px";
-    const shownRows = () => [
-      screen.getAllByRole("button", { name: /^Complete Task/ }).length,
-      screen.getAllByText(/^File \d+$/).length,
-    ];
+    const shownRows = () => screen.getAllByRole("button", { name: /^Complete Task/ }).length;
     const resize = (to: number) => {
       height = to;
       for (let pass = 0; pass < 3; pass++) for (const callback of callbacks) callback();
@@ -559,22 +538,20 @@ describe("Home dashboard", () => {
     try {
       mockWorld({
         connected: true,
-        files: Array.from({ length: 20 }, (_, index) => `File ${index}`),
         trello: Array.from({ length: 8 }, (_, index) =>
           trelloCard(`c${index}`, `Task ${index}`, at(-60 * 48)),
         ),
       });
       render(() => <HomeView paneIndex={0} focused={false} />);
       await screen.findByText("Task 0");
-      await screen.findByText("File 0");
-      expect(shownRows()).toEqual([5, 3]);
+      expect(shownRows()).toBe(5);
 
       resize(1000);
-      expect(shownRows()).toEqual([8, 12]);
-      resize(600);
-      expect(shownRows()).toEqual([6, 3]);
+      expect(shownRows()).toBe(8);
+      resize(500);
+      expect(shownRows()).toBe(6);
       resize(300);
-      expect(shownRows()).toEqual([5, 3]);
+      expect(shownRows()).toBe(5);
     } finally {
       document.documentElement.style.fontSize = "";
       vi.restoreAllMocks();
@@ -583,19 +560,18 @@ describe("Home dashboard", () => {
   });
 
   it("leaves Due today out while Trello isn't connected or nothing is due", async () => {
-    mockWorld({ connected: true, files: ["Roadmap"] });
+    mockWorld({ connected: true });
     const { unmount } = render(() => <HomeView paneIndex={0} focused={false} />);
-    await within(await card("Drive")).findByText("Roadmap");
+    await within(await card("Today")).findByText("Nothing else today");
     expect(screen.queryByRole("region", { name: "Due today" })).toBeNull();
     unmount();
 
     mockWorld({
       connected: true,
-      files: ["Roadmap"],
       trello: [trelloCard("c3", "Later", at(60 * 24 * 7))],
     });
     render(() => <HomeView paneIndex={0} focused={false} />);
-    await within(await card("Drive")).findByText("Roadmap");
+    await within(await card("Today")).findByText("Nothing else today");
     expect(screen.queryByRole("region", { name: "Due today" })).toBeNull();
   });
 

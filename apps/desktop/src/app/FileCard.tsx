@@ -4,11 +4,11 @@ import { Dynamic } from "solid-js/web";
 import { t } from "../i18n";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { iconButton } from "../ui/inputs";
-import { DRIVE_KINDS, type DriveKind } from "./drive";
 import { fileSize } from "./drop";
+import { FILE_KINDS, type FileKind } from "./file-kinds";
 import { showError } from "./state";
 
-const EXTENSION_KINDS: Record<string, DriveKind> = {
+const EXTENSION_KINDS: Record<string, FileKind> = {
   csv: "sheet",
   numbers: "sheet",
   ods: "sheet",
@@ -36,7 +36,7 @@ const EXTENSION_KINDS: Record<string, DriveKind> = {
 };
 
 /** What a received file is, from its name. */
-export function attachmentKind(name: string): DriveKind {
+export function attachmentKind(name: string): FileKind {
   const extension = name.includes(".") ? name.split(".").pop()?.toLowerCase() : undefined;
   return (extension && EXTENSION_KINDS[extension]) || "other";
 }
@@ -96,7 +96,7 @@ export function FileCard(props: {
   onClick: () => void;
   onDownload: () => void;
 }): JSX.Element {
-  const kind = () => DRIVE_KINDS[attachmentKind(props.name)];
+  const kind = () => FILE_KINDS[attachmentKind(props.name)];
   const meta = () =>
     [props.size != null ? fileSize(props.size) : null, t(kind().label)].filter(Boolean).join(" · ");
   return (

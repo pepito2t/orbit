@@ -22,8 +22,7 @@ export interface Guide {
   steps: GuideStep[];
 }
 
-const GOOGLE_SCOPES =
-  "https://mail.google.com/\nhttps://www.googleapis.com/auth/calendar\nhttps://www.googleapis.com/auth/drive";
+const GOOGLE_SCOPES = "https://mail.google.com/\nhttps://www.googleapis.com/auth/calendar";
 
 const OUTLOOK_STEP: GuideStep = {
   title: "Outlook: one click",
@@ -112,8 +111,8 @@ export const GUIDES: Record<string, Guide> = {
         ],
       },
       {
-        title: "Enable Calendar and Drive",
-        body: 'Open "Google Calendar API", then "Google Drive API", and click Enable on each. Mail doesn\'t need it: it goes through IMAP.',
+        title: "Enable the Calendar API",
+        body: 'Open "Google Calendar API" and click Enable. Mail doesn\'t need it: it goes through IMAP.',
         scene: {
           kind: "browser",
           url: "console.cloud.google.com/apis",
@@ -124,10 +123,6 @@ export const GUIDES: Record<string, Guide> = {
           {
             label: "Google Calendar API",
             url: "https://console.cloud.google.com/apis/library/calendar-json.googleapis.com",
-          },
-          {
-            label: "Google Drive API",
-            url: "https://console.cloud.google.com/apis/library/drive.googleapis.com",
           },
         ],
       },
@@ -147,7 +142,7 @@ export const GUIDES: Record<string, Guide> = {
       },
       {
         title: "Add the permissions",
-        body: "Data Access › Add or remove scopes: paste these addresses, for mail, calendar and Drive (files).",
+        body: "Data Access › Add or remove scopes: paste these addresses, for mail and calendar.",
         scene: {
           kind: "browser",
           url: "console.cloud.google.com/auth/scopes",
@@ -314,27 +309,6 @@ export const GUIDES: Record<string, Guide> = {
         title: "Your boards are here",
         body: "In Tasks › Kanban, the board picker next to List / Kanban lists your Trello boards by workspace.",
         scene: { kind: "done", label: "Trello" },
-      },
-    ],
-  },
-  drive: {
-    title: "Use your Google Drive",
-    minutes: 1,
-    steps: [
-      {
-        title: "Turn Drive on",
-        body: '"Turn on Drive" next to your Google account. Google asks again for what Orbit already uses, plus Drive: browse, search, preview and upload. Each account has its own switch.',
-        scene: {
-          kind: "browser",
-          url: "accounts.google.com",
-          crumbs: ["Choose an account", "Orbit"],
-          button: "Allow",
-        },
-      },
-      {
-        title: "Your files are here",
-        body: "Drive shows recent and starred files, search and previews. The search bar finds Drive files too, and @ hands one to the agent.",
-        scene: { kind: "done", label: "Drive" },
       },
     ],
   },

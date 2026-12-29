@@ -59,4 +59,5 @@ export const FR_REMOTE_FOLDERS: Readonly<Record<string, string>> = {
   "This folder is on a server over SSH: Orbit opens and edits its notes, but can't do this there yet.":
     "Ce dossier est sur un serveur en SSH : Orbit ouvre et modifie ses notes, mais ne sait pas encore faire ça là-bas.",
   "This note isn't UTF-8 text.": "Cette note n'est pas du texte UTF-8.",
+  "Folder path": "Chemin du dossier",
 };

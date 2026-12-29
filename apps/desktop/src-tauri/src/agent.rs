@@ -39,12 +39,6 @@ const MAX_CONTEXT_CHARS: usize = 8_000;
 const FILES_CHAT_ONLY: &str =
     "Files go to the agent in Chat mode only: coding agents read the repository themselves.";
 
-/// Dropped files and Drive files: what an orchestrator, writing prompts for coding CLIs, never
-/// receives (like mail and events).
-fn attaches_files(files: &[String], context: &[String]) -> bool {
-    !files.is_empty() || context.iter().any(|id| crate::drive::is_reference(id))
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "snake_case")]
 pub enum ProviderKind {
@@ -589,7 +583,7 @@ pub async fn start_agent_chat(
     if title.trim().is_empty() {
         return Err(CommandError::invalid("Write a message first."));
     }
-    if orchestrator.is_some() && attaches_files(&files, &context) {
+    if orchestrator.is_some() && !files.is_empty() {
         return Err(CommandError::invalid(FILES_CHAT_ONLY));
     }
     let files = crate::agent_files::quote_files(&dropped, &files)?;
@@ -642,7 +636,7 @@ pub async fn send_agent_message(
         return Err(CommandError::invalid("Write a message first."));
     }
     let chat = parse_chat(&chat_id)?;
-    if attaches_files(&files, &context)
+    if !files.is_empty()
         && store
             .agents()
             .chat(chat)
@@ -1461,17 +1455,10 @@ impl<R: Runtime> AppTools<R> {
             .unwrap_or_default()
     }
 
-    /// The `@` blocks and Drive files of a message, quoted as data.
+    /// The `@` blocks of a message, quoted as data.
     async fn quote_context(&self, ids: &[String]) -> String {
         let mut quoted = String::new();
-        let mut drive_budget = crate::drive::MAX_AGENT_TOTAL_CHARS;
         for id in ids.iter().take(10) {
-            if crate::drive::is_reference(id) {
-                let file = crate::drive::quote(&self.app, id, drive_budget).await;
-                drive_budget = drive_budget.saturating_sub(file.chars().count());
-                quoted.push_str(&file);
-                continue;
-            }
             let Ok(id) = Uuid::parse_str(id) else {
                 continue;
             };

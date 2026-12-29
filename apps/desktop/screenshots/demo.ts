@@ -15,8 +15,6 @@ import type {
   CommitView,
   Contributor_Serialize,
   DiffView_Serialize,
-  DriveAccountView_Serialize,
-  DriveFileView_Serialize,
   EventView_Serialize,
   FeedItem_Serialize,
   FileView_Serialize,
@@ -332,124 +330,6 @@ const PERSONAL_MAIL_ACCOUNT: MailAccountView_Serialize = {
   avatar: null,
   last_sync_at: ago(3),
   last_error: null,
-};
-
-const DRIVE_ACCOUNTS: DriveAccountView_Serialize[] = [
-  {
-    account_id: "acct-mail",
-    name: ME.name,
-    email: ME.email,
-    avatar: null,
-    enabled: true,
-    can_upload: true,
-  },
-  {
-    account_id: "acct-drive-studio",
-    name: "Lumen Studio",
-    email: "alex@lumen.studio",
-    avatar: null,
-    enabled: true,
-    can_upload: true,
-  },
-];
-
-const GOOGLE_APPS = "application/vnd.google-apps.";
-
-function driveFile(
-  accountId: string,
-  id: string,
-  name: string,
-  mimeType: string,
-  minutesAgo: number,
-  owner: string,
-): DriveFileView_Serialize {
-  return {
-    account_id: accountId,
-    id,
-    name,
-    mime_type: mimeType,
-    modified_at: ago(minutesAgo),
-    owner,
-    web_link: `https://drive.google.com/file/d/${id}`,
-    size: mimeType.startsWith("application/vnd.google-apps")
-      ? null
-      : String(mimeType === "image/png" ? 2_400_000 : 820_000),
-    starred: false,
-  };
-}
-
-const DRIVE_FILES: DriveFileView_Serialize[] = [
-  driveFile("acct-mail", "roadmap", "Lumen roadmap 2027", `${GOOGLE_APPS}document`, 25, ME.name),
-  driveFile(
-    "acct-drive-studio",
-    "pricing",
-    "Pricing model",
-    `${GOOGLE_APPS}spreadsheet`,
-    90,
-    "Camille Roy",
-  ),
-  driveFile(
-    "acct-drive-studio",
-    "deck",
-    "Launch deck",
-    `${GOOGLE_APPS}presentation`,
-    60 * 5,
-    "Camille Roy",
-  ),
-  driveFile(
-    "acct-mail",
-    "contract",
-    "Studio contract.pdf",
-    "application/pdf",
-    60 * 26,
-    "Jonas Weber",
-  ),
-  driveFile(
-    "acct-drive-studio",
-    "brand",
-    "Brand assets",
-    `${GOOGLE_APPS}folder`,
-    60 * 48,
-    "Lumen Studio",
-  ),
-  driveFile("acct-mail", "hero", "Hero shot.png", "image/png", 60 * 100, ME.name),
-  driveFile("acct-mail", "palette", "Dune palette", "image/png", 60 * 120, "Mei Lin"),
-  driveFile("acct-mail", "notes", "Meeting notes", `${GOOGLE_APPS}document`, 60 * 140, ME.name),
-  driveFile(
-    "acct-drive-studio",
-    "playbook",
-    "Support playbook",
-    `${GOOGLE_APPS}document`,
-    60 * 144,
-    "Sofia Alvarez",
-  ),
-];
-
-const folder = (accountId: string, id: string, name: string) =>
-  driveFile(accountId, id, name, `${GOOGLE_APPS}folder`, 60, "Lumen Studio");
-
-/** Subfolders by "account:parent" for the sidebar's tree. */
-const DRIVE_SUBFOLDERS: Record<string, DriveFileView_Serialize[]> = {
-  "acct-mail:root": [
-    folder("acct-mail", "personal", "Personal"),
-    folder("acct-mail", "projects", "Projects"),
-    folder("acct-mail", "receipts", "Receipts"),
-  ],
-  "acct-drive-studio:root": [
-    folder("acct-drive-studio", "brand", "Brand assets"),
-    folder("acct-drive-studio", "clients", "Clients"),
-    folder("acct-drive-studio", "marketing", "Marketing"),
-  ],
-  "acct-drive-studio:brand": [
-    folder("acct-drive-studio", "logos", "Logos"),
-    folder("acct-drive-studio", "photos", "Photography"),
-  ],
-};
-
-const DRIVE_TEXT: Record<string, string> = {
-  roadmap:
-    "Lumen roadmap 2027\n\nQ1: offline sync for every device, conflict-free notes.\nQ2: shared spaces for small teams, with roles.\nQ3: the public API and the first integrations.\n\nOpen questions\n- Pricing for teams above 20 seats\n- Which integrations ship first",
-  pricing: "Plan,Seats,Monthly,Yearly\nSolo,1,8,80\nTeam,5,36,360\nStudio,20,120,1200\n",
 };
 
 interface DemoThread {
@@ -2529,28 +2409,8 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
     });
   },
 
-  drive_accounts: () => DRIVE_ACCOUNTS,
-  drive_files: (args) => ({
-    files:
-      args.section === "folders"
-        ? (DRIVE_SUBFOLDERS[`${args.account}:${args.query}`] ?? [])
-        : DRIVE_FILES.filter(
-            (file) =>
-              (args.account == null || file.account_id === args.account) &&
-              (args.section !== "starred" || file.starred),
-          ),
-    problems: [],
-  }),
-  drive_quota: () => ({ used: 4_200_000_000, limit: 15_000_000_000 }),
-  drive_pick_upload: () => [],
   pick_files: () => [],
   pick_photos: () => [],
-  drive_upload: () => null,
-  drive_preview: (args) => ({
-    text: DRIVE_TEXT[String(args.fileId)] ?? null,
-    truncated: false,
-    thumbnail: null,
-  }),
 
   forge_accounts: () => FORGE_ACCOUNTS,
   forge_account_repos: () => [

@@ -152,6 +152,31 @@ describe("parseLayout", () => {
     expect(parsed.maximized).toBe(false);
   });
 
+  it("drops the routes of a removed module: a pane left with none closes", () => {
+    const drive = { type: "module", module: "drive" };
+    const parsed = parseLayout({
+      panes: [
+        { id: "p1", history: [docs, drive], index: 1 },
+        { id: "p2", history: [drive], index: 0 },
+      ],
+      focused: 1,
+      tree: {
+        type: "split",
+        id: "s1",
+        direction: "row",
+        children: [
+          { type: "pane", id: "p1" },
+          { type: "pane", id: "p2" },
+        ],
+      },
+    });
+    expect(parsed.panes).toEqual([{ id: "p1", history: [docs], index: 0 }]);
+    expect(parsed.focused).toBe(0);
+    expect(parsed.tree).toEqual({ type: "pane", id: "p1" });
+    const only = parseLayout({ panes: [{ id: "p1", history: [drive], index: 0 }], focused: 0 });
+    expect(only.panes[0]?.history).toEqual([{ type: "module", module: "home" }]);
+  });
+
   it("opens a pane saved on Repos in Forges, and one saved on Agents on Agent", () => {
     const parsed = parseLayout({
       panes: [

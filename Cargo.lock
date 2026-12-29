@@ -4632,7 +4632,6 @@ dependencies = [
  "orbit-code",
  "orbit-core",
  "orbit-docs",
- "orbit-drive",
  "orbit-forge",
  "orbit-git",
  "orbit-mail",
@@ -4674,18 +4673,6 @@ dependencies = [
  "dom_query",
  "orbit-core",
  "thiserror 2.0.21",
-]
-
-[[package]]
-name = "orbit-drive"
-version = "0.9.22"
-dependencies = [
- "axum",
- "reqwest",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "tokio",
 ]
 
 [[package]]

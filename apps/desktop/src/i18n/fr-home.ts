@@ -50,8 +50,6 @@ export const FR_HOME: Readonly<Record<string, string>> = {
   "with {names}": "avec {names}",
   Meet: "Meet",
   "Join {title}": "Rejoindre {title}",
-  Sheet: "Tableur",
-  Slides: "Présentation",
   "Move up": "Monter",
   "Move down": "Descendre",
   "Move to the left column": "Déplacer dans la colonne de gauche",

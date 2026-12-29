@@ -5,6 +5,7 @@
 - **Sort mail faster.** Archive and Trash are now buttons above an open conversation (Print moved to "…"), and archiving, trashing or moving it opens the next one.
 - Fix: with only unread mail shown, the conversation you open no longer closes as soon as it is marked read.
 - Fix: the reply box under a conversation grows with your text instead of showing a single line.
+- **Google Drive is gone from Orbit.** Its view, uploads, Home card, search results and the agent's Drive files are removed; use drive.google.com. Your files don't change, and Gmail and Google Calendar stay connected. Signing in to Google now asks for mail and calendar only. To withdraw the Drive permission you gave earlier, remove Orbit at myaccount.google.com/permissions, then reconnect your account (ADR 0091).
 - **Obsidian Bases stay in Obsidian.** Orbit no longer draws or edits `.base` files: a click in the Notes tree shows the file in its folder, `![[file.base]]` shows as a chip and a ` ```base ` block as code. Your files and note properties don't change (ADR 0090).
 - **Spreadsheets open in your own app.** Orbit no longer edits `.csv` files: a click in the Notes tree opens them in Numbers, Excel or whichever app you use, and `![[file.csv]]` shows as a chip in notes. Your files don't change (ADR 0089).
 - **A simpler Git client.** Stash, blame, rebase and cherry-pick are gone: do them in your terminal or editor (ADR 0088). Stashes you already have stay in the repository (`git stash list`), and a rebase or cherry-pick stopped on a conflict can still be continued or aborted in Orbit.

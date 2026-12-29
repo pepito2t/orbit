@@ -1,7 +1,6 @@
 import { DropdownMenu } from "@kobalte/core/dropdown-menu";
 import Bot from "lucide-solid/icons/bot";
 import Circle from "lucide-solid/icons/circle";
-import File from "lucide-solid/icons/file";
 import GitPullRequest from "lucide-solid/icons/git-pull-request";
 import Plus from "lucide-solid/icons/plus";
 import {
@@ -20,7 +19,6 @@ import {
 import { Dynamic } from "solid-js/web";
 import {
   commands,
-  type DriveFileView,
   type EventView,
   type ForgeItemView,
   type KanbanCard_Serialize,
@@ -51,7 +49,6 @@ import {
   localTime,
   parseDay,
 } from "./calendar";
-import { type DriveKind, driveKey, driveKind, setDriveRequest } from "./drive";
 import { CiBadge } from "./ForgeView";
 import {
   type CardId,
@@ -95,8 +92,6 @@ const MAX_PULLS = 6;
 /** The inbox card keeps every unread thread, and tops up with read ones to this many rows. */
 const MIN_INBOX = 4;
 const MAX_MAILS = 12;
-const MIN_FILES = 3;
-const MAX_FILES = 12;
 const MAX_NOTES = 5;
 const MIN_DUE = 5;
 /** A card row, in rem. */
@@ -208,13 +203,6 @@ async function loadForges(): Promise<Connected<ForgeGlance>> {
   return { review: open.filter((item) => item.involvement === "review_requested"), mine };
 }
 
-async function loadDrive(): Promise<Connected<DriveFileView[]>> {
-  const accounts = await commands.driveAccounts();
-  if (!accounts.some((account) => account.enabled)) return null;
-  const listing = await commands.driveFiles(null, "recent", null);
-  return listing.files.filter((file) => driveKind(file.mime_type) !== "folder").slice(0, MAX_FILES);
-}
-
 /** One card's data; a failure only hides that card, the feed and the other cards carry on. */
 function cardResource<S, T>(
   name: string,
@@ -261,16 +249,6 @@ function eventPlace(event: EventView): string {
   return length > 0 && length < 120 ? (duration ?? "") : "";
 }
 
-const DRIVE_SHORT: Record<DriveKind, string> = {
-  doc: "Doc",
-  sheet: "Sheet",
-  slides: "Slides",
-  pdf: "PDF",
-  image: "Image",
-  folder: "Folder",
-  other: "File",
-};
-
 /** The app a card opens from its title; the agent card opens the agent panel instead. */
 const CARD_MODULE: Record<Exclude<CardId, "agents">, ModuleId> = {
   today: "calendar",
@@ -278,7 +256,6 @@ const CARD_MODULE: Record<Exclude<CardId, "agents">, ModuleId> = {
   mail: "mail",
   forges: "forges",
   activity: "home",
-  drive: "drive",
   notes: "docs",
 };
 
@@ -288,7 +265,6 @@ const CARD_TINT: Record<CardId, Tint> = {
   mail: "mail",
   forges: "forge",
   activity: "accent",
-  drive: "file",
   agents: "agent",
   notes: "doc",
 };
@@ -415,7 +391,6 @@ export function HomeDashboard(props: HomeDashboardProps): JSX.Element {
     ({ day }) => loadDue(day),
   );
   const forges = cardResource("forges", when("forges", changes), loadForges);
-  const drive = cardResource("drive", when("drive", changes), loadDrive);
   const chats = cardResource(
     "agents",
     when("agents", () => ({ data: dataVersion(), agents: agentVersion() })),
@@ -427,15 +402,11 @@ export function HomeDashboard(props: HomeDashboardProps): JSX.Element {
   /** Due cards, unread mail and reviews asked of you: what the shown cards count as waiting. */
   const needsYou = () =>
     (due()?.length ?? 0) + (mail()?.unread ?? 0) + (forges()?.review.length ?? 0);
-  /** Rows Due today and Drive add to fill the left column when it is taller than its cards. */
+  /** Rows Due today adds to fill the left column when it is taller than its cards. */
   const [spareRows, setSpareRows] = createSignal(0);
   const inLeft = (id: CardId) => shown(id) && layout().left.includes(id);
   const extraDue = () =>
     inLeft("due") ? Math.min(spareRows(), Math.max(0, (due()?.length ?? 0) - MIN_DUE)) : 0;
-  const extraFiles = () =>
-    inLeft("drive")
-      ? Math.min(spareRows() - extraDue(), Math.max(0, (drive()?.length ?? 0) - MIN_FILES))
-      : 0;
   let leftColumn!: HTMLDivElement;
   let leftCards!: HTMLDivElement;
   onMount(() => {
@@ -445,7 +416,7 @@ export function HomeDashboard(props: HomeDashboardProps): JSX.Element {
       const rowHeight =
         ROW_REM * Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
       const spare = Math.floor((leftColumn.clientHeight - leftCards.offsetHeight) / rowHeight);
-      setSpareRows(Math.max(0, spare + extraDue() + extraFiles()));
+      setSpareRows(Math.max(0, spare + extraDue()));
     });
     observer.observe(leftColumn);
     observer.observe(leftCards);
@@ -554,41 +525,6 @@ export function HomeDashboard(props: HomeDashboardProps): JSX.Element {
         {props.activity}
       </section>
     ),
-    drive: () => (
-      <Show when={drive()}>
-        {(files) => (
-          <Card
-            id="drive"
-            quiet={files().length === 0 && t("No files yet.")}
-            onTitle={() => go("drive")}
-          >
-            <For each={files().slice(0, MIN_FILES + extraFiles())}>
-              {(file) => (
-                <button
-                  type="button"
-                  class={`${listRow} h-9.5 px-2`}
-                  onClick={() => {
-                    setDriveRequest({ query: file.name, key: driveKey(file) });
-                    go("drive");
-                  }}
-                >
-                  <File size={14} class="shrink-0 text-kind-file" aria-hidden="true" />
-                  <span class="min-w-0 flex-1 truncate">{file.name}</span>
-                  <span class={meta}>
-                    {[
-                      t(DRIVE_SHORT[driveKind(file.mime_type)]),
-                      file.modified_at ? relativeTime(new Date(file.modified_at)) : null,
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </span>
-                </button>
-              )}
-            </For>
-          </Card>
-        )}
-      </Show>
-    ),
     agents: () => (
       <Show when={chats()}>
         {(list) => (
@@ -644,7 +580,6 @@ export function HomeDashboard(props: HomeDashboardProps): JSX.Element {
     mail: () => Boolean(mail()),
     forges: () => Boolean(forges()),
     activity: () => true,
-    drive: () => Boolean(drive()),
     agents: () => Boolean(chats()),
     notes: () => Boolean(notes()),
   };

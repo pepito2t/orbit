@@ -59,7 +59,7 @@ Every action has a button, a click or a right-click menu. Keyboard shortcuts exi
 
 ### Home
 
-Two columns: today's agenda (join a call from its Meet link), the Trello cards due today (tick one to complete it) and recent Drive files on the left; the inbox and "What changed", one feed of everything that changed grouped by time and saying what happened, on the right. "All activity" opens the feed's filters by read state and kind; clicking an item shows a live preview, and a right-click archives it, with undo. Right-click a card's header to move it, send it to the other column or hide it; "Add card" brings back hidden cards, Forges, Agents and Recent docs among them.
+Two columns: today's agenda (join a call from its Meet link) and the Trello cards due today (tick one to complete it) on the left; the inbox and "What changed", one feed of everything that changed grouped by time and saying what happened, on the right. "All activity" opens the feed's filters by read state and kind; clicking an item shows a live preview, and a right-click archives it, with undo. Right-click a card's header to move it, send it to the other column or hide it; "Add card" brings back hidden cards, Forges, Agents and Recent docs among them.
 
 "Only what matters" narrows Home to unread items, and Refresh reloads every card.
 
@@ -224,9 +224,7 @@ Every kind of notification (mail to you, VIP mail, invitations, event reminders,
 
 ### Apps
 
-Settings › Apps links the services Orbit talks to: Mail and Calendar (Google, Outlook, iCloud, any IMAP or CalDAV server), Google Drive, Telegram, WhatsApp, Trello, GitHub, GitLab, local Git, AI providers, MCP clients and Markdown vaults. They are separate from your Orbit account. GitHub and gitlab.com accounts connect in one click (a code to approve in the browser); GitHub Enterprise and self-managed GitLab take a personal access token. If the GitHub CLI (`gh`) or GitLab CLI (`glab`) is signed in on your computer, Orbit offers to use its account instead: the token stays with the CLI and is read when needed. Apps marked "Soon" are not built yet. Each service shows a neutral line icon, tinted by what it brings (mail, forge, agent, files…), rather than its brand colours.
-
-Google Drive (turned on per Google account) shows My Drive and its folders (under each account, foldable, when there are several), files shared with you, and recent and starred files, as cards grouped by when they changed or as a list, searches by name or content, previews text, sheets and thumbnails, and hands a file to the agent. It uploads files and whole folders (the Upload button, or drop them on the view), and shows how much of your storage is used. Orbit only creates what you upload: it never edits or deletes a file. Accounts turned on before uploads existed keep reading and show "Allow uploads", which signs in again once.
+Settings › Apps links the services Orbit talks to: Mail and Calendar (Google, Outlook, iCloud, any IMAP or CalDAV server), Telegram, WhatsApp, Trello, GitHub, GitLab, local Git, AI providers, MCP clients and Markdown vaults. They are separate from your Orbit account. GitHub and gitlab.com accounts connect in one click (a code to approve in the browser); GitHub Enterprise and self-managed GitLab take a personal access token. If the GitHub CLI (`gh`) or GitLab CLI (`glab`) is signed in on your computer, Orbit offers to use its account instead: the token stays with the CLI and is read when needed. Apps marked "Soon" are not built yet. Each service shows a neutral line icon, tinted by what it brings (mail, forge, agent, files…), rather than its brand colours.
 
 <p align="center">
   <picture>
@@ -240,7 +238,7 @@ Google Drive (turned on per Google account) shows My Drive and its folders (unde
 - Your workspace is one SQLite file on your machine (`orbit.db` in the app data folder: `~/Library/Application Support/dev.orbit.workspace/` on macOS). It works offline.
 - Passwords, tokens and API keys go to the OS keychain, never into the database.
 - Settings › Data shows what each service keeps on this device and empties the photo and media caches. "Export everything" writes your `settings.json` and a copy of the database to a folder you pick, without any password, token or key; "Import settings" puts an exported `settings.json` back. On a Mac, "Import from Apple Notes" copies your Apple Notes into the notes folder as Markdown files, without changing them.
-- The network is used for the GitHub sign-in, the services you link (mail, calendar, Drive, Telegram, WhatsApp, Trello, forges, the AI provider you chose), Mozilla's mail settings database when an address's provider is unknown, Gravatar for senders' photos in Mail (a SHA-256 hash of each sender's address; off in Settings › Apps › Mail), update checks, the contributor list in Settings › About, and multi-device sync if you turn it on.
+- The network is used for the GitHub sign-in, the services you link (mail, calendar, Telegram, WhatsApp, Trello, forges, the AI provider you chose), Mozilla's mail settings database when an address's provider is unknown, Gravatar for senders' photos in Mail (a SHA-256 hash of each sender's address; off in Settings › Apps › Mail), update checks, the contributor list in Settings › About, and multi-device sync if you turn it on.
 - Multi-device sync is encrypted in transit (HTTPS) but not end to end: the sync server can read your docs, notes, tasks and tags. See [PRIVACY.md](PRIVACY.md).
 - No telemetry.
 
@@ -285,7 +283,6 @@ Hexagonal: `orbit-core` holds the domain without I/O, and adapters implement its
 | `orbit-search` | Full-text index (tantivy), rebuilt from SQLite at any time |
 | `orbit-mail` | IMAP folders and sync (CONDSTORE / QRESYNC, Gmail labels), SMTP sending, parsing, Important / Other classification, threading |
 | `orbit-calendar` | Google Calendar, Microsoft Graph and CalDAV clients, iCalendar parsing and recurrence |
-| `orbit-drive` | Google Drive client: file lists, search, text export, thumbnails, quota, uploads |
 | `orbit-forge` | GitHub and GitLab clients: the issues and pull requests involving you |
 | `orbit-git` | Git through the `git` command, locally or over SSH |
 | `orbit-ai` | LLM providers, streaming, tool use and the agent's confirmation gate |
