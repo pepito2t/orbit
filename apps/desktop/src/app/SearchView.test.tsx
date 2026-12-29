@@ -130,4 +130,20 @@ describe("SearchView", () => {
       module: "calendar",
     });
   });
+
+  it("finds the search as it was when you come back from a result", async () => {
+    mockIPC(() => []);
+    const first = render(() => <SearchView paneIndex={0} />);
+    fireEvent.input(screen.getByRole("textbox", { name: "Search" }), {
+      target: { value: "budget" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Event" }));
+    first.unmount();
+
+    render(() => <SearchView paneIndex={0} />);
+    const input = screen.getByRole<HTMLInputElement>("textbox", { name: "Search" });
+    expect(input.value).toBe("budget");
+    expect([input.selectionStart, input.selectionEnd]).toEqual([0, 6]);
+    expect(screen.getByRole("button", { name: "Event" }).getAttribute("aria-pressed")).toBe("true");
+  });
 });

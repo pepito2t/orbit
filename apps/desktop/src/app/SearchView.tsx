@@ -8,6 +8,7 @@ import {
   For,
   type JSX,
   Match,
+  onMount,
   Show,
   Switch,
 } from "solid-js";
@@ -111,16 +112,20 @@ function Highlighted(props: { result: SearchResult }): JSX.Element {
   );
 }
 
+// Kept out of the view, so going back from a result finds the search as it was.
+const [query, setQuery] = createSignal("");
+const [kinds, setKinds] = createSignal<BlockKind[]>([]);
+const [sources, setSources] = createSignal<SearchSource[]>([]);
+const [tags, setTags] = createSignal<string[]>([]);
+const [allTags, setAllTags] = createSignal(false);
+const [selected, setSelected] = createSignal(0);
+const [preview, setPreview] = createSignal(false);
+
 export function SearchView(props: SearchViewProps): JSX.Element {
   let input: HTMLInputElement | undefined;
   let results: HTMLDivElement | undefined;
-  const [query, setQuery] = createSignal("");
-  const [kinds, setKinds] = createSignal<BlockKind[]>([]);
-  const [sources, setSources] = createSignal<SearchSource[]>([]);
-  const [tags, setTags] = createSignal<string[]>([]);
-  const [allTags, setAllTags] = createSignal(false);
-  const [selected, setSelected] = createSignal(0);
-  const [preview, setPreview] = createSignal(false);
+  // The last search comes back selected: typing starts a new one.
+  onMount(() => input?.select());
 
   const [found, { refetch: refetchFound }] = createResource(
     () => ({
