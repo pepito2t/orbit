@@ -13,6 +13,7 @@ import {
   formFor,
   listDay,
   monthGrid,
+  moveStart,
   nextSlot,
   repeatOf,
   timeRange,
@@ -71,6 +72,23 @@ describe("calendar helpers", () => {
     expect(nextSlot(now).getMinutes()).toBe(30);
     const form = formFor({}, now);
     expect([form.day, form.start, form.end]).toEqual(["2026-12-08", "10:30", "11:30"]);
+  });
+
+  it("ends a late new event on the next day", () => {
+    const form = formFor({ day: "2026-12-08", time: "23:00" }, now);
+    expect([form.day, form.end, form.lastDay]).toEqual(["2026-12-08", "00:00", "2026-12-09"]);
+  });
+
+  it("moves the end with the start", () => {
+    const form = formFor({ day: "2026-12-08", time: "10:00" }, now);
+    const later = moveStart(form, { start: "15:30" });
+    expect([later.end, later.lastDay]).toEqual(["16:30", "2026-12-08"]);
+    const late = moveStart(form, { start: "23:30" });
+    expect([late.end, late.lastDay]).toEqual(["00:30", "2026-12-09"]);
+    const back = moveStart(late, { day: "2026-12-10", start: "09:00" });
+    expect([back.end, back.lastDay]).toEqual(["10:00", "2026-12-10"]);
+    // A cleared time leaves the end alone.
+    expect(moveStart(form, { start: "" }).end).toBe("11:00");
   });
 
   it("round-trips an all-day event through the form (inclusive last day)", () => {

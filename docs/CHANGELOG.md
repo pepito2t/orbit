@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Events at the same time sit side by side** in the week view instead of covering each other.
+- Changing when an event starts moves its end too, so it lasts as long as before.
+- Fix: an event created at 11 PM ends at midnight on the next day, not before it starts.
 - **Write right away.** A new doc opens with the cursor in its text, `Enter` in the title goes to the text, and `- [ ] ` makes a checkbox.
 - **Trello cards open on a click**, as everywhere else in Orbit, and "+" on a list stays open to add several cards in a row.
 - Fix: a new doc no longer loses the cursor while you type when Orbit refreshes, for example after a mail sync.
