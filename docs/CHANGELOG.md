@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Write right away.** A new doc opens with the cursor in its text, `Enter` in the title goes to the text, and `- [ ] ` makes a checkbox.
+- **Trello cards open on a click**, as everywhere else in Orbit, and "+" on a list stays open to add several cards in a row.
+- Fix: a new doc no longer loses the cursor while you type when Orbit refreshes, for example after a mail sync.
+- Fix: clicking into the text while renaming a doc no longer sends the cursor back to the title.
 - **Find events with `⌘K`.** The palette now lists calendar events. Opening one, from there, from Search or from Today on Home, shows its details in the calendar instead of only opening the calendar.
 - Calendars you show are filled with their color in the sidebar; hidden ones are an empty square.
 - Fix: "All day" no longer runs past the edge of the event window.

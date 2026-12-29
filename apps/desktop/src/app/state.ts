@@ -158,6 +158,8 @@ export const bumpNotifications = (): void => {
   setNotificationsVersion((version) => version + 1);
 };
 export const [createKind, setCreateKind] = createSignal<BlockKind | null>(null);
+/** A doc just created: its editor takes the cursor once it shows. */
+export const [docToWrite, setDocToWrite] = createSignal<string | null>(null);
 const SIDEBAR_KEY = "orbit.sidebar";
 const [sidebarOpen, setSidebarSignal] = createSignal(
   localStorage.getItem(SIDEBAR_KEY) !== "hidden",

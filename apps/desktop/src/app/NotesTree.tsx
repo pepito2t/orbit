@@ -22,7 +22,13 @@ import { errorMessage } from "./errors";
 import { buildTree, type TreeFolder } from "./notes-tree";
 import { persistedSet } from "./persisted-set";
 import { openInItsApp, type PlainKind } from "./plain-files";
-import { activeRoute, openBlock, setSettingsOpen, setSettingsSection } from "./state";
+import {
+  activeRoute,
+  openBlock,
+  setDocToWrite,
+  setSettingsOpen,
+  setSettingsSection,
+} from "./state";
 import { removeVault, removeVaultMessage, removeVaultTitle, vaultLabel } from "./vault-removal";
 
 /** Folders start folded; vaults start open. */
@@ -157,7 +163,9 @@ export function NotesTree(props: { fallback: JSX.Element }): JSX.Element {
       );
     } else {
       void run(async () => {
-        openBlock(await commands.createNoteInFolder(vault, path, trimmed), false);
+        const id = await commands.createNoteInFolder(vault, path, trimmed);
+        setDocToWrite(id);
+        openBlock(id, false);
       }, "Couldn't create the note.");
     }
   };

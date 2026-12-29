@@ -1384,6 +1384,8 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
       .map((entry) => ({ summary: summaryOf(entry), unread: entry.unread }))
       .sort((a, b) => b.summary.block.updated_at.localeCompare(a.summary.block.updated_at));
   },
+  create_block: (args) =>
+    byId(addBlock(900 + blocks.length, args.kind as BlockKind, String(args.title), 0))?.block,
   get_doc: (args) => ({
     snapshot: null,
     base_snapshot: null,

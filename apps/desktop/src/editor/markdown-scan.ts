@@ -1,4 +1,4 @@
-import type { MarkdownTokenizer } from "@tiptap/core";
+import { InputRule, type MarkdownTokenizer } from "@tiptap/core";
 import { TaskList } from "@tiptap/extension-list";
 import { Table } from "@tiptap/extension-table";
 
@@ -26,6 +26,22 @@ export const TaskListFast = TaskList.extend({
     tokenize: (src, tokens, lexer) =>
       TASK_ITEM.test(src) ? tokenizer.tokenize(src, tokens, lexer) : undefined,
   })),
+  addInputRules() {
+    return [
+      // Typing `- [ ] `: `- ` already made a bullet, which upstream's own rule can't turn into a task.
+      new InputRule({
+        find: /^\[([ xX]?)\]\s$/,
+        handler: ({ state, range, match, chain }) => {
+          if (state.selection.$from.node(-1)?.type.name !== "listItem") return null;
+          chain()
+            .deleteRange(range)
+            .toggleTaskList()
+            .updateAttributes("taskItem", { checked: match[1]?.toLowerCase() === "x" })
+            .run();
+        },
+      }),
+    ];
+  },
 });
 
 /** Upstream splits the whole rest of the note into lines to read its first two. */

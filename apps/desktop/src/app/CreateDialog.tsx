@@ -4,7 +4,7 @@ import { t } from "../i18n";
 import { Dialog } from "../ui/Dialog";
 import { NO_TEXT_ASSIST } from "../ui/inputs";
 import { BlockIcon, KIND_META, notifyDataChanged } from "./blocks";
-import { createKind, openBlock, setCreateKind } from "./state";
+import { createKind, openBlock, setCreateKind, setDocToWrite } from "./state";
 import { createCard } from "./trello";
 
 /** "task" makes a Trello card in the default list (ADR 0071). */
@@ -36,6 +36,7 @@ export function CreateDialog(): JSX.Element {
       const block = await commands.createBlock(kind(), title());
       notifyDataChanged();
       close();
+      setDocToWrite(block.id);
       openBlock(block.id, false);
     } catch (failure) {
       console.error("create_block failed", failure);

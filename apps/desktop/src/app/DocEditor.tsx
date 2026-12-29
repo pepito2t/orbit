@@ -32,7 +32,7 @@ import { errorMessage } from "./errors";
 import { mentionSuggestion, renderPill } from "./mention-suggestion";
 import { pendingSaves } from "./pending-saves";
 import { fileTitle } from "./plain-files";
-import { focusPaneElement, showError, showToast } from "./state";
+import { docToWrite, focusPaneElement, setDocToWrite, showError, showToast } from "./state";
 
 const SAVE_DELAY_MS = 600;
 const MAX_FILE_BYTES = 50 * 1024 * 1024;
@@ -44,6 +44,8 @@ interface DocEditorProps {
   payload: DocPayload_Serialize;
   title?: string;
   placeholder?: string;
+  /** This editor just gave the doc its first CRDT: showing it again must not replace the editor. */
+  onFirstSnapshot?: () => void;
 }
 
 /** Esc leaves the editor for the page title, so the keyboard shortcuts work again; ⌘K edits a link. */
@@ -270,6 +272,7 @@ export function DocEditor(props: DocEditorProps): JSX.Element {
         version,
       );
       if (written !== null) version = written;
+      if (changes && !from) props.onFirstSnapshot?.();
       // Unless a version from elsewhere replaced the stored snapshot while this save ran.
       if (savedLoroVersion === from) savedLoroVersion = sentLoroVersion;
       lastSaved = markdown;
@@ -446,6 +449,10 @@ export function DocEditor(props: DocEditorProps): JSX.Element {
     }
     setMounted(editor);
     editor.on("update", scheduleSave);
+    if (docToWrite() === props.blockId) {
+      setDocToWrite(null);
+      editor.commands.focus("end");
+    }
   });
 
   createEffect(

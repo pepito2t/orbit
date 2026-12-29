@@ -44,6 +44,8 @@ describe("Markdown input rules", () => {
     ["- point", "- point"],
     ["1. premier", "1. premier"],
     ["[ ] tâche", "- [ ] tâche"],
+    ["- [ ] tâche", "- [ ] tâche"],
+    ["- [x] faite", "- [x] faite"],
     ["du **gras** ", "du **gras**"],
     ["un *italique* ", "un *italique*"],
     ["du ~~barré~~ ", "du ~~barré~~"],

@@ -27,7 +27,7 @@ import { RowMenu } from "../ui/RowMenu";
 import { loadState } from "./blocks";
 import { openExternal } from "./links";
 import { NameDialog } from "./NameDialog";
-import { showError } from "./state";
+import { focusPaneElement, showError } from "./state";
 import { TrelloCardDialog } from "./TrelloCardDialog";
 import {
   cardToOpen,
@@ -137,7 +137,6 @@ export function TrelloBoard(props: {
   };
 
   const create = async (column: string, title: string) => {
-    setAdding(null);
     try {
       const card = await commands.trelloCreateCard(props.account, props.board, column, title, null);
       mutate((current) => (current ? { ...current, cards: [...current.cards, card] } : current));
@@ -398,7 +397,10 @@ function TrelloCard(props: { card: KanbanCard_Serialize; onToggleDue: () => void
                 title={props.card.due_complete ? t("Mark due not done") : t("Mark due complete")}
                 aria-pressed={props.card.due_complete}
                 onPointerDown={(event) => event.stopPropagation()}
-                onClick={props.onToggleDue}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  props.onToggleDue();
+                }}
                 class="flex items-center gap-1 rounded-key hover:text-text aria-pressed:text-success"
                 classList={{ "text-danger": shown().overdue }}
               >
@@ -460,8 +462,15 @@ function NewName(props: {
       onInput={(event) => setTitle(event.currentTarget.value)}
       onKeyDown={(event) => {
         event.stopPropagation();
-        if (event.key === "Escape") props.onCancel();
-        if (event.key === "Enter" && title().trim()) props.onCreate(title().trim());
+        if (event.key === "Escape") {
+          props.onCancel();
+          focusPaneElement();
+        }
+        if (event.key === "Enter" && title().trim()) {
+          const name = title().trim();
+          setTitle("");
+          props.onCreate(name);
+        }
       }}
       onBlur={() => {
         if (!title().trim()) props.onCancel();
