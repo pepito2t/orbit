@@ -1333,6 +1333,19 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
       : null,
 
   list_blocks: listBlocks,
+  search: (args) =>
+    EVENTS.filter(
+      (entry) =>
+        entry.title.toLowerCase().includes(String(args.query).toLowerCase()) &&
+        (args.filter as { sources: string[] }).sources.includes("event"),
+    )
+      .slice(0, Number(args.limit))
+      .map((entry) => ({
+        target: { type: "event", id: entry.id },
+        title: entry.title,
+        snippet: "",
+        highlights: [],
+      })),
   search_blocks: (args) =>
     sorted()
       .filter((entry) => entry.block.kind !== "task" && matches(entry, args.query))

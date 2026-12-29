@@ -23,9 +23,9 @@ import { NO_TEXT_ASSIST, smallButton } from "../ui/inputs";
 import { List } from "../ui/List";
 import { createColumnWidth, ResizeHandle } from "../ui/ResizeHandle";
 import { dataVersion, displayTitle, KIND_META, loadState, ready } from "./blocks";
-import { eventDay, pickDay } from "./calendar";
-import { back, navigate } from "./layout";
-import { openBlock, showError, updateLayout } from "./state";
+import { back } from "./layout";
+import { openEvent } from "./open-event";
+import { openBlock, updateLayout } from "./state";
 import { RowIcon } from "./tasks";
 import { openTelegramChat } from "./telegram";
 import { openWhatsAppChat } from "./whatsapp";
@@ -44,16 +44,6 @@ const chip =
 
 interface SearchViewProps {
   paneIndex: number;
-}
-
-async function openEvent(id: string): Promise<void> {
-  try {
-    const event = await commands.calendarEvent(id);
-    if (event) pickDay(eventDay(event));
-    updateLayout((current) => navigate(current, { type: "module", module: "calendar" }));
-  } catch (failure) {
-    showError(failure, t("Couldn't open the event."));
-  }
 }
 
 /** Shows what a result is about: its block, its event's day or its chat. */

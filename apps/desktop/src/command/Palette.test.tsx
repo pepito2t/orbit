@@ -42,7 +42,13 @@ describe("Palette", () => {
       return [block("fresh", "Plan de lancement")];
     });
     render(() => (
-      <Palette open onOpenChange={() => {}} commands={() => []} onOpenBlock={() => {}} />
+      <Palette
+        open
+        onOpenChange={() => {}}
+        commands={() => []}
+        onOpenBlock={() => {}}
+        onOpenEvent={() => {}}
+      />
     ));
 
     const input = await screen.findByRole("combobox");
@@ -62,7 +68,13 @@ describe("Palette", () => {
         : null,
     );
     render(() => (
-      <Palette open onOpenChange={() => {}} commands={() => []} onOpenBlock={() => {}} />
+      <Palette
+        open
+        onOpenChange={() => {}}
+        commands={() => []}
+        onOpenBlock={() => {}}
+        onOpenEvent={() => {}}
+      />
     ));
     await screen.findByText("Pricing model");
     const chips = screen.getByRole("group", { name: "Filter results" });
@@ -73,5 +85,36 @@ describe("Palette", () => {
 
     fireEvent.click(within(chips).getByRole("button", { name: /All/ }));
     expect(screen.getByText("Pricing model")).toBeTruthy();
+  });
+
+  it("finds calendar events and opens the one picked", async () => {
+    mockIPC((command) =>
+      command === "search"
+        ? [
+            {
+              target: { type: "event", id: "e1" },
+              title: "Launch rehearsal",
+              snippet: "",
+              highlights: [],
+            },
+          ]
+        : [],
+    );
+    const opened: string[] = [];
+    render(() => (
+      <Palette
+        open
+        onOpenChange={() => {}}
+        commands={() => []}
+        onOpenBlock={() => {}}
+        onOpenEvent={(id) => opened.push(id)}
+      />
+    ));
+    const input = await screen.findByRole("combobox");
+    fireEvent.input(input, { target: { value: "launch" } });
+    await screen.findByText("Launch rehearsal");
+    fireEvent.keyDown(input, { key: "Enter" });
+    await delay(20);
+    expect(opened).toEqual(["e1"]);
   });
 });

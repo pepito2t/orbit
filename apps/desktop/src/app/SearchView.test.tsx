@@ -84,7 +84,7 @@ describe("SearchView", () => {
     await waitFor(() => expect(screen.queryByText("Corps complet")).toBeNull());
   });
 
-  it("opens a message result in its chat and an event on its day", async () => {
+  it("opens a message result in its chat and an event in the calendar", async () => {
     mockIPC((command) => {
       if (command === "search")
         return [
@@ -107,7 +107,7 @@ describe("SearchView", () => {
     });
     const { layout } = await import("./state");
     const { whatsappChat } = await import("./whatsapp");
-    const { pickedDay } = await import("./calendar");
+    const { eventToShow } = await import("./calendar");
     render(() => <SearchView paneIndex={0} />);
     fireEvent.input(screen.getByRole("textbox", { name: "Search" }), {
       target: { value: "budget" },
@@ -124,7 +124,7 @@ describe("SearchView", () => {
 
     fireEvent.click(screen.getByText("Budget review"));
     fireEvent.click(screen.getByRole("button", { name: "Open" }));
-    await waitFor(() => expect(pickedDay()).toBe("2026-12-20"));
+    await waitFor(() => expect(eventToShow()?.id).toBe("ev-1"));
     expect(current()?.history[current()?.index ?? 0]).toEqual({
       type: "module",
       module: "calendar",

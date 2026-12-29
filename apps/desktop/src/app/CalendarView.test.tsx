@@ -5,7 +5,13 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { EventView } from "../bindings";
 import { expectResizable } from "../ui/expect-resizable";
 import { CalendarView } from "./CalendarView";
-import { editingEvent, invitationsOnly, setEditingEvent, setInvitationsOnly } from "./calendar";
+import {
+  editingEvent,
+  invitationsOnly,
+  setEditingEvent,
+  setEventToShow,
+  setInvitationsOnly,
+} from "./calendar";
 import { setSidebarOpen, toast } from "./state";
 
 afterEach(() => {
@@ -460,5 +466,21 @@ describe("CalendarView", () => {
     await userEvent.setup().click(chipButton);
     const details = await screen.findByRole("complementary", { name: "Details" });
     expect(details.textContent).toContain("Standup");
+  });
+
+  it("shows an event opened from elsewhere, in the week when the agenda does not reach it", async () => {
+    mockCalendar();
+    setEventToShow(event("e2", "Hebdo", false));
+    render(() => <CalendarView paneIndex={0} focused={false} />);
+    const details = await screen.findByRole("complementary", { name: "Details" });
+    expect(details.textContent).toContain("Hebdo");
+    expect(screen.queryByRole("region", { name: "Week" })).toBeNull();
+
+    const past = { ...event("e1", "Point budget", true), start: "2020-01-06T10:00:00Z" };
+    setEventToShow({ ...past, end: "2020-01-06T11:00:00Z" });
+    await screen.findByRole("region", { name: "Week" });
+    expect(screen.getByRole("complementary", { name: "Details" }).textContent).toContain(
+      "Point budget",
+    );
   });
 });

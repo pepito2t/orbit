@@ -71,7 +71,7 @@ const filterAccount = (accountId: string) =>
   setCalendarAccount(calendarAccount() === accountId ? null : accountId);
 
 /**
- * The Calendar sidebar: a mini month to jump to a day, then every calendar with a hollow square in
+ * The Calendar sidebar: a mini month to jump to a day, then every calendar with a square in
  * its own color.
  */
 export function CalendarSidebar(): JSX.Element {
@@ -214,6 +214,7 @@ function SidebarRow(props: {
     props.filtered !== null &&
     props.entry.kind === "calendar" &&
     props.entry.calendar.account_id !== props.filtered;
+  const color = () => mutedColor(props.entry.calendar.color ?? "var(--accent)");
   return (
     // biome-ignore lint/a11y/useKeyWithClickEvents: the list owns the keys (Space, Enter)
     // biome-ignore lint/a11y/noStaticElementInteractions: the row is a listbox option
@@ -231,9 +232,8 @@ function SidebarRow(props: {
                 title={t("Option-click: show only this one")}
                 class="size-3.5 shrink-0 rounded-[4px] border-2"
                 style={{
-                  "border-color": entry().calendar.selected
-                    ? mutedColor(entry().calendar.color ?? "var(--accent)")
-                    : "var(--border-strong)",
+                  "border-color": entry().calendar.selected ? color() : "var(--border-strong)",
+                  background: entry().calendar.selected ? color() : undefined,
                 }}
               />
               <span class="truncate" classList={{ "text-muted": !entry().calendar.selected }}>

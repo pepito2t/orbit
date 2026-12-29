@@ -35,6 +35,7 @@ import { MailCompose } from "./MailCompose";
 import { MailSnoozeDialog } from "./MailSnoozeDialog";
 import { moduleForKind } from "./modules";
 import { useClockSync, useNotificationEvents } from "./Notifications";
+import { openEvent } from "./open-event";
 import { PaneView } from "./PaneView";
 import { Rail } from "./Rail";
 import { renderPendingDocs } from "./renderer";
@@ -251,6 +252,7 @@ export function App(): JSX.Element {
         onOpenChange={setPaletteOpen}
         commands={commands}
         onOpenBlock={(block, inNewPane) => openBlock(block.id, inNewPane)}
+        onOpenEvent={(id) => void openEvent(id)}
       />
       <SettingsDialog commands={commands()} />
       <WeeklyDigestDialog />
