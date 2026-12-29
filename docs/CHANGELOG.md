@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Search keeps your words, filters and selected result when you open a result and come back.
 - **Events at the same time sit side by side** in the week view instead of covering each other.
 - Changing when an event starts moves its end too, so it lasts as long as before.
 - Fix: an event created at 11 PM ends at midnight on the next day, not before it starts.
