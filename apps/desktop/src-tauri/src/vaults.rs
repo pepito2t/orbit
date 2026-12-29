@@ -481,7 +481,7 @@ pub struct VaultTree {
     pub files: Vec<TreeFile>,
     /// Every visible subfolder, empty ones included, `/`-separated.
     pub folders: Vec<String>,
-    /// Paths of its files that are no docs (`.base`, `.csv`), opened by their own view.
+    /// Paths of its files that are no docs (`.base`, `.csv`), opened outside Orbit.
     pub plain_files: Vec<String>,
 }
 

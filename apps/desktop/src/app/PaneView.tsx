@@ -6,7 +6,6 @@ import { BlockView } from "./BlockView";
 import { CalendarView } from "./CalendarView";
 import { DocTabs } from "./DocTabs";
 import { DriveView } from "./DriveView";
-import { FileView } from "./FileView";
 import { GitView } from "./GitView";
 import { HomeView } from "./HomeView";
 import { closeFocused, currentRoute, focusPane, type Pane } from "./layout";
@@ -32,10 +31,6 @@ export function PaneView(props: PaneViewProps): JSX.Element {
   const blockId = () => {
     const current = route();
     return current.type === "block" ? current.id : undefined;
-  };
-  const file = () => {
-    const current = route();
-    return current.type === "file" ? current : undefined;
   };
   const focused = () => layout.focused === props.index;
   const multiple = () => layout.panes.length > 1;
@@ -129,16 +124,6 @@ export function PaneView(props: PaneViewProps): JSX.Element {
         }
       >
         {(id) => <DocTabs paneIndex={props.index} tabs={props.pane.tabs ?? []} current={id()} />}
-      </Show>
-      <Show when={file()} keyed>
-        {(current) => (
-          <FileView
-            vault={current.vault}
-            path={current.path}
-            paneIndex={props.index}
-            focused={focused()}
-          />
-        )}
       </Show>
       <Show when={blockId()} keyed>
         {(id) => <BlockView id={id} paneIndex={props.index} focused={focused()} />}

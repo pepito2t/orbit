@@ -4,7 +4,6 @@ export const FR_NOTES_TASKS: Readonly<Record<string, string>> = {
   "Search or add a person": "Rechercher ou ajouter une personne",
   "Search or add a person…": "Rechercher ou ajouter une personne…",
   "Add “{name}”": "Ajouter « {name} »",
-  Filter: "Filtrer",
   "Filter by assignee": "Filtrer par assigné",
   Everyone: "Tout le monde",
   Unassigned: "Non assignées",
