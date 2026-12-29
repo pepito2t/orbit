@@ -1,17 +1,6 @@
 /** French texts for messages that come from the Rust side (errors shown in the app). */
 export const FR_RUST: Readonly<Record<string, string>> = {
-  'Copy the "Client ID" of your GitHub OAuth App.':
-    "Copie le « Client ID » de ton OAuth App GitHub.",
   "Sign-in cancelled.": "Connexion annulée.",
-  "The code expired: start again.": "Le code a expiré : recommence.",
-  "Access denied on GitHub.": "Accès refusé sur GitHub.",
-  "GitHub unreachable: check your internet connection.":
-    "GitHub injoignable : vérifie ta connexion internet.",
-  "GitHub refused the sign-in: check the Client ID and that Device Flow is enabled in the OAuth App.":
-    "GitHub a refusé la connexion : vérifie le Client ID et que Device Flow est activé dans l'OAuth App.",
-  "Enter the GitHub Client ID first.": "Renseigne d'abord le Client ID GitHub.",
-  "GitHub Client ID missing.": "Client ID GitHub manquant.",
-  "No sign-in in progress.": "Aucune connexion en cours.",
   "An https address is required (or a server on this computer).":
     "Adresse https requise (ou un serveur sur cet ordinateur).",
   "Write a message first.": "Écris d'abord un message.",

@@ -1,17 +1,16 @@
 import { createResource, createSignal, type JSX, Show } from "solid-js";
-import { commands, type OrbitUser } from "../bindings";
+import { commands, type Profile } from "../bindings";
 import { t } from "../i18n";
 import { Avatar } from "../ui/Avatar";
 import { Card } from "../ui/Card";
-import { dangerButton, field, ghostButton, NO_TEXT_ASSIST, secondaryButton } from "../ui/inputs";
-import { openApps } from "./AppsSettings";
+import { field, ghostButton, NO_TEXT_ASSIST, secondaryButton } from "../ui/inputs";
 import { ready } from "./blocks";
 import { errorMessage } from "./errors";
 import { shrinkPhoto } from "./profile-photo";
 
-/** Who is signed in. Signing out returns to the welcome screen; the workspace stays. */
-export function AccountSettings(): JSX.Element {
-  const [user, { mutate }] = createResource(() => commands.currentUser());
+/** The name and photo Orbit shows for you, on this device only. */
+export function ProfileSettings(): JSX.Element {
+  const [profile, { mutate }] = createResource(() => commands.profile());
   const [error, setError] = createSignal<string | null>(null);
   let photoInput: HTMLInputElement | undefined;
 
@@ -25,7 +24,7 @@ export function AccountSettings(): JSX.Element {
     }
   };
 
-  const pickPhoto = async (current: OrbitUser, file: File | undefined) => {
+  const pickPhoto = async (current: Profile, file: File | undefined) => {
     if (!file) return;
     try {
       await saveProfile(current.name ?? "", await shrinkPhoto(file));
@@ -35,45 +34,18 @@ export function AccountSettings(): JSX.Element {
     }
   };
 
-  const signOut = async () => {
-    try {
-      await commands.signOut();
-      window.location.reload();
-    } catch (failure) {
-      console.error("sign_out failed", failure);
-      setError(t("Couldn't sign out."));
-    }
-  };
-
   return (
-    <section
-      aria-label={t("Your Orbit account")}
-      class="grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] items-start gap-5"
-    >
+    <section aria-label={t("Your profile")} class="max-w-lg">
       <div class="flex flex-col gap-2.5">
         <Card class="flex flex-col gap-3 px-4">
-          <Show when={ready(user)}>
+          <Show when={ready(profile)}>
             {(current) => (
               <>
                 <div class="flex items-center gap-3.5">
-                  <Avatar
-                    name={current().name ?? current().login}
-                    src={current().avatar}
-                    size={52}
-                  />
-                  <div class="flex min-w-0 flex-1 flex-col items-start gap-0.5">
-                    <span class="max-w-full truncate text-title font-semibold">
-                      {current().name ?? current().login}
-                    </span>
-                    <Show when={current().email}>
-                      <span class="max-w-full truncate text-meta text-muted">
-                        {current().email}
-                      </span>
-                    </Show>
-                    <span class="mt-0.5 inline-flex h-5 max-w-full items-center truncate rounded-full bg-accent-soft px-2 text-meta text-accent">
-                      {t("Signed in with GitHub (@{login})", { login: current().login })}
-                    </span>
-                  </div>
+                  <Avatar name={current().name ?? t("You")} src={current().avatar} size={52} />
+                  <span class="min-w-0 flex-1 truncate text-title font-semibold">
+                    {current().name ?? t("You")}
+                  </span>
                   <input
                     ref={photoInput}
                     type="file"
@@ -103,26 +75,17 @@ export function AccountSettings(): JSX.Element {
                     </Show>
                   </div>
                 </div>
-                <div class="grid grid-cols-2 gap-2.5 border-t border-border pt-3">
+                <div class="border-t border-border pt-3">
                   <label class="flex min-w-0 flex-col gap-1.5 text-meta text-muted">
                     {t("Display name")}
                     <input
                       {...NO_TEXT_ASSIST}
                       value={current().name ?? ""}
-                      placeholder={current().login}
+                      placeholder={t("Your name")}
                       maxlength={100}
                       onChange={(event) =>
                         void saveProfile(event.currentTarget.value, current().avatar)
                       }
-                      class={`${field} text-row`}
-                    />
-                  </label>
-                  <label class="flex min-w-0 flex-col gap-1.5 text-meta text-muted">
-                    {t("Email")}
-                    <input
-                      value={current().email ?? ""}
-                      readOnly
-                      title={t("Your GitHub email: change it on GitHub.")}
                       class={`${field} text-row`}
                     />
                   </label>
@@ -131,14 +94,7 @@ export function AccountSettings(): JSX.Element {
             )}
           </Show>
           <p class="text-meta text-muted">
-            {t("Your identity in Orbit. GitHub shares only your profile and email.")}{" "}
-            <button
-              type="button"
-              onClick={() => openApps("github")}
-              class="text-accent hover:underline"
-            >
-              {t("Connect mail and calendar in Apps →")}
-            </button>
+            {t("Orbit shows this name and photo on what you write. They stay on this device.")}
           </p>
           <Show when={error()}>
             <p role="alert" class="text-meta text-danger">
@@ -146,14 +102,6 @@ export function AccountSettings(): JSX.Element {
             </p>
           </Show>
         </Card>
-      </div>
-      <div class="flex items-center gap-3 px-1">
-        <p class="flex-1 text-meta text-muted">
-          {t("Signing out returns to the welcome screen. The workspace stays on this device.")}
-        </p>
-        <button type="button" onClick={() => void signOut()} class={dangerButton}>
-          {t("Sign out")}
-        </button>
       </div>
     </section>
   );

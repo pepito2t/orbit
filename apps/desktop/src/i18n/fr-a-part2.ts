@@ -1,9 +1,6 @@
 export const PART2: Readonly<Record<string, string>> = {
   "Couldn't sign out.": "Impossible de se déconnecter.",
-  "Your Orbit account": "Ton compte Orbit",
-  "Signed in with GitHub (@{login})": "Connecté avec GitHub (@{login})",
   "Sign out": "Se déconnecter",
-  "Connect mail and calendar in Apps →": "Connecter le mail et le calendrier dans Apps →",
   "Server address": "Adresse du serveur",
   Save: "Enregistrer",
   "Couldn't sync.": "Synchronisation impossible.",
@@ -21,8 +18,7 @@ export const PART2: Readonly<Record<string, string>> = {
   Cancel: "Annuler",
   name: "nom",
   Apps: "Apps",
-  "The apps you link to Orbit. They are separate from your Orbit account.":
-    "Les apps que tu lies à Orbit. Elles sont distinctes de ton compte Orbit.",
+  "The apps you link to Orbit.": "Les apps que tu lies à Orbit.",
   Soon: "Bientôt",
   "{count} linked": "{count} lié(s)",
   "More apps are coming with the marketplace.": "D'autres apps arrivent avec la marketplace.",

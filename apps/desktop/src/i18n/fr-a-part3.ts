@@ -1,28 +1,5 @@
 export const PART3: Readonly<Record<string, string>> = {
-  "Create your Orbit account": "Créer ton compte Orbit",
-  "An OAuth App on GitHub": "Une OAuth App sur GitHub",
-  "One time only: Orbit identifies you with GitHub. Create an OAuth App named Orbit. Homepage and callback URL: http://localhost, they aren't used.":
-    "Une seule fois : Orbit t'identifie avec GitHub. Crée une OAuth App nommée Orbit. Homepage et callback : http://localhost, ils ne servent pas.",
-  "Open GitHub": "Ouvrir GitHub",
-  "OAuth Apps": "OAuth Apps",
-  "New OAuth App": "New OAuth App",
-  "Register application": "Register application",
-  "Turn on Device Flow": "Active le Device Flow",
-  'Tick "Enable Device Flow", then save. That\'s what lets you sign in with a simple code.':
-    "Coche « Enable Device Flow » puis enregistre. C'est ce qui permet de se connecter avec un simple code.",
-  "Enable Device Flow": "Enable Device Flow",
-  "Paste the Client ID": "Colle le Client ID",
-  "Copy the app's Client ID (no secret is needed) and paste it into Orbit.":
-    "Copie le Client ID de l'app (aucun secret n'est nécessaire) et colle-le dans Orbit.",
   "Client ID": "Client ID",
-  "Enter the code": "Entre le code",
-  '"Continue with GitHub" shows a code. Enter it at github.com/login/device, then authorize Orbit.':
-    "« Continuer avec GitHub » affiche un code. Entre-le sur github.com/login/device, puis autorise Orbit.",
-  "github.com/login/device": "github.com/login/device",
-  Welcome: "Bienvenue",
-  "This account identifies you and syncs your devices. It only reads your profile and email.":
-    "Ce compte t'identifie et synchronise tes appareils. Il ne lit que ton profil et ton e-mail.",
-  "Orbit account": "Compte Orbit",
   "Your Google Cloud project": "Ton projet Google Cloud",
   "Orbit talks to Google through your own project: your data never goes through a third-party server. Create a project, the name doesn't matter.":
     "Orbit parle à Google avec ton propre projet : tes données ne passent par aucun serveur tiers. Crée un projet, le nom importe peu.",

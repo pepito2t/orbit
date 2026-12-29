@@ -29,12 +29,12 @@ import { LIST_KEYS } from "../ui/List";
 import { OrbitRing } from "../ui/OrbitRing";
 import { SectionHeader } from "../ui/SectionHeader";
 import { AboutSettings } from "./AboutSettings";
-import { AccountSettings } from "./AccountSettings";
 import { AppearanceSettings } from "./AppearanceSettings";
 import { AppsSettings } from "./AppsSettings";
 import { ready } from "./blocks";
 import { DataSettings } from "./DataSettings";
 import { NotificationSettingsPanel } from "./NotificationSettings";
+import { ProfileSettings } from "./ProfileSettings";
 import {
   setOpenedApp,
   setSettingsOpen,
@@ -44,7 +44,7 @@ import {
 } from "./state";
 
 const SECTIONS = [
-  { value: "account", label: "Orbit account", icon: CircleUser },
+  { value: "profile", label: "Profile", icon: CircleUser },
   { value: "appearance", label: "Appearance", icon: Sun },
   { value: "shortcuts", label: "Shortcuts", icon: Keyboard },
   { value: "notifications", label: "Notifications", icon: Bell },
@@ -55,9 +55,9 @@ const SECTIONS = [
 
 export function SettingsDialog(props: { commands: readonly Command[] }): JSX.Element {
   const current = () => SECTIONS.find((section) => section.value === settingsSection());
-  const [user] = createResource(
+  const [profile] = createResource(
     () => settingsOpen() || undefined,
-    () => ipc.currentUser(),
+    () => ipc.profile(),
   );
   return (
     <Dialog
@@ -67,15 +67,11 @@ export function SettingsDialog(props: { commands: readonly Command[] }): JSX.Ele
       icon={<OrbitRing size={18} />}
       crumb={t(current()?.label ?? "Settings")}
       actions={
-        <Show when={ready(user)}>
-          {(signedIn) => (
+        <Show when={ready(profile)}>
+          {(me) => (
             <span class="mr-1 flex min-w-0 items-center gap-2 text-row text-muted">
-              <Avatar
-                name={signedIn().name ?? signedIn().login}
-                src={signedIn().avatar}
-                size={20}
-              />
-              <span class="truncate">{signedIn().email ?? `@${signedIn().login}`}</span>
+              <Avatar name={me().name ?? t("You")} src={me().avatar} size={20} />
+              <span class="truncate">{me().name}</span>
             </span>
           )}
         </Show>
@@ -135,8 +131,8 @@ export function SettingsDialog(props: { commands: readonly Command[] }): JSX.Ele
           <Tabs.Content value="data">
             <DataSettings />
           </Tabs.Content>
-          <Tabs.Content value="account">
-            <AccountSettings />
+          <Tabs.Content value="profile">
+            <ProfileSettings />
           </Tabs.Content>
           <Tabs.Content value="about">
             <AboutSettings />

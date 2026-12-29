@@ -23,11 +23,11 @@ interface MetaRowProps {
 
 /**
  * Who edited the block and when, its length, and for a doc where it lives. A workspace has one
- * user (sync never records anyone else), so a doc's last editor is the signed-in user.
+ * user, so they are a doc's last editor.
  */
 export function MetaRow(props: MetaRowProps): JSX.Element {
   const isDoc = () => props.block.kind === "doc";
-  const [user] = createResource(isDoc, () => commands.currentUser());
+  const [profile] = createResource(isDoc, () => commands.profile());
   const when = () => relativeTime(new Date(props.block.updated_at));
   const reveal = () =>
     commands
@@ -36,11 +36,11 @@ export function MetaRow(props: MetaRowProps): JSX.Element {
 
   return (
     <div class="flex min-h-7 flex-wrap items-center gap-x-2 gap-y-1 text-meta text-muted">
-      <Show when={isDoc() && ready(user)}>
-        {(me) => <Avatar name={me().name ?? me().login} src={me().avatar} size={22} />}
+      <Show when={isDoc() && ready(profile)}>
+        {(me) => <Avatar name={me().name ?? t("You")} src={me().avatar} size={22} />}
       </Show>
       <span title={t("Created {time}", { time: relativeTime(new Date(props.block.created_at)) })}>
-        {isDoc() && ready(user)
+        {isDoc() && ready(profile)
           ? t("You edited {time}", { time: when() })
           : t("Edited {time}", { time: when() })}
       </span>

@@ -27,7 +27,7 @@ async function openShortcuts() {
   mockIPC((command) =>
     command === "app_info"
       ? { version: "0.1.0", database_path: "/data/orbit.db", executable_path: "/Apps/Orbit" }
-      : command === "current_user"
+      : command === "profile"
         ? null
         : [],
   );
@@ -40,7 +40,7 @@ const editButtons = () => screen.getAllByRole("button", { name: /^Edit / });
 
 describe("Settings", () => {
   it("takes focus when opened, arrows move between sections, Tab stays inside", async () => {
-    mockIPC((command) => (command === "current_user" ? null : []));
+    mockIPC((command) => (command === "profile" ? null : []));
     const user = userEvent.setup();
     render(() => (
       <>
@@ -95,7 +95,7 @@ describe("Settings", () => {
   });
 
   it('opens Settings on an app from openApps("vaults")', async () => {
-    mockIPC((command) => (command === "current_user" ? null : []));
+    mockIPC((command) => (command === "profile" ? null : []));
     openApps("vaults");
     render(() => <SettingsDialog commands={commands} />);
     await screen.findByRole("tab", { name: "Apps", selected: true });
@@ -103,7 +103,7 @@ describe("Settings", () => {
   });
 
   it("switches the language from Appearance and back to the computer's", async () => {
-    mockIPC((command) => (command === "current_user" ? null : []));
+    mockIPC((command) => (command === "profile" ? null : []));
     setSettingsOpen(true);
     render(() => <SettingsDialog commands={commands} />);
     const user = userEvent.setup();

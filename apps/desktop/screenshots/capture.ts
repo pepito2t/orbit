@@ -781,14 +781,14 @@ const SHOTS: Shot[] = [
     crops: [{ name: "dialog", target: (page) => page.getByRole("dialog"), margin: 0 }],
   },
   {
-    name: "settings-account",
+    name: "settings-profile",
     route: { type: "module", module: "home" },
     full: false,
     onDemand: true,
     prepare: async (page) => {
       await visible(page.getByRole("listbox", { name: "Home" }));
-      await openSettings(page, "Orbit account");
-      await visible(page.getByText(/Your identity in Orbit/).first());
+      await openSettings(page, "Profile");
+      await visible(page.getByText(/They stay on this device/).first());
     },
     crops: [{ name: "dialog", target: (page) => page.getByRole("dialog"), margin: 0 }],
   },

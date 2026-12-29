@@ -29,7 +29,6 @@ Orbit talks to Microsoft directly from your computer, under the same rules: mail
 Always:
 
 - **Update check**: shortly after launch, Orbit downloads the latest release's version file from GitHub.
-- **Orbit account**: you sign in with GitHub, which shares your public profile and email address with Orbit.
 
 When you use it:
 

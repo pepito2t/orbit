@@ -16,13 +16,13 @@ const block = (kind: BlockKind) => ({
   done_at: null,
 });
 
-const USER = { github_id: 1, login: "sam", name: "Sam Ortiz", email: null, avatar: null };
+const PROFILE = { name: "Sam Ortiz", avatar: null };
 
 describe("MetaRow", () => {
-  it("credits the signed-in user and reveals the doc's file from its vault pill", async () => {
+  it("credits the user and reveals the doc's file from its vault pill", async () => {
     const revealed: unknown[] = [];
     mockIPC((command, args) => {
-      if (command === "current_user") return USER;
+      if (command === "profile") return PROFILE;
       if (command === "reveal_doc_source") revealed.push(args);
       return null;
     });
@@ -34,7 +34,7 @@ describe("MetaRow", () => {
     await waitFor(() => expect(revealed).toEqual([{ id: "d1" }]));
   });
 
-  it("names nobody when no one is signed in, nor for blocks edited elsewhere", async () => {
+  it("names nobody without a profile, nor for blocks edited elsewhere", async () => {
     const asked: string[] = [];
     mockIPC((command) => {
       asked.push(command);
@@ -42,7 +42,7 @@ describe("MetaRow", () => {
     });
     render(() => <MetaRow block={block("doc")} markdown={undefined} vaultName={undefined} />);
     render(() => <MetaRow block={block("person")} markdown={undefined} vaultName={undefined} />);
-    await waitFor(() => expect(asked).toEqual(["current_user"]));
+    await waitFor(() => expect(asked).toEqual(["profile"]));
     await Promise.resolve();
     expect(screen.getAllByText(/^Edited/)).toHaveLength(2);
     expect(screen.queryByText(/^You edited/)).toBeNull();

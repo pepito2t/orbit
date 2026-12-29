@@ -5,7 +5,6 @@ export type Scene =
   | { kind: "code"; code: string }
   | { kind: "folder"; files: string[] }
   | { kind: "terminal"; command: string }
-  | { kind: "toggle"; label: string }
   | { kind: "done"; label: string };
 
 export interface GuideStep {
@@ -50,49 +49,6 @@ const ICLOUD_STEP: GuideStep = {
 
 /** One guide per thing the user can connect, keyed like the Apps catalog. */
 export const GUIDES: Record<string, Guide> = {
-  orbit: {
-    title: "Create your Orbit account",
-    minutes: 3,
-    steps: [
-      {
-        title: "An OAuth App on GitHub",
-        body: "One time only: Orbit identifies you with GitHub. Create an OAuth App named Orbit. Homepage and callback URL: http://localhost, they aren't used.",
-        scene: {
-          kind: "browser",
-          url: "github.com/settings/applications/new",
-          crumbs: ["OAuth Apps", "New OAuth App"],
-          button: "Register application",
-        },
-        links: [{ label: "Open GitHub", url: "https://github.com/settings/applications/new" }],
-        copies: [
-          { field: "Application name", value: "Orbit" },
-          { field: "Homepage URL", value: "http://localhost" },
-          { field: "Authorization callback URL", value: "http://localhost" },
-        ],
-      },
-      {
-        title: "Turn on Device Flow",
-        body: 'Tick "Enable Device Flow", then save. That\'s what lets you sign in with a simple code.',
-        scene: { kind: "toggle", label: "Enable Device Flow" },
-      },
-      {
-        title: "Paste the Client ID",
-        body: "Copy the app's Client ID (no secret is needed) and paste it into Orbit.",
-        scene: { kind: "key", label: "Client ID" },
-      },
-      {
-        title: "Enter the code",
-        body: '"Continue with GitHub" shows a code. Enter it at github.com/login/device, then authorize Orbit.',
-        scene: { kind: "code", code: "WDJB-MJHT" },
-        links: [{ label: "github.com/login/device", url: "https://github.com/login/device" }],
-      },
-      {
-        title: "Welcome",
-        body: "This account identifies you and syncs your devices. It only reads your profile and email.",
-        scene: { kind: "done", label: "Orbit account" },
-      },
-    ],
-  },
   google: {
     title: "Your own Google Cloud client",
     minutes: 6,

@@ -46,13 +46,7 @@ To re-run an existing release: Actions → Release → Run workflow, `tag` = `v0
    gh secret set HOMEBREW_TAP_TOKEN -R pepito2t/orbit   # paste the token
    ```
 
-3. "Sign in with GitHub": create an OAuth App at <https://github.com/settings/applications/new> (name `Orbit`, homepage and callback `https://github.com/pepito2t/orbit`), then tick **Enable Device Flow**. Only the client ID is needed, no client secret:
-
-   ```bash
-   gh secret set ORBIT_GITHUB_CLIENT_ID -R pepito2t/orbit   # paste the client ID
-   ```
-
-   Required: the release workflow checks its shape and stops before building when it is missing or malformed. Google's client is set up in `docs/GOOGLE.md`, Microsoft's (optional: Outlook stays "Soon" without it) in `docs/MICROSOFT.md`.
+3. Google's client is set up in `docs/GOOGLE.md`, Microsoft's (optional: Outlook stays "Soon" without it) in `docs/MICROSOFT.md`.
 
 4. Telegram: sign in at <https://my.telegram.org> with the Telegram account that will own the application, open **API development tools** and create an application (title `Orbit`, short name `orbit`, platform **Desktop**). Copy its **api_id** and **api_hash**:
 
@@ -84,7 +78,7 @@ To re-run an existing release: Actions → Release → Run workflow, `tag` = `v0
   brew upgrade --cask orbit   # the cask declares auto_updates: a plain `brew upgrade` skips it
   ```
 
-- **Dev with Orbit's clients**: `pnpm dev` reads them from `.env` at the repository root (ignored by Git), one `KEY=value` per line: `ORBIT_GITHUB_CLIENT_ID`, `ORBIT_GOOGLE_CLIENT_ID`, `ORBIT_GOOGLE_CLIENT_SECRET`, `ORBIT_MICROSOFT_CLIENT_ID`, `ORBIT_TELEGRAM_API_ID`, `ORBIT_TELEGRAM_API_HASH`. A variable set in the shell wins. Without them, the app offers the token / own-client fallbacks, and Telegram is unavailable.
+- **Dev with Orbit's clients**: `pnpm dev` reads them from `.env` at the repository root (ignored by Git), one `KEY=value` per line: `ORBIT_GOOGLE_CLIENT_ID`, `ORBIT_GOOGLE_CLIENT_SECRET`, `ORBIT_MICROSOFT_CLIENT_ID`, `ORBIT_TELEGRAM_API_ID`, `ORBIT_TELEGRAM_API_HASH`. A variable set in the shell wins. Without them, the app offers the token / own-client fallbacks, and Telegram is unavailable.
 - **Local build**: `createUpdaterArtifacts` requires the private key. Without it:
 
   ```bash
@@ -107,7 +101,7 @@ Releases build Windows on `windows-latest`. To try a change on Windows without w
   ```
 
   The installer is `$CARGO_TARGET_DIR/x86_64-pc-windows-msvc/release/bundle/nsis/Orbit_X.Y.Z_x64-setup.exe`.
-- **Build-time clients**: pass the `ORBIT_*` variables listed under [Updates](#updates) to the container by name only (`docker run -e ORBIT_GITHUB_CLIENT_ID …`), never in a file or the image. Unset ones are skipped and those features show as unavailable in this build.
+- **Build-time clients**: pass the `ORBIT_*` variables listed under [Updates](#updates) to the container by name only (`docker run -e ORBIT_GOOGLE_CLIENT_ID …`), never in a file or the image. Unset ones are skipped and those features show as unavailable in this build.
 
 The installer is unsigned and has no updater artifacts: Windows SmartScreen warns on first launch ("More info" › "Run anyway"), and it is for testing only, never for a release.
 

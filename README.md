@@ -49,7 +49,7 @@ Release builds signed for the in-app updater offer each new version on startup, 
   </picture>
 </p>
 
-On first launch Orbit asks you to sign in with GitHub (device flow: you type a code on github.com). The session stays in the OS keychain and the app keeps working offline. Settings › Orbit account changes the display name and photo Orbit shows for you.
+There is no account to create: Orbit opens straight away. Settings › Profile sets the name and photo Orbit shows for you.
 
 ## Features
 
@@ -172,7 +172,7 @@ Every kind of notification (mail to you, VIP mail, invitations, event reminders,
 
 ### Apps
 
-Settings › Apps links the services Orbit talks to: Mail and Calendar (Google, Outlook, iCloud, any IMAP or CalDAV server), Telegram, WhatsApp, Trello, MCP clients and Markdown vaults. They are separate from your Orbit account. Apps marked "Soon" are not built yet. Each service shows a neutral line icon, tinted by what it brings (mail, files…), rather than its brand colours.
+Settings › Apps links the services Orbit talks to: Mail and Calendar (Google, Outlook, iCloud, any IMAP or CalDAV server), Telegram, WhatsApp, Trello, MCP clients and Markdown vaults. Apps marked "Soon" are not built yet. Each service shows a neutral line icon, tinted by what it brings (mail, files…), rather than its brand colours.
 
 <p align="center">
   <picture>
@@ -186,7 +186,7 @@ Settings › Apps links the services Orbit talks to: Mail and Calendar (Google, 
 - Your workspace is one SQLite file on your machine (`orbit.db` in the app data folder: `~/Library/Application Support/dev.orbit.workspace/` on macOS). It works offline.
 - Passwords, tokens and API keys go to the OS keychain, never into the database.
 - Settings › Data shows what each service keeps on this device and empties the photo and media caches. "Export everything" writes your `settings.json` and a copy of the database to a folder you pick, without any password, token or key; "Import settings" puts an exported `settings.json` back. On a Mac, "Import from Apple Notes" copies your Apple Notes into the notes folder as Markdown files, without changing them.
-- The network is used for the GitHub sign-in, the services you link (mail, calendar, Telegram, WhatsApp, Trello), Mozilla's mail settings database when an address's provider is unknown, Gravatar for senders' photos in Mail (a SHA-256 hash of each sender's address; off in Settings › Apps › Mail), update checks, and the contributor list in Settings › About.
+- The network is used for the services you link (mail, calendar, Telegram, WhatsApp, Trello), Mozilla's mail settings database when an address's provider is unknown, Gravatar for senders' photos in Mail (a SHA-256 hash of each sender's address; off in Settings › Apps › Mail), update checks, and the contributor list in Settings › About.
 - Your docs, notes and tags stay on this computer: Orbit has no server. See [PRIVACY.md](PRIVACY.md).
 - No telemetry.
 

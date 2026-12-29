@@ -1,6 +1,6 @@
 # 0093 — No Forges and no Git client in Orbit
 
-- Status: accepted
+- Status: accepted; the GitHub sign-in is gone too, see [0095](0095-no-orbit-account.md)
 - Date: 2026-12-29
 - Supersedes ADR 0016, ADR 0017, ADR 0028, ADR 0032, ADR 0043, ADR 0072, ADR 0087 and ADR 0088
 - Amends ADR 0069
