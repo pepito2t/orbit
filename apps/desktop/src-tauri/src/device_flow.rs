@@ -1,6 +1,5 @@
-//! Sign-in with the OAuth device flow (GitHub, and gitlab.com work accounts): Orbit shows a
-//! short code, the user enters it on the forge, and Orbit polls until it hands over a token.
-//! No secret ships in the app.
+//! Sign-in with GitHub through the OAuth device flow: Orbit shows a short code, the user enters
+//! it on github.com, and Orbit polls until it hands over a token. No secret ships in the app.
 
 use std::time::Duration;
 
@@ -9,10 +8,6 @@ use tokio::sync::Notify;
 
 /// Who signed in, plus a public email when GitHub shares one.
 pub const ACCOUNT_SCOPES: &str = "read:user user:email";
-/// Work accounts: private repos, comments and reviews. OAuth apps get nothing narrower.
-pub const REPO_SCOPES: &str = "repo";
-/// gitlab.com work accounts: comments and reviews need write access, and only "api" has it.
-pub const GITLAB_SCOPES: &str = "api";
 const HTTP_TIMEOUT: Duration = Duration::from_secs(20);
 const DEVICE_GRANT: &str = "urn:ietf:params:oauth:grant-type:device_code";
 
@@ -30,14 +25,6 @@ impl Endpoints {
             api: "https://api.github.com".into(),
         }
     }
-
-    pub fn gitlab() -> Self {
-        Endpoints {
-            device_code: "https://gitlab.com/oauth/authorize_device".into(),
-            token: "https://gitlab.com/oauth/token".into(),
-            api: "https://gitlab.com/api/v4".into(),
-        }
-    }
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -48,7 +35,7 @@ pub enum DeviceFlowError {
     Expired,
     #[error("access denied")]
     Denied,
-    /// The forge's `error` code (e.g. `device_flow_disabled`), or the HTTP status without one.
+    /// GitHub's `error` code (e.g. `device_flow_disabled`), or the HTTP status without one.
     #[error("refused: {0}")]
     Refused(String),
     #[error("network error: {0}")]
@@ -63,14 +50,12 @@ impl From<reqwest::Error> for DeviceFlowError {
     }
 }
 
-/// What the user needs to finish on the forge. `device_code` stays on this side.
+/// What the user needs to finish on github.com. `device_code` stays on this side.
 #[derive(Clone, Deserialize)]
 pub struct DeviceCode {
     pub device_code: String,
     pub user_code: String,
     pub verification_uri: String,
-    /// GitLab's page with the code already filled in; GitHub sends none.
-    pub verification_uri_complete: Option<String>,
     pub expires_in: u64,
     #[serde(default = "default_interval")]
     pub interval: u64,
@@ -78,15 +63,6 @@ pub struct DeviceCode {
 
 fn default_interval() -> u64 {
     5
-}
-
-impl DeviceCode {
-    /// The page to open in the browser.
-    pub fn page(&self) -> &str {
-        self.verification_uri_complete
-            .as_deref()
-            .unwrap_or(&self.verification_uri)
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -134,9 +110,8 @@ pub async fn request_code(
     serde_json::from_str(&body).map_err(|error| DeviceFlowError::Protocol(error.to_string()))
 }
 
-/// What the token endpoint hands over. GitLab's tokens expire, with a refresh token for the next
-/// pair; GitHub's too when the OAuth App has token expiration on. No `Debug`: it would print the
-/// tokens.
+/// What the token endpoint hands over. Tokens expire, with a refresh token for the next pair,
+/// when the OAuth App has token expiration on. No `Debug`: it would print the tokens.
 #[derive(Deserialize)]
 pub struct Granted {
     pub access_token: String,
@@ -153,7 +128,7 @@ struct TokenAnswer {
     interval: Option<u64>,
 }
 
-/// Waits for the user to approve on the forge, at the pace it asks for.
+/// Waits for the user to approve on github.com, at the pace it asks for.
 pub async fn poll_token(
     endpoints: &Endpoints,
     client_id: &str,
@@ -336,24 +311,6 @@ mod tests {
 
     use super::*;
 
-    #[test]
-    fn the_page_opened_has_the_code_filled_in_when_the_forge_offers_it() {
-        let gitlab: DeviceCode = serde_json::from_str(
-            r#"{"device_code":"d","user_code":"0A44L90H","verification_uri":"https://gitlab.com/oauth/device",
-                "verification_uri_complete":"https://gitlab.com/oauth/device?user_code=0A44L90H","expires_in":300}"#,
-        )
-        .unwrap();
-        assert_eq!(
-            gitlab.page(),
-            "https://gitlab.com/oauth/device?user_code=0A44L90H"
-        );
-        let github: DeviceCode = serde_json::from_str(
-            r#"{"device_code":"d","user_code":"WDJB-MJHT","verification_uri":"https://github.com/login/device","expires_in":900}"#,
-        )
-        .unwrap();
-        assert_eq!(github.page(), "https://github.com/login/device");
-    }
-
     /// A fake GitHub: the device code, a token after one "pending" poll, the user.
     async fn fake_github(deny: bool) -> String {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -473,7 +430,7 @@ mod tests {
             ),
         ] {
             let base = answering(status, body).await;
-            let refused = request_code(&endpoints(&base), "Iv1.test", REPO_SCOPES).await;
+            let refused = request_code(&endpoints(&base), "Iv1.test", ACCOUNT_SCOPES).await;
             assert!(
                 matches!(&refused, Err(DeviceFlowError::Refused(code)) if code == reason),
                 "{status}: {:?}",
@@ -547,7 +504,6 @@ mod tests {
             device_code: "dc".into(),
             user_code: "WDJB-MJHT".into(),
             verification_uri: "https://github.com/login/device".into(),
-            verification_uri_complete: None,
             expires_in,
             interval,
         }

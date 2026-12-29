@@ -48,7 +48,7 @@ export function handleDrop(paths: string[], x: number, y: number): void {
   const zone = zoneAt(x, y);
   const onDrop = zone ? zones.get(zone) : undefined;
   if (onDrop) onDrop(paths, toCss(x, y));
-  else showToast(t("Drop it on an area that accepts it (mail, doc, vaults, repos)."));
+  else showToast(t("Drop it on an area that accepts it (mail, doc, vaults)."));
 }
 
 export async function listenToDrops(): Promise<() => void> {

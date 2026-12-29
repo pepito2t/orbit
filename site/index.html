@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Orbit: your whole workday in one window</title>
-<meta name="description" content="Orbit is a free, open source desktop workspace for mail, calendar, notes, tasks, WhatsApp, Telegram and pull requests. Your notes stay Markdown files and your data stays on your machine.">
+<meta name="description" content="Orbit is a free, open source desktop workspace for mail, calendar, notes, tasks, WhatsApp and Telegram. Your notes stay Markdown files and your data stays on your machine.">
 <meta name="color-scheme" content="dark light">
 <meta name="theme-color" content="#0b0b0d" media="(prefers-color-scheme: dark)">
 <meta name="theme-color" content="#fbfbfc" media="(prefers-color-scheme: light)">
 <meta property="og:title" content="Orbit: your whole workday in one window">
-<meta property="og:description" content="Mail, calendar, notes, tasks, chats and pull requests in one desktop window. Free and open source.">
+<meta property="og:description" content="Mail, calendar, notes, tasks and chats in one desktop window. Free and open source.">
 <meta property="og:image" content="https://github.com/pepito2t/orbit/releases/download/readme-assets/home-dark.webp">
 <meta property="og:url" content="https://orbit.tmbk.ch/">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
@@ -40,7 +40,7 @@
   <section class="hero" aria-labelledby="hero-title">
     <a class="badge" href="https://github.com/pepito2t/orbit">Free and open source for macOS and Windows</a>
     <h1 id="hero-title">Your whole workday, <span class="line">in one window.</span></h1>
-    <p class="lede">Mail, calendar, notes, tasks, WhatsApp, Telegram and pull requests, linked by @mentions. Your notes stay Markdown files, and your data stays on your machine.</p>
+    <p class="lede">Mail, calendar, notes, tasks, WhatsApp and Telegram, linked by @mentions. Your notes stay Markdown files, and your data stays on your machine.</p>
 
     <div class="cta">
       <div class="command">
@@ -95,7 +95,6 @@
       <button type="button" data-keys="g c" data-file="calendar" data-label="Calendar" data-alt="Calendar: a mini month and calendars by account, the week view, and an event with its guests and a Join Google Meet button" aria-pressed="false"><span class="caps"><kbd>G</kbd><kbd>C</kbd></span>Calendar</button>
       <button type="button" data-keys="g d" data-file="doc" data-label="Notes" data-alt="Notes: a launch plan with a checklist and @mention pills, and the blocks that reference it below" aria-pressed="false"><span class="caps"><kbd>G</kbd><kbd>D</kbd></span>Notes</button>
       <button type="button" data-keys="g t" data-file="tasks" data-label="Tasks" data-alt="A Trello board on the Tasks kanban, its lists as columns" aria-pressed="false"><span class="caps"><kbd>G</kbd><kbd>T</kbd></span>Tasks</button>
-      <button type="button" data-keys="g f" data-file="forges" data-label="Forges" data-alt="Forges: pull requests and issues grouped by reason with their CI state, beside the repo's branches and tags" aria-pressed="false"><span class="caps"><kbd>G</kbd><kbd>F</kbd></span>Forges</button>
       <button type="button" data-keys="mod+k" data-file="palette" data-label="Command palette" data-alt="The command palette over Home, listing commands with their shortcuts, then recent blocks" aria-pressed="false"><span class="caps"><kbd class="mod">⌘</kbd><kbd>K</kbd></span>Palette</button>
     </div>
     <p class="sr-only" aria-live="polite" id="demo-status"></p>
@@ -131,7 +130,7 @@
     <section class="feature reveal" aria-labelledby="f-tasks">
       <div class="copy-col">
         <h2 id="f-tasks">Tasks are your Trello boards</h2>
-        <p>Pick a Trello board and its lists become the columns: drag cards, open one to edit its description, checklists, labels and comments, add lists and boards, all without leaving the window. Several Trello accounts sit side by side, a personal and a work one say. A mail, an issue or a pull request turns into a card in the list you choose, with a link back.</p>
+        <p>Pick a Trello board and its lists become the columns: drag cards, open one to edit its description, checklists, labels and comments, add lists and boards, all without leaving the window. Several Trello accounts sit side by side, a personal and a work one say. A mail turns into a card in the list you choose, with a link back.</p>
       </div>
       <div class="shot"><picture><source media="(prefers-color-scheme: dark)" srcset="https://github.com/pepito2t/orbit/releases/download/readme-assets/tasks-board-dark.webp"><img src="https://github.com/pepito2t/orbit/releases/download/readme-assets/tasks-board-light.webp" width="2400" height="1323" alt="Tasks as a kanban board with its columns and cards" loading="lazy" decoding="async"></picture></div>
     </section>
@@ -142,18 +141,6 @@
         <p>Both apps behind one Messages button, with their unread counts. Read, reply, send files and voice messages, open or save the photos, videos and documents you receive, search a chat and see who has read you. Archive a WhatsApp chat with a right-click: it stays out of the way, one click from the list. In busy groups, ask to be notified only when someone mentions or answers you.</p>
       </div>
       <div class="shot"><picture><source media="(prefers-color-scheme: dark)" srcset="https://github.com/pepito2t/orbit/releases/download/readme-assets/telegram-chat-dark.webp"><img src="https://github.com/pepito2t/orbit/releases/download/readme-assets/telegram-chat-light.webp" width="2400" height="1600" alt="A Telegram chat in Orbit, with messages, a voice message and the composer" loading="lazy" decoding="async"></picture></div>
-    </section>
-
-    <section class="feature reveal" aria-labelledby="f-review">
-      <div class="copy-col">
-        <h2 id="f-review">Pull request review without the browser</h2>
-        <p>The GitHub and GitLab pull requests that involve you, with their CI state. Read the diff, comment on a line or a range, then approve or request changes. Turn off the repositories you don't want to follow, and open a local one to see its history, what each commit or merge brought in, and every open pull request and issue of its project.</p>
-        <ul class="hints" aria-label="Shortcuts">
-          <li><kbd>G</kbd><kbd>F</kbd> open Forges</li>
-          <li><kbd>R</kbd> review the selected pull request</li>
-        </ul>
-      </div>
-      <div class="shot"><picture><source media="(prefers-color-scheme: dark)" srcset="https://github.com/pepito2t/orbit/releases/download/readme-assets/forges-review-dark.webp"><img src="https://github.com/pepito2t/orbit/releases/download/readme-assets/forges-review-light.webp" width="2400" height="1590" alt="A pull request under review: its files, a diff with line numbers, a pending comment and a thread with two replies" loading="lazy" decoding="async"></picture></div>
     </section>
 
     <section class="feature reveal" aria-labelledby="f-apps">
@@ -167,7 +154,7 @@
 
   <section class="local reveal" aria-labelledby="local-title">
     <h2 id="local-title">Your data stays on your machine</h2>
-    <p class="local-lede">Orbit talks to your mail, calendar and Git providers straight from your computer. There is no Orbit server in between.</p>
+    <p class="local-lede">Orbit talks to your mail and calendar providers straight from your computer. There is no Orbit server in between.</p>
     <ul class="facts">
       <li><strong>One file you own.</strong> Your workspace is one SQLite file, and every note a Markdown file in <code>~/Documents/Orbit</code>. It works offline.</li>
       <li><strong>Secrets in the keychain.</strong> Passwords, tokens and API keys go to your system keychain, never into the database.</li>
@@ -220,7 +207,7 @@
     </details>
     <details>
       <summary>Which accounts can I connect?</summary>
-      <p>Gmail and Google Calendar with "Sign in with Google", iCloud with an app-specific password, and any IMAP, SMTP or CalDAV server (Fastmail, Nextcloud, Infomaniak and others). WhatsApp, Telegram and Trello. For code: GitHub, GitLab and your local Git repositories.</p>
+      <p>Gmail and Google Calendar with "Sign in with Google", iCloud with an app-specific password, and any IMAP, SMTP or CalDAV server (Fastmail, Nextcloud, Infomaniak and others). WhatsApp, Telegram and Trello.</p>
     </details>
     <details>
       <summary>Do I need an account?</summary>

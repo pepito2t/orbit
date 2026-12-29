@@ -1,6 +1,6 @@
 # 0016 — Forges (GitHub, GitLab)
 
-- Status: accepted
+- Status: superseded by [0093](0093-no-forges-no-git-client.md)
 - Date: 2026-12-07
 
 ## Decisions

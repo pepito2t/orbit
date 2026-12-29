@@ -1,37 +1,35 @@
 import { render } from "@solidjs/testing-library";
 import { describe, expect, it } from "vitest";
-import { ForgeMarkdown, forgeHostedImage } from "./ForgeMarkdown";
+import { hostedImage, RemoteMarkdown } from "./RemoteMarkdown";
 
 function body(text: string, site = "https://a.test/o/r/issues/1"): HTMLElement {
-  const { container } = render(() => <ForgeMarkdown text={text} label="Body" site={site} />);
+  const { container } = render(() => <RemoteMarkdown text={text} label="Body" site={site} />);
   return container.querySelector(".orbit-editor") as HTMLElement;
 }
 
 const RAW_TAGS =
   /<\/?(details|summary|img|picture|source|br|sub|sup|kbd|b|i|strong|em|p|div|span|table|a|foo|script)\b/i;
 
-describe("forge images", () => {
-  it("loads images the forge hosts", () => {
+describe("remote images", () => {
+  it("loads images the site hosts", () => {
     const github = "https://github.com/o/r/pull/2";
-    expect(forgeHostedImage("https://user-images.githubusercontent.com/1/a.png", github)).toBe(
+    expect(hostedImage("https://user-images.githubusercontent.com/1/a.png", github)).toBe(true);
+    expect(hostedImage("https://private-user-images.githubusercontent.com/a.png", github)).toBe(
       true,
     );
+    expect(hostedImage("https://github.com/user-attachments/assets/a", github)).toBe(true);
     expect(
-      forgeHostedImage("https://private-user-images.githubusercontent.com/a.png", github),
-    ).toBe(true);
-    expect(forgeHostedImage("https://github.com/user-attachments/assets/a", github)).toBe(true);
-    expect(
-      forgeHostedImage(
+      hostedImage(
         "https://gitlab.example.org/uploads/a.png",
         "https://gitlab.example.org/g/p/-/issues/3",
       ),
     ).toBe(true);
     expect(
-      forgeHostedImage("https://trello-attachments.s3.amazonaws.com/a.png", "https://trello.com"),
+      hostedImage("https://trello-attachments.s3.amazonaws.com/a.png", "https://trello.com"),
     ).toBe(true);
-    expect(forgeHostedImage("https://evil.test/a.png", github)).toBe(false);
-    expect(forgeHostedImage("https://github.com.evil.test/a.png", github)).toBe(false);
-    expect(forgeHostedImage("https://evilgithubusercontent.com/a.png", github)).toBe(false);
+    expect(hostedImage("https://evil.test/a.png", github)).toBe(false);
+    expect(hostedImage("https://github.com.evil.test/a.png", github)).toBe(false);
+    expect(hostedImage("https://evilgithubusercontent.com/a.png", github)).toBe(false);
   });
 
   it("shows other web images only after a click", () => {
@@ -47,7 +45,7 @@ describe("forge images", () => {
   });
 });
 
-describe("forge bodies with HTML", () => {
+describe("remote bodies with HTML", () => {
   it("renders details as a closed collapsible block", () => {
     const view = body("<details>\n<summary>Logs</summary>\n\nhidden **text**\n\n</details>");
     const details = view.querySelector("details");

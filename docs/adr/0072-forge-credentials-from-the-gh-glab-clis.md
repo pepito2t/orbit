@@ -1,6 +1,6 @@
 # 0072. Forge credentials from the gh / glab CLIs
 
-Date: 2026-12-14 · Status: accepted
+Date: 2026-12-14 · Status: superseded by [0093](0093-no-forges-no-git-client.md)
 
 ## Context
 

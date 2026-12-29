@@ -12,8 +12,7 @@ use tokio::sync::Notify;
 
 use crate::device_flow::{self, DeviceCode, DeviceFlowError, Endpoints, Granted};
 use crate::error::CommandError;
-use crate::forge::ForgeKind;
-use crate::forge_token::Credential;
+use crate::github_token::Credential;
 use crate::mail::MailSecrets;
 
 const USER_SETTING: &str = "orbit_user";
@@ -38,7 +37,7 @@ struct ClientSetting {
     client_id: String,
 }
 
-/// Managed state: the sign-in waiting for approval on the forge, and its cancel switch.
+/// Managed state: the sign-in waiting for approval on github.com, and its cancel switch.
 #[derive(Default)]
 pub struct DeviceSignIn {
     pending: Mutex<Option<DeviceCode>>,
@@ -46,18 +45,17 @@ pub struct DeviceSignIn {
 }
 
 impl DeviceSignIn {
-    /// Asks the forge for a code, keeps it until `wait_token`, and opens the page to enter it.
+    /// Asks GitHub for a code, keeps it until `wait_token`, and opens the page to enter it.
     pub(crate) async fn start(
         &self,
         app: &AppHandle,
-        forge: ForgeKind,
         endpoints: &Endpoints,
         client_id: &str,
         scopes: &str,
     ) -> Result<DeviceCodeView, CommandError> {
-        let code = self.request(forge, endpoints, client_id, scopes).await?;
+        let code = self.request(endpoints, client_id, scopes).await?;
         // The code and link stay on screen when the browser can't open: the user opens it by hand.
-        if let Err(error) = app.opener().open_url(code.page(), None::<&str>) {
+        if let Err(error) = app.opener().open_url(&code.verification_uri, None::<&str>) {
             tracing::warn!(%error, "cannot open the browser");
         }
         Ok(DeviceCodeView {
@@ -68,14 +66,13 @@ impl DeviceSignIn {
 
     pub(crate) async fn request(
         &self,
-        forge: ForgeKind,
         endpoints: &Endpoints,
         client_id: &str,
         scopes: &str,
     ) -> Result<DeviceCode, CommandError> {
         let code = device_flow::request_code(endpoints, client_id, scopes)
             .await
-            .map_err(|error| sign_in_error(forge, error))?;
+            .map_err(sign_in_error)?;
         *self
             .pending
             .lock()
@@ -83,10 +80,9 @@ impl DeviceSignIn {
         Ok(code)
     }
 
-    /// Waits for approval on the forge and returns the tokens.
+    /// Waits for approval on github.com and returns the tokens.
     pub(crate) async fn wait_token(
         &self,
-        forge: ForgeKind,
         endpoints: &Endpoints,
         client_id: &str,
     ) -> Result<Granted, CommandError> {
@@ -98,7 +94,7 @@ impl DeviceSignIn {
             .ok_or_else(|| CommandError::invalid("No sign-in in progress."))?;
         device_flow::poll_token(endpoints, client_id, &code, &self.cancel)
             .await
-            .map_err(|error| sign_in_error(forge, error))
+            .map_err(sign_in_error)
     }
 
     /// Also drops a code not yet polled, so a cancel sent before `wait_token` still counts.
@@ -198,22 +194,18 @@ pub struct DeviceCodeView {
     pub verification_uri: String,
 }
 
-pub(crate) fn sign_in_error(forge: ForgeKind, error: DeviceFlowError) -> CommandError {
-    let name = forge.name();
+pub(crate) fn sign_in_error(error: DeviceFlowError) -> CommandError {
     match error {
         DeviceFlowError::Cancelled => CommandError::invalid("Sign-in cancelled."),
         DeviceFlowError::Expired => CommandError::invalid("The code expired: start again."),
-        DeviceFlowError::Denied => CommandError::invalid(format!("Access denied on {name}.")),
-        DeviceFlowError::Network(_) => CommandError::invalid(format!(
-            "{name} unreachable: check your internet connection."
-        )),
-        // The code stays in English: it is what the forge's docs and support search for.
-        DeviceFlowError::Refused(code) if forge == ForgeKind::Github => CommandError::invalid(format!(
+        DeviceFlowError::Denied => CommandError::invalid("Access denied on GitHub."),
+        DeviceFlowError::Network(_) => CommandError::invalid(
+            "GitHub unreachable: check your internet connection.",
+        ),
+        // The code stays in English: it is what GitHub's docs and support search for.
+        DeviceFlowError::Refused(code) => CommandError::invalid(format!(
             "GitHub refused the sign-in: check the Client ID and that Device Flow is enabled in the OAuth App. ({code})"
         )),
-        DeviceFlowError::Refused(code) => {
-            CommandError::invalid(format!("{name} refused the sign-in. ({code})"))
-        }
         other => CommandError::internal(other),
     }
 }
@@ -232,7 +224,6 @@ pub async fn start_github_sign_in(
     github_state
         .start(
             &app,
-            ForgeKind::Github,
             &Endpoints::github(),
             &client_id,
             device_flow::ACCOUNT_SCOPES,
@@ -252,15 +243,13 @@ pub async fn finish_github_sign_in(
         .await?
         .ok_or_else(|| CommandError::invalid("GitHub Client ID missing."))?;
     let endpoints = Endpoints::github();
-    let granted = github_state
-        .wait_token(ForgeKind::Github, &endpoints, &client_id)
-        .await?;
+    let granted = github_state.wait_token(&endpoints, &client_id).await?;
     let expires_in = granted.expires_in;
-    // Kept with its refresh token when it expires, so sync renews it (`forge_token`).
+    // Kept with its refresh token when it expires, so sync renews it (`github_token`).
     let credential = Credential::granted(granted, &client_id);
     let profile = device_flow::fetch_user(&endpoints, credential.access())
         .await
-        .map_err(|error| sign_in_error(ForgeKind::Github, error))?;
+        .map_err(sign_in_error)?;
     let avatar = match &profile.avatar_url {
         Some(url) => crate::google::picture_data(url).await,
         None => None,

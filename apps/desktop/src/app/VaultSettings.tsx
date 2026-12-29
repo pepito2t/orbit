@@ -2,7 +2,6 @@ import Check from "lucide-solid/icons/check";
 import CircleCheck from "lucide-solid/icons/circle-check";
 import FileText from "lucide-solid/icons/file-text";
 import Folder from "lucide-solid/icons/folder";
-import GitBranch from "lucide-solid/icons/git-branch";
 import KeyRound from "lucide-solid/icons/key-round";
 import Server from "lucide-solid/icons/server";
 import Terminal from "lucide-solid/icons/terminal";
@@ -25,26 +24,15 @@ import {
 import { dataVersion, notifyDataChanged, ready } from "./blocks";
 import { errorMessage } from "./errors";
 import { GuideLauncher } from "./Guide";
-import { showRepo } from "./git";
-import { navigate } from "./layout";
-import { setSettingsOpen, updateLayout } from "./state";
 import { removeVault, removeVaultMessage, removeVaultTitle, vaultLabel } from "./vault-removal";
 
 const notes = (count: number) =>
   count === 1 ? t("{count} note", { count }) : t("{count} notes", { count });
 
-const lastPart = (path: string) => path.split("/").filter(Boolean).pop() ?? path;
-
 /** `dev@box:2222` → the host and port fields the commands take. */
 function splitHost(host: string): [string, number | null] {
   const at = host.lastIndexOf(":");
   return at < 0 ? [host, null] : [host.slice(0, at), Number(host.slice(at + 1))];
-}
-
-function openInForges(repo: string): void {
-  showRepo(repo);
-  updateLayout((current) => navigate(current, { type: "module", module: "forges" }));
-  setSettingsOpen(false);
 }
 
 /** Settings › Apps › Markdown vaults: the folders Orbit reads, local or over SSH. */
@@ -224,9 +212,6 @@ export function VaultSettings(): JSX.Element {
                   <span class="truncate text-meta text-muted">
                     {t("{host} · SSH", { host: splitHost(folder.host)[0] })}
                   </span>
-                  <Show when={folder.repo}>
-                    <Chip>git</Chip>
-                  </Show>
                   <Check size={13} aria-hidden="true" class="shrink-0 text-success" />
                 </button>
                 <button
@@ -279,7 +264,7 @@ export function VaultSettings(): JSX.Element {
       <ConfirmDialog
         open={remoteToRemove() !== null}
         title={t("Remove this folder?")}
-        message={t("Nothing changes on the server, and its repo stays in Forges.")}
+        message={t("Nothing changes on the server.")}
         confirmLabel={t("Remove")}
         danger
         onConfirm={() => {
@@ -292,7 +277,7 @@ export function VaultSettings(): JSX.Element {
   );
 }
 
-/** One remote folder: where it is, its repo, and a fresh connection test. */
+/** One remote folder: where it is, and a fresh connection test. */
 function RemoteCard(props: { folder: RemoteFolder }): JSX.Element {
   const [status, setStatus] = createSignal<string | null>(null);
   const [failed, setFailed] = createSignal(false);
@@ -322,37 +307,11 @@ function RemoteCard(props: { folder: RemoteFolder }): JSX.Element {
         <dd class="truncate text-text">{port ? `${name} :${port}` : name}</dd>
         <dt class="text-muted">{t("path")}</dt>
         <dd class="truncate text-text">{props.folder.path}</dd>
-        <Show when={props.folder.repo}>
-          {(repo) => (
-            <>
-              <dt class="text-muted">{t("repo")}</dt>
-              <dd class="flex min-w-0 items-center gap-1.5 text-text">
-                <GitBranch size={12} aria-hidden="true" class="shrink-0 text-kind-task" />
-                <span class="truncate">
-                  {t("git repository found, added to Forges as {name}", {
-                    name: lastPart(repo()),
-                  })}
-                </span>
-              </dd>
-            </>
-          )}
-        </Show>
       </dl>
       <div class="flex items-center gap-3 text-meta">
         <span class={`flex-1 truncate ${failed() ? "text-danger" : "text-muted"}`} role="status">
-          {status() ?? (props.folder.repo ? t("git runs on the server") : "")}
+          {status() ?? ""}
         </span>
-        <Show when={props.folder.repo}>
-          {(repo) => (
-            <button
-              type="button"
-              class="font-medium text-accent hover:underline"
-              onClick={() => openInForges(repo())}
-            >
-              {t("Open in Forges")}
-            </button>
-          )}
-        </Show>
         <button type="button" class="text-muted hover:text-text" onClick={() => void test()}>
           {t("Test connection")}
         </button>
@@ -496,7 +455,6 @@ function NewRemoteFolder(props: { onClose: () => void }): JSX.Element {
             class={`${field} w-full pl-8 font-mono text-mono`}
           />
         </div>
-        <span class="text-meta text-muted">{t("Git or Markdown, both work")}</span>
       </div>
       <Show when={probe()?.key}>
         {(key) => (
@@ -519,15 +477,7 @@ function NewRemoteFolder(props: { onClose: () => void }): JSX.Element {
           >
             <CircleCheck size={14} aria-hidden="true" class="mt-0.5 shrink-0 text-success" />
             <span>
-              {result().folder.repo
-                ? t(
-                    "Key accepted. .git found in {path}: the repository will also appear in Forges as {name}.",
-                    {
-                      path: result().folder.path,
-                      name: lastPart(result().folder.repo ?? ""),
-                    },
-                  )
-                : t("Key accepted. {path} is ready to add.", { path: result().folder.path })}
+              {t("Key accepted. {path} is ready to add.", { path: result().folder.path })}
             </span>
           </p>
         )}

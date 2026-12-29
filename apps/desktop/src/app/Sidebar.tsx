@@ -14,7 +14,6 @@ import { createColumnWidth, ResizeHandle } from "../ui/ResizeHandle";
 import { SectionHeader } from "../ui/SectionHeader";
 import { dataVersion, displayTitle, ready } from "./blocks";
 import { CalendarSidebar } from "./CalendarSidebar";
-import { GitSidebar } from "./GitSidebar";
 import { type ModuleId, navigate } from "./layout";
 import { MailSidebar } from "./MailSidebar";
 import { MessagesTitle } from "./MessagesTitle";
@@ -127,10 +126,6 @@ export function Sidebar(props: { module: ModuleId }): JSX.Element {
 
       <Show when={isNotes(props.module)}>
         <NotesSections module={props.module} />
-      </Show>
-
-      <Show when={props.module === "forges"}>
-        <GitSidebar />
       </Show>
 
       <Show when={props.module === "mail"}>

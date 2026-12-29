@@ -3,7 +3,6 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { Show } from "solid-js";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Block_Serialize } from "../bindings";
-import { repoAddRequest, requestRepoAdd } from "./git";
 import { initialLayout } from "./layout";
 import { pendingSaves } from "./pending-saves";
 import { Sidebar } from "./Sidebar";
@@ -103,31 +102,12 @@ describe("Sidebar", () => {
     expect(screen.queryByText("Recent")).toBeNull();
   });
 
-  it("lists every repo in Forges, local and over SSH, and asks for a local or SSH folder", async () => {
-    mockIPC((command) => {
-      if (command === "git_repos")
-        return [
-          { path: "/Users/me/orbit", name: "orbit" },
-          { path: "ssh://devbox/srv/app", name: "app · devbox" },
-        ];
-      if (command === "forge_inbox") return [];
-      return null;
-    });
-    render(() => <Sidebar module="forges" />);
-    const list = await screen.findByRole("listbox", { name: "Forges and repos" });
-    await waitFor(() => expect(within(list).getByTitle("devbox:/srv/app").textContent).toBe("app"));
-    expect(list.textContent).toContain("orbit");
-    fireEvent.click(within(list).getByText("Add a remote folder (SSH)…"));
-    expect(repoAddRequest()).toBe("ssh");
-    requestRepoAdd(null);
-  });
-
   it("hides from its header, stays hidden and hands the focus to the content", async () => {
     mockData([]);
     render(() => (
       <>
         <Show when={sidebarOpen()}>
-          <Sidebar module="forges" />
+          <Sidebar module="mail" />
         </Show>
         <section data-pane-index="0" tabIndex={-1} />
       </>

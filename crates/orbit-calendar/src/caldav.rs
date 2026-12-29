@@ -354,7 +354,7 @@ impl DavClient {
             let next = current
                 .join(location)
                 .map_err(|_| CalendarError::Protocol("invalid redirect".into()))?;
-            // Same origin only, as for the forges: Basic credentials are replayed on each hop.
+            // Same origin only: Basic credentials are replayed on each hop.
             if next.origin() != current.origin() {
                 return Err(CalendarError::Protocol(
                     "redirect to another server refused".into(),

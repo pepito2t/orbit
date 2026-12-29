@@ -88,10 +88,10 @@ export const commands = {
 	revealVault: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("reveal_vault", { id }, options),
 	/**  Connects once and reads the folder, without adding it. */
 	testRemoteFolder: (host: string, port: number | null, path: string, options?: InvokeOptions) => __TAURI_INVOKE<RemoteProbe_Serialize>("test_remote_folder", { host, port, path }, options),
-	/**  Adds a folder on an SSH host; one in a git work tree also adds its repository to Forges. */
-	addRemoteFolder: (host: string, port: number | null, path: string, options?: InvokeOptions) => __TAURI_INVOKE<RemoteFolder_Serialize>("add_remote_folder", { host, port, path }, options),
-	remoteFolders: (options?: InvokeOptions) => __TAURI_INVOKE<RemoteFolder_Serialize[]>("remote_folders", undefined, options),
-	/**  Forgets the folder; nothing on the host changes, and its repository stays in Forges. */
+	/**  Adds a folder on an SSH host. */
+	addRemoteFolder: (host: string, port: number | null, path: string, options?: InvokeOptions) => __TAURI_INVOKE<RemoteFolder>("add_remote_folder", { host, port, path }, options),
+	remoteFolders: (options?: InvokeOptions) => __TAURI_INVOKE<RemoteFolder[]>("remote_folders", undefined, options),
+	/**  Forgets the folder; nothing on the host changes. */
 	removeRemoteFolder: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_remote_folder", { id }, options),
 	createNoteFolder: (vault: string, parent: string, name: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("create_note_folder", { vault, parent, name }, options),
 	/**  A new empty note in `folder`; returns its doc. */
@@ -383,122 +383,11 @@ export const commands = {
 	calendarEvent: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<EventView_Serialize | null>("calendar_event", { id }, options),
 	/**  The event's notes, made from `title` and `markdown` when it has none yet. */
 	createMeetingNote: (eventId: string, title: string, markdown: string, options?: InvokeOptions) => __TAURI_INVOKE<Block_Serialize>("create_meeting_note", { eventId, title, markdown }, options),
-	forgeAccounts: (options?: InvokeOptions) => __TAURI_INVOKE<ForgeAccountView_Serialize[]>("forge_accounts", undefined, options),
-	/**  Checks the token (and its permissions) before saving anything. */
-	addForgeAccount: (input: NewForgeAccount, options?: InvokeOptions) => __TAURI_INVOKE<ForgeAccountView_Serialize>("add_forge_account", { input }, options),
-	/**
-	 *  Offered in Settings next to the sign-in: `None` when the CLI is missing, signed out, or its
-	 *  token is refused. Never adds anything.
-	 */
-	forgeCliAccount: (kind: ForgeKind, instance: string, options?: InvokeOptions) => __TAURI_INVOKE<ForgeCliAccountView | null>("forge_cli_account", { kind, instance }, options),
-	/**  Adds the account the CLI is signed in to; its token stays with the CLI. */
-	addForgeCliAccount: (kind: ForgeKind, instance: string, options?: InvokeOptions) => __TAURI_INVOKE<ForgeAccountView_Serialize>("add_forge_cli_account", { kind, instance }, options),
-	/**
-	 *  Asks GitHub for a code with the "repo" scope, opens github.com/login/device, and
-	 *  returns the code to show.
-	 */
-	startForgeGithubSignIn: (options?: InvokeOptions) => __TAURI_INVOKE<DeviceCodeView>("start_forge_github_sign_in", undefined, options),
-	finishForgeGithubSignIn: (options?: InvokeOptions) => __TAURI_INVOKE<ForgeAccountView_Serialize>("finish_forge_github_sign_in", undefined, options),
-	cancelForgeGithubSignIn: (options?: InvokeOptions) => __TAURI_INVOKE<null>("cancel_forge_github_sign_in", undefined, options),
-	/**  Whether this build has Orbit's gitlab.com application, for the one-click sign-in. */
-	gitlabClientConfigured: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("gitlab_client_configured", undefined, options),
-	/**
-	 *  Asks gitlab.com for a code with the "api" scope, opens its device page, and returns the
-	 *  code to show.
-	 */
-	startForgeGitlabSignIn: (options?: InvokeOptions) => __TAURI_INVOKE<DeviceCodeView>("start_forge_gitlab_sign_in", undefined, options),
-	finishForgeGitlabSignIn: (options?: InvokeOptions) => __TAURI_INVOKE<ForgeAccountView_Serialize>("finish_forge_gitlab_sign_in", undefined, options),
-	cancelForgeGitlabSignIn: (options?: InvokeOptions) => __TAURI_INVOKE<null>("cancel_forge_gitlab_sign_in", undefined, options),
-	removeForgeAccount: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_forge_account", { id }, options),
-	forgeInbox: (account: string | null, options?: InvokeOptions) => __TAURI_INVOKE<ForgeItemView_Serialize[]>("forge_inbox", { account }, options),
-	forgeAccountRepos: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<ForgeRepoView[]>("forge_account_repos", { id }, options),
-	setForgeRepoFollowed: (id: string, repo: string, followed: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_forge_repo_followed", { id, repo, followed }, options),
-	/**  Details of an issue or pull request block (for its page), if this device knows them. */
-	forgeItem: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<ForgeItemView_Serialize | null>("forge_item", { id }, options),
-	syncForgesNow: (options?: InvokeOptions) => __TAURI_INVOKE<null>("sync_forges_now", undefined, options),
-	/**  Posts a general comment, on an explicit action only. */
-	commentOnForgeItem: (id: string, text: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("comment_on_forge_item", { id, text }, options),
-	/**  A pull request's changed files and inline threads, read live from its forge. */
-	forgeReview: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<PullReviewView_Serialize>("forge_review", { id }, options),
-	/**  An issue or pull request in full, read live from its account's forge. */
-	forgeItemDetail: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<ItemDetailView_Serialize>("forge_item_detail", { id }, options),
-	/**
-	 *  The checks of a pull request's head commit: GitHub check runs and statuses, or the jobs of
-	 *  GitLab's head pipeline.
-	 */
-	forgeItemChecks: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<JobView_Serialize[]>("forge_item_checks", { id }, options),
-	/**  Answers a review thread, on an explicit action only. */
-	forgeReviewReply: (id: string, thread: string, text: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("forge_review_reply", { id, thread, text }, options),
-	forgeReviewResolve: (id: string, thread: string, resolved: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("forge_review_resolve", { id, thread, resolved }, options),
-	/**  Sends the review and its draft comments, on an explicit action only. */
-	forgeReviewSubmit: (id: string, review: ReviewInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<SubmittedView_Serialize>("forge_review_submit", { id, review }, options),
-	/**
-	 *  Approves, or requests changes with `body`, on the head the forge reports now. No draft
-	 *  comments: the full review stays in the review page.
-	 */
-	forgeReviewVerdict: (id: string, verdict: VerdictInput, body: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("forge_review_verdict", { id, verdict, body }, options),
-	/**  Whether and how the pull request can merge, read live. */
-	forgeMergeOptions: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<MergeOptionsView_Serialize>("forge_merge_options", { id }, options),
-	/**  Merges the head the user saw. `Some`: merged, but the branch could not be deleted (why). */
-	forgeMerge: (id: string, method: MergeMethodView, head: string, deleteBranch: boolean, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("forge_merge", { id, method, head, deleteBranch }, options),
-	/**  Closes (`open` false) or reopens an issue or a pull request. */
-	forgeSetOpen: (id: string, open: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("forge_set_open", { id, open }, options),
-	forgeSetDraft: (id: string, draft: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("forge_set_draft", { id, draft }, options),
-	/**  Re-runs the failed CI of the pull request's head; how many runs / pipelines it restarted. */
-	forgeRerunCi: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<number>("forge_rerun_ci", { id }, options),
-	/**  Every open issue and pull request of a local repository's project, last updated first. */
-	forgeRepoItems: (repo: string, options?: InvokeOptions) => __TAURI_INVOKE<ForgeItemView_Serialize[]>("forge_repo_items", { repo }, options),
-	/**
-	 *  Makes one item of a repository's list openable: recorded unless it already is. Returns its
-	 *  block.
-	 */
-	keepForgeItem: (repo: string, kind: string, number: number | null, options?: InvokeOptions) => __TAURI_INVOKE<string>("keep_forge_item", { repo, kind, number }, options),
-	/**  The repository's recent pipelines (GitHub Actions workflow runs), newest first. */
-	forgePipelines: (repo: string, options?: InvokeOptions) => __TAURI_INVOKE<PipelinesView_Serialize>("forge_pipelines", { repo }, options),
-	forgePipelineJobs: (repo: string, pipeline: number | null, options?: InvokeOptions) => __TAURI_INVOKE<JobView_Serialize[]>("forge_pipeline_jobs", { repo, pipeline }, options),
-	/**  The job log's last lines, plain text. */
-	forgeJobLog: (repo: string, job: number | null, options?: InvokeOptions) => __TAURI_INVOKE<string>("forge_job_log", { repo, job }, options),
 	openExternal: (url: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_external", { url }, options),
 	/**  Opens the chat in the installed WhatsApp or Telegram app, to call from there. */
 	openChatApp: (link: ChatLink, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_chat_app", { link }, options),
-	gitRepos: (options?: InvokeOptions) => __TAURI_INVOKE<RepoEntry[]>("git_repos", undefined, options),
-	/**
-	 *  Picks a folder; any folder inside a repository adds that repository.
-	 *  `path`: a folder the user dropped on the window; without it, a folder picker opens.
-	 *  `trusted`: the user already agreed to the programs the repository runs.
-	 */
-	addGitRepo: (path: string | null, trusted: boolean, options?: InvokeOptions) => __TAURI_INVOKE<AddedRepo | null>("add_git_repo", { path, trusted }, options),
-	/**
-	 *  A repository on another machine, reached with the user's own `ssh` setup. `path` may be
-	 *  any folder inside it; `~/` starts from the remote home.
-	 */
-	addRemoteGitRepo: (host: string, path: string, options?: InvokeOptions) => __TAURI_INVOKE<RepoEntry>("add_remote_git_repo", { host, path }, options),
-	/**  Host aliases from `~/.ssh/config`, to suggest in the remote repository dialog. */
+	/**  Host aliases from `~/.ssh/config`, to suggest in the remote folder form. */
 	sshHosts: (options?: InvokeOptions) => __TAURI_INVOKE<string[]>("ssh_hosts", undefined, options),
-	/**  Only forgets it: nothing on disk changes. */
-	removeGitRepo: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_git_repo", { path }, options),
-	gitStatus: (repo: string, options?: InvokeOptions) => __TAURI_INVOKE<StatusView_Serialize>("git_status", { repo }, options),
-	gitDiff: (repo: string, file: string, staged: boolean, untracked: boolean, options?: InvokeOptions) => __TAURI_INVOKE<DiffView_Serialize>("git_diff", { repo, file, staged, untracked }, options),
-	/**  Lines added and removed per changed file, staged or not; untracked and binary files left out. */
-	gitLineCounts: (repo: string, staged: boolean, options?: InvokeOptions) => __TAURI_INVOKE<LineCountView[]>("git_line_counts", { repo, staged }, options),
-	gitStage: (repo: string, files: string[], stage: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("git_stage", { repo, files, stage }, options),
-	/**  Stages (or unstages) some lines of one hunk, if the hunk is still what the UI showed. */
-	gitStageLines: (repo: string, selection: LineSelection, options?: InvokeOptions) => __TAURI_INVOKE<null>("git_stage_lines", { repo, selection }, options),
-	gitCommit: (repo: string, message: string, amend: boolean, signOff: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("git_commit", { repo, message, amend, signOff }, options),
-	/**  History of every branch, with where to draw each commit in the graph. */
-	gitLog: (repo: string, options?: InvokeOptions) => __TAURI_INVOKE<CommitView[]>("git_log", { repo }, options),
-	gitCommitDiff: (repo: string, id: string, options?: InvokeOptions) => __TAURI_INVOKE<DiffView_Serialize[]>("git_commit_diff", { repo, id }, options),
-	gitRefs: (repo: string, options?: InvokeOptions) => __TAURI_INVOKE<RefsView_Serialize>("git_refs", { repo }, options),
-	gitBranch: (repo: string, action: BranchAction_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("git_branch", { repo, action }, options),
-	/**  Throws away the work tree changes of these files (untracked ones are deleted). */
-	gitDiscard: (repo: string, files: string[], options?: InvokeOptions) => __TAURI_INVOKE<null>("git_discard", { repo, files }, options),
-	gitTag: (repo: string, action: TagAction, options?: InvokeOptions) => __TAURI_INVOKE<null>("git_tag", { repo, action }, options),
-	/**  Commits whose message or author contains `query`, or whose id starts with it; no graph. */
-	gitSearch: (repo: string, query: string, options?: InvokeOptions) => __TAURI_INVOKE<CommitView[]>("git_search", { repo, query }, options),
-	/**  What changed from one commit to another. */
-	gitCompare: (repo: string, from: string, to: string, options?: InvokeOptions) => __TAURI_INVOKE<DiffView_Serialize[]>("git_compare", { repo, from, to }, options),
-	gitOperation: (repo: string, action: OperationAction, options?: InvokeOptions) => __TAURI_INVOKE<OutcomeView>("git_operation", { repo, action }, options),
-	gitRemote: (repo: string, action: RemoteAction, options?: InvokeOptions) => __TAURI_INVOKE<null>("git_remote", { repo, action }, options),
 	joinMeeting: (url: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("join_meeting", { url }, options),
 	/**  Switches the meeting window between a normal window and a small one floating on top. */
 	toggleMeetingFloat: (options?: InvokeOptions) => __TAURI_INVOKE<null>("toggle_meeting_float", undefined, options),
@@ -632,10 +521,6 @@ export const commands = {
 export const ICLOUD_DOMAINS = ["icloud.com","me.com","mac.com"] as const;
 
 /* Types */
-export type AddedRepo = { kind: "added"; entry: RepoEntry } | 
-/**  Its own settings or hooks run programs (`runs`): added once the user trusts it. */
-{ kind: "untrusted"; path: string; runs: string[] };
-
 export type AddressView = AddressView_Serialize | AddressView_Deserialize;
 
 export type AddressView_Deserialize = {
@@ -735,8 +620,6 @@ export type BadgeCounts = {
 	event_soon: boolean,
 	/**  Invitations still waiting for an answer. */
 	invitations: number,
-	/**  Review requests and the user's pull requests whose CI fails. */
-	forges: number,
 };
 
 export type BadgeStyle = "number" | "dot" | "none";
@@ -749,7 +632,6 @@ export type BadgeStyles_Deserialize = {
 	mail?: BadgeStyle,
 	calendar?: BadgeStyle,
 	tasks?: BadgeStyle,
-	forges?: BadgeStyle,
 };
 
 /**  How each rail icon shows what waits there. */
@@ -757,16 +639,11 @@ export type BadgeStyles_Serialize = {
 	mail: BadgeStyle,
 	calendar: BadgeStyle,
 	tasks: BadgeStyle,
-	forges: BadgeStyle,
 };
 
 export type Block = Block_Serialize | Block_Deserialize;
 
-export type BlockKind = "doc" | "task" | "mail_thread" | "mail" | "file" | "person" | 
-/**  A forge issue (GitHub, GitLab). */
-"issue" | 
-/**  A pull request (GitHub) or merge request (GitLab). */
-"pull_request";
+export type BlockKind = "doc" | "task" | "mail_thread" | "mail" | "file" | "person";
 
 /**  A block with what lists, pills and the kanban show next to its title. */
 export type BlockSummary = BlockSummary_Serialize | BlockSummary_Deserialize;
@@ -829,45 +706,6 @@ export type Block_Serialize = {
 	updated_at: string,
 	archived_at: string | null,
 	done_at: string | null,
-};
-
-/**  Names are validated by `orbit-git` before they reach git. */
-export type BranchAction = BranchAction_Serialize | BranchAction_Deserialize;
-
-/**  Names are validated by `orbit-git` before they reach git. */
-export type BranchAction_Deserialize = 
-/**  A remote branch (`origin/x`) gets a local branch tracking it. */
-{ kind: "checkout"; name: string } | { kind: "create"; name: string; start?: string | null } | { kind: "rename"; from: string; to: string } | 
-/**  Without `force`, git refuses a branch that isn't merged. */
-{ kind: "delete"; name: string; force: boolean };
-
-/**  Names are validated by `orbit-git` before they reach git. */
-export type BranchAction_Serialize = 
-/**  A remote branch (`origin/x`) gets a local branch tracking it. */
-{ kind: "checkout"; name: string } | { kind: "create"; name: string; start: string | null } | { kind: "rename"; from: string; to: string } | 
-/**  Without `force`, git refuses a branch that isn't merged. */
-{ kind: "delete"; name: string; force: boolean };
-
-export type BranchView = BranchView_Serialize | BranchView_Deserialize;
-
-export type BranchView_Deserialize = {
-	name: string,
-	current: boolean,
-	remote: boolean,
-	upstream?: string | null,
-	commit: string,
-	/**  Commits not yet on the upstream. */
-	ahead: number,
-};
-
-export type BranchView_Serialize = {
-	name: string,
-	current: boolean,
-	remote: boolean,
-	upstream: string | null,
-	commit: string,
-	/**  Commits not yet on the upstream. */
-	ahead: number,
 };
 
 export type CalendarAccountView = CalendarAccountView_Serialize | CalendarAccountView_Deserialize;
@@ -940,20 +778,6 @@ export type CommandError = { kind: "Internal" } | { kind: "NotFound" } |
 /**  A vault file changed on disk since it was loaded; the UI reloads it. */
 { kind: "Conflict" } | { kind: "Invalid"; message: string };
 
-export type CommitView = {
-	id: string,
-	short: string,
-	parents: string[],
-	author: string,
-	at: number | null,
-	subject: string,
-	refs: string[],
-	column: number,
-	above: ([number, number])[],
-	below: ([number, number])[],
-	width: number,
-};
-
 export type Contributor = Contributor_Serialize | Contributor_Deserialize;
 
 export type Contributor_Deserialize = {
@@ -989,22 +813,6 @@ export type Delivery_Serialize =
 export type DeviceCodeView = {
 	user_code: string,
 	verification_uri: string,
-};
-
-export type DiffView = DiffView_Serialize | DiffView_Deserialize;
-
-export type DiffView_Deserialize = {
-	path: string,
-	old_path?: string | null,
-	binary: boolean,
-	hunks: HunkView[],
-};
-
-export type DiffView_Serialize = {
-	path: string,
-	old_path: string | null,
-	binary: boolean,
-	hunks: HunkView[],
 };
 
 export type DocFile = {
@@ -1100,26 +908,6 @@ export type DocRender_Serialize = {
 };
 
 export type Draft = Draft_Serialize | Draft_Deserialize;
-
-export type DraftInput = DraftInput_Serialize | DraftInput_Deserialize;
-
-export type DraftInput_Deserialize = {
-	path: string,
-	old_path?: string | null,
-	/**  The first line of a range; none for a single line. */
-	start?: LineInput | null,
-	end: LineInput,
-	body: string,
-};
-
-export type DraftInput_Serialize = {
-	path: string,
-	old_path: string | null,
-	/**  The first line of a range; none for a single line. */
-	start: LineInput | null,
-	end: LineInput,
-	body: string,
-};
 
 export type Draft_Deserialize = {
 	account_id: string,
@@ -1326,126 +1114,6 @@ export type FeedItem_Serialize = {
 	unread: boolean,
 };
 
-export type FileView = FileView_Serialize | FileView_Deserialize;
-
-export type FileView_Deserialize = {
-	path: string,
-	original?: string | null,
-	/**  "modified", "added", "deleted", "renamed", "copied", "type_changed". */
-	staged?: string | null,
-	unstaged?: string | null,
-	untracked: boolean,
-	conflicted: boolean,
-};
-
-export type FileView_Serialize = {
-	path: string,
-	original: string | null,
-	/**  "modified", "added", "deleted", "renamed", "copied", "type_changed". */
-	staged: string | null,
-	unstaged: string | null,
-	untracked: boolean,
-	conflicted: boolean,
-};
-
-export type ForgeAccountView = ForgeAccountView_Serialize | ForgeAccountView_Deserialize;
-
-export type ForgeAccountView_Deserialize = {
-	id: string,
-	kind: ForgeKind,
-	host: string,
-	login: string,
-	name?: string | null,
-	avatar?: string | null,
-	last_sync_at?: string | null,
-	last_error?: string | null,
-	/**  The one-click sign-in fixes the error: a github.com / gitlab.com sign-in that lapsed. */
-	reconnect: boolean,
-	/**  The token is read from `gh` / `glab` on this computer. */
-	from_cli: boolean,
-};
-
-export type ForgeAccountView_Serialize = {
-	id: string,
-	kind: ForgeKind,
-	host: string,
-	login: string,
-	name: string | null,
-	avatar: string | null,
-	last_sync_at: string | null,
-	last_error: string | null,
-	/**  The one-click sign-in fixes the error: a github.com / gitlab.com sign-in that lapsed. */
-	reconnect: boolean,
-	/**  The token is read from `gh` / `glab` on this computer. */
-	from_cli: boolean,
-};
-
-/**  The account `gh` / `glab` is signed in to on this computer, if any. */
-export type ForgeCliAccountView = {
-	kind: ForgeKind,
-	host: string,
-	login: string,
-};
-
-export type ForgeItemView = ForgeItemView_Serialize | ForgeItemView_Deserialize;
-
-export type ForgeItemView_Deserialize = {
-	block_id: string,
-	account_id: string,
-	account_login: string,
-	host: string,
-	/**  "issue" or "pull_request". */
-	kind: string,
-	title: string,
-	repo: string,
-	number: number | null,
-	state: string,
-	url: string,
-	author: string,
-	author_avatar?: string | null,
-	involvement: string,
-	ci?: string | null,
-	/**  Lines a pull request adds and removes, once a sync has read them. */
-	additions?: number | null,
-	deletions?: number | null,
-	labels: string[],
-	updated_at: string,
-	in_inbox: boolean,
-};
-
-export type ForgeItemView_Serialize = {
-	block_id: string,
-	account_id: string,
-	account_login: string,
-	host: string,
-	/**  "issue" or "pull_request". */
-	kind: string,
-	title: string,
-	repo: string,
-	number: number | null,
-	state: string,
-	url: string,
-	author: string,
-	author_avatar: string | null,
-	involvement: string,
-	ci: string | null,
-	/**  Lines a pull request adds and removes, once a sync has read them. */
-	additions: number | null,
-	deletions: number | null,
-	labels: string[],
-	updated_at: string,
-	in_inbox: boolean,
-};
-
-/**  Which forge, as the UI sees it. */
-export type ForgeKind = "github" | "gitlab";
-
-/**  A repository in an account's settings; `followed` off keeps its items out of Orbit's lists. */
-export type ForgeRepoView = {
-	repo: string,
-	followed: boolean,
-};
-
 export type GoogleClientView = {
 	client_id: string,
 	has_secret: boolean,
@@ -1466,17 +1134,6 @@ export type HandedFile = {
 export type Highlight = {
 	start: number,
 	end: number,
-};
-
-export type HunkView = {
-	range: string,
-	section: string,
-	lines: LineView[],
-	/**
-	 *  What the UI sends back when staging lines: if the file changed meanwhile, the line
-	 *  numbers no longer mean the same lines, and nothing is staged.
-	 */
-	signature: string,
 };
 
 export type InviteKind = "request" | "cancel" | 
@@ -1546,68 +1203,6 @@ export type InviteView_Serialize = {
 	clashes: string[],
 	/**  A time zone Orbit does not know: the times were read as UTC. */
 	unknown_zone: string | null,
-};
-
-export type ItemDetailView = ItemDetailView_Serialize | ItemDetailView_Deserialize;
-
-export type ItemDetailView_Deserialize = {
-	title: string,
-	state: string,
-	url: string,
-	author: PersonView_Deserialize,
-	body: string,
-	created_at: string,
-	updated_at: string,
-	labels: string[],
-	assignees: PersonView_Deserialize[],
-	reviewers: ReviewerView_Deserialize[],
-	milestone?: string | null,
-	source_branch?: string | null,
-	target_branch?: string | null,
-	commits?: number | null,
-	changed_files?: number | null,
-	timeline: TimelineEntryView_Deserialize[],
-};
-
-export type ItemDetailView_Serialize = {
-	title: string,
-	state: string,
-	url: string,
-	author: PersonView_Serialize,
-	body: string,
-	created_at: string,
-	updated_at: string,
-	labels: string[],
-	assignees: PersonView_Serialize[],
-	reviewers: ReviewerView_Serialize[],
-	milestone: string | null,
-	source_branch: string | null,
-	target_branch: string | null,
-	commits: number | null,
-	changed_files: number | null,
-	timeline: TimelineEntryView_Serialize[],
-};
-
-export type JobView = JobView_Serialize | JobView_Deserialize;
-
-export type JobView_Deserialize = {
-	id: number | null,
-	name: string,
-	stage?: string | null,
-	status: RunStatusView,
-	started_at?: number | null,
-	finished_at?: number | null,
-	url: string,
-};
-
-export type JobView_Serialize = {
-	id: number | null,
-	name: string,
-	stage: string | null,
-	status: RunStatusView,
-	started_at: number | null,
-	finished_at: number | null,
-	url: string,
 };
 
 export type KanbanAttachment = {
@@ -1837,45 +1432,6 @@ export type KindRule_Serialize = {
 	kind: NotificationKind,
 	delivery: Delivery_Serialize,
 	sound: boolean,
-};
-
-export type LineChange = "added" | "removed" | "context";
-
-export type LineCountView = {
-	path: string,
-	added: number,
-	removed: number,
-};
-
-/**  A diff line as the UI has it (a `LineView`). */
-export type LineInput = {
-	/**  "added", "removed" or "context". */
-	kind: LineChange,
-	old_line: number,
-	new_line: number,
-};
-
-/**  Some lines of one hunk, as the UI showed them. */
-export type LineSelection = {
-	file: string,
-	/**  From the staged diff (to unstage) or the work tree's (to stage). */
-	staged: boolean,
-	untracked: boolean,
-	hunk: number,
-	hunk_signature: string,
-	lines: number[],
-};
-
-export type LineView = {
-	/**  "context", "added", "removed", "no_newline". */
-	kind: string,
-	text: string,
-	/**
-	 *  Running line counters on each side; only the sides the line exists on are its numbers
-	 *  (an added line has no old line, a removed one no new line).
-	 */
-	old_line: number,
-	new_line: number,
 };
 
 export type MailAccountView = MailAccountView_Serialize | MailAccountView_Deserialize;
@@ -2183,40 +1739,6 @@ export type MentionInput = {
 	context: string,
 };
 
-export type MergeMethodView = "merge" | "squash" | "rebase";
-
-export type MergeOptionsView = MergeOptionsView_Serialize | MergeOptionsView_Deserialize;
-
-export type MergeOptionsView_Deserialize = {
-	/**  The repository's allowed methods, its default first. */
-	methods: MergeMethodView[],
-	/**  The head the options are about; sent back with the merge. */
-	head: string,
-	/**  `None`: the branch cannot be deleted from here. Otherwise the repository's default. */
-	delete_branch?: boolean | null,
-	/**  The forge is still working out whether it can merge. */
-	checking: boolean,
-	/**  Why it cannot merge, in one sentence. */
-	blocked?: string | null,
-	/**  Why the forge may refuse the merge, which stays offered (an admin may bypass it). */
-	warning?: string | null,
-};
-
-export type MergeOptionsView_Serialize = {
-	/**  The repository's allowed methods, its default first. */
-	methods: MergeMethodView[],
-	/**  The head the options are about; sent back with the merge. */
-	head: string,
-	/**  `None`: the branch cannot be deleted from here. Otherwise the repository's default. */
-	delete_branch: boolean | null,
-	/**  The forge is still working out whether it can merge. */
-	checking: boolean,
-	/**  Why it cannot merge, in one sentence. */
-	blocked: string | null,
-	/**  Why the forge may refuse the merge, which stays offered (an admin may bypass it). */
-	warning: string | null,
-};
-
 /**  A message's media, ready for the window. */
 export type MessageMedia = MessageMedia_Serialize | MessageMedia_Deserialize;
 
@@ -2246,14 +1768,6 @@ export type MicrosoftClientView = {
 	builtin: boolean,
 };
 
-/**  The token goes to the keychain only. No `Debug`: it would print the token. */
-export type NewForgeAccount = {
-	kind: ForgeKind,
-	/**  Empty: github.com / gitlab.com. Otherwise the instance's web address. */
-	instance: string,
-	token: string,
-};
-
 /**
  *  The password travels from the form to the keychain only; it is never stored in SQLite.
  *  No `Debug`: it would print the password.
@@ -2277,7 +1791,7 @@ export type NoticeData = NoticeData_Serialize | NoticeData_Deserialize;
 
 /**  What the actions of a notification need beyond its block. */
 export type NoticeData_Deserialize = {
-	/**  A link to open: a meeting to join, a pull request. */
+	/**  A link to open: a meeting to join. */
 	url?: string | null,
 	/**  A mail's sender, to mute. */
 	sender?: string | null,
@@ -2289,7 +1803,7 @@ export type NoticeData_Deserialize = {
 
 /**  What the actions of a notification need beyond its block. */
 export type NoticeData_Serialize = {
-	/**  A link to open: a meeting to join, a pull request. */
+	/**  A link to open: a meeting to join. */
 	url: string | null,
 	/**  A mail's sender, to mute. */
 	sender: string | null,
@@ -2300,7 +1814,7 @@ export type NoticeData_Serialize = {
 };
 
 /**  Every kind of notification Orbit makes. The serialized name is also the stored `source`. */
-export type NotificationKind = "mail.important" | "mail.direct" | "mail.vip" | "mail.other" | "mail.snoozed" | "calendar.reminder" | "calendar.invite" | "calendar.changed" | "calendar.rsvp" | "task.due" | "task.overdue" | "task.reminder" | "forge.review_requested" | "forge.ci_failed" | "forge.mentioned" | "forge.assigned" | "forge.merged" | "telegram.direct" | "telegram.message" | "whatsapp.direct" | "whatsapp.message" | "system.update" | "system.sync_error" | "system.reconnect" | "system.digest";
+export type NotificationKind = "mail.important" | "mail.direct" | "mail.vip" | "mail.other" | "mail.snoozed" | "calendar.reminder" | "calendar.invite" | "calendar.changed" | "calendar.rsvp" | "task.due" | "task.overdue" | "task.reminder" | "telegram.direct" | "telegram.message" | "whatsapp.direct" | "whatsapp.message" | "system.update" | "system.sync_error" | "system.reconnect" | "system.digest";
 
 export type NotificationSettings = NotificationSettings_Serialize | NotificationSettings_Deserialize;
 
@@ -2377,13 +1891,6 @@ export type NotificationsEvent_Serialize = {
 	shown: NotificationView_Serialize[],
 };
 
-/**  Operations that may stop on conflicts, and what to do once they have. */
-export type OperationAction = 
-/**  Into the current branch. */
-{ kind: "merge"; branch: string } | { kind: "revert"; commit: string } | { kind: "continue" } | { kind: "abort" } | 
-/**  `origin/feature`: removes the branch on the server, for everyone. */
-{ kind: "delete_remote_branch"; name: string };
-
 export type OrbitUser = OrbitUser_Serialize | OrbitUser_Deserialize;
 
 export type OrbitUser_Deserialize = {
@@ -2404,71 +1911,6 @@ export type OrbitUser_Serialize = {
 	email: string | null,
 	/**  Profile photo as a `data:` URL. */
 	avatar: string | null,
-};
-
-export type OutcomeView = "done" | 
-/**  Stopped: resolve the conflicted files, stage them, then continue (or abort). */
-"conflicts";
-
-export type PersonView = PersonView_Serialize | PersonView_Deserialize;
-
-export type PersonView_Deserialize = {
-	login: string,
-	avatar?: string | null,
-};
-
-export type PersonView_Serialize = {
-	login: string,
-	avatar: string | null,
-};
-
-/**  Times are Unix seconds. */
-export type PipelineView = PipelineView_Serialize | PipelineView_Deserialize;
-
-/**  Times are Unix seconds. */
-export type PipelineView_Deserialize = {
-	id: number | null,
-	number: number | null,
-	title?: string | null,
-	workflow?: string | null,
-	branch: string,
-	sha: string,
-	actor?: string | null,
-	event?: string | null,
-	status: RunStatusView,
-	created_at: number | null,
-	finished_at?: number | null,
-	url: string,
-};
-
-/**  Times are Unix seconds. */
-export type PipelineView_Serialize = {
-	id: number | null,
-	number: number | null,
-	title: string | null,
-	workflow: string | null,
-	branch: string,
-	sha: string,
-	actor: string | null,
-	event: string | null,
-	status: RunStatusView,
-	created_at: number | null,
-	finished_at: number | null,
-	url: string,
-};
-
-export type PipelinesView = PipelinesView_Serialize | PipelinesView_Deserialize;
-
-export type PipelinesView_Deserialize = {
-	/**  `owner/name` on the forge. */
-	project: string,
-	pipelines: PipelineView_Deserialize[],
-};
-
-export type PipelinesView_Serialize = {
-	/**  `owner/name` on the forge. */
-	project: string,
-	pipelines: PipelineView_Serialize[],
 };
 
 /**  A notification the window makes: what only it sees (an update found). */
@@ -2493,20 +1935,6 @@ export type PostedNotice_Serialize = {
 };
 
 export type Priority = "low" | "medium" | "high" | "urgent";
-
-export type PullReviewView = PullReviewView_Serialize | PullReviewView_Deserialize;
-
-export type PullReviewView_Deserialize = {
-	refs: ReviewRefs,
-	files: ReviewFileView_Deserialize[],
-	threads: ReviewThreadView_Deserialize[],
-};
-
-export type PullReviewView_Serialize = {
-	refs: ReviewRefs,
-	files: ReviewFileView_Serialize[],
-	threads: ReviewThreadView_Serialize[],
-};
 
 /**  No system banners during these hours, except what the user lets through. */
 export type QuietHours = QuietHours_Serialize | QuietHours_Deserialize;
@@ -2537,183 +1965,26 @@ export type QuietHours_Serialize = {
 
 export type ReadState = "unread" | "read" | "all";
 
-/**  What the module's sidebar lists for a repository. */
-export type RefsView = RefsView_Serialize | RefsView_Deserialize;
-
-/**  What the module's sidebar lists for a repository. */
-export type RefsView_Deserialize = {
-	/**  Local and remote-tracking branches. */
-	branches: BranchView_Deserialize[],
-	remotes: string[],
-	remote_urls: RemoteView[],
-	/**  What the remotes point to on a forge (`owner/name`): the repo's PRs and issues. */
-	forge_repos: string[],
-	tags: TagView[],
-	/**  The last successful fetch or pull from Orbit, in Unix seconds. */
-	fetched_at?: number | null,
-};
-
-/**  What the module's sidebar lists for a repository. */
-export type RefsView_Serialize = {
-	/**  Local and remote-tracking branches. */
-	branches: BranchView_Serialize[],
-	remotes: string[],
-	remote_urls: RemoteView[],
-	/**  What the remotes point to on a forge (`owner/name`): the repo's PRs and issues. */
-	forge_repos: string[],
-	tags: TagView[],
-	/**  The last successful fetch or pull from Orbit, in Unix seconds. */
-	fetched_at: number | null,
-};
-
-export type RemoteAction = "fetch" | "pull" | "push";
-
-export type RemoteFolder = RemoteFolder_Serialize | RemoteFolder_Deserialize;
-
-export type RemoteFolder_Deserialize = {
-	/**  `ssh://<host><absolute path>`, the form repositories over SSH use (ADR 0043). */
+export type RemoteFolder = {
+	/**  `ssh://<host><absolute path>` (ADR 0043). */
 	id: string,
 	name: string,
 	/**  The ssh destination, `:port` included when it isn't 22. */
 	host: string,
 	path: string,
-	/**  Its Forges repository id, when the folder is in a git work tree there. */
-	repo?: string | null,
-};
-
-export type RemoteFolder_Serialize = {
-	/**  `ssh://<host><absolute path>`, the form repositories over SSH use (ADR 0043). */
-	id: string,
-	name: string,
-	/**  The ssh destination, `:port` included when it isn't 22. */
-	host: string,
-	path: string,
-	/**  Its Forges repository id, when the folder is in a git work tree there. */
-	repo: string | null,
 };
 
 export type RemoteProbe = RemoteProbe_Serialize | RemoteProbe_Deserialize;
 
 export type RemoteProbe_Deserialize = {
-	folder: RemoteFolder_Deserialize,
+	folder: RemoteFolder,
 	key?: SshKey | null,
 };
 
 export type RemoteProbe_Serialize = {
-	folder: RemoteFolder_Serialize,
+	folder: RemoteFolder,
 	key: SshKey | null,
 };
-
-export type RemoteView = {
-	name: string,
-	/**  Without a password or token it may hold. */
-	url: string,
-};
-
-export type RepoEntry = {
-	/**  The repository's id across the app: a local folder, or `ssh://<host><absolute path>`. */
-	path: string,
-	name: string,
-};
-
-export type ReviewCommentView = {
-	author: string,
-	body: string,
-	created_at: string,
-};
-
-export type ReviewFileView = ReviewFileView_Serialize | ReviewFileView_Deserialize;
-
-export type ReviewFileView_Deserialize = {
-	path: string,
-	old_path?: string | null,
-	/**  "added", "removed", "modified" or "renamed". */
-	status: string,
-	additions: number,
-	deletions: number,
-	/**  `None`: binary, or too large for the forge to send. */
-	diff?: DiffView_Deserialize | null,
-};
-
-export type ReviewFileView_Serialize = {
-	path: string,
-	old_path: string | null,
-	/**  "added", "removed", "modified" or "renamed". */
-	status: string,
-	additions: number,
-	deletions: number,
-	/**  `None`: binary, or too large for the forge to send. */
-	diff: DiffView_Serialize | null,
-};
-
-export type ReviewInput = ReviewInput_Serialize | ReviewInput_Deserialize;
-
-export type ReviewInput_Deserialize = {
-	verdict: VerdictInput,
-	body: string,
-	comments: DraftInput_Deserialize[],
-	refs: ReviewRefs,
-};
-
-export type ReviewInput_Serialize = {
-	verdict: VerdictInput,
-	body: string,
-	comments: DraftInput_Serialize[],
-	refs: ReviewRefs,
-};
-
-/**  The commits the review is about; sent back on submit. */
-export type ReviewRefs = {
-	base: string,
-	start: string,
-	head: string,
-};
-
-export type ReviewStateView = "requested" | "approved" | "changes_requested" | "commented" | "dismissed";
-
-export type ReviewThreadView = ReviewThreadView_Serialize | ReviewThreadView_Deserialize;
-
-export type ReviewThreadView_Deserialize = {
-	id: string,
-	reply_to: string,
-	path: string,
-	/**  "old" or "new": the side of the diff `line` is on. */
-	side: string,
-	/**  `None`: outdated, the code it was about changed. */
-	line?: number | null,
-	start_line?: number | null,
-	resolved: boolean,
-	can_resolve: boolean,
-	comments: ReviewCommentView[],
-};
-
-export type ReviewThreadView_Serialize = {
-	id: string,
-	reply_to: string,
-	path: string,
-	/**  "old" or "new": the side of the diff `line` is on. */
-	side: string,
-	/**  `None`: outdated, the code it was about changed. */
-	line: number | null,
-	start_line: number | null,
-	resolved: boolean,
-	can_resolve: boolean,
-	comments: ReviewCommentView[],
-};
-
-export type ReviewerView = ReviewerView_Serialize | ReviewerView_Deserialize;
-
-export type ReviewerView_Deserialize = {
-	person: PersonView_Deserialize,
-	state: ReviewStateView,
-};
-
-export type ReviewerView_Serialize = {
-	person: PersonView_Serialize,
-	state: ReviewStateView,
-};
-
-export type RunStatusView = "success" | "failed" | "running" | "pending" | "canceled" | "skipped" | "manual";
 
 /**  A message waiting in the outbox, as the Scheduled list shows it. */
 export type ScheduledMail = ScheduledMail_Serialize | ScheduledMail_Deserialize;
@@ -2799,50 +2070,9 @@ export type SshKey = {
 	loaded: boolean,
 };
 
-export type StatusView = StatusView_Serialize | StatusView_Deserialize;
-
-export type StatusView_Deserialize = {
-	branch?: string | null,
-	upstream?: string | null,
-	ahead: number,
-	behind: number,
-	files: FileView_Deserialize[],
-	/**  "merge", "rebase", "cherry_pick", "revert": stopped, waiting to continue or abort. */
-	operation?: string | null,
-};
-
-export type StatusView_Serialize = {
-	branch: string | null,
-	upstream: string | null,
-	ahead: number,
-	behind: number,
-	files: FileView_Serialize[],
-	/**  "merge", "rebase", "cherry_pick", "revert": stopped, waiting to continue or abort. */
-	operation: string | null,
-};
-
-export type StorageService = "mail" | "calendar" | "forges" | "telegram" | "whatsapp" | 
-/**  Docs, tasks, search and everything else, with what the removed agent left (ADR 0092). */
+export type StorageService = "mail" | "calendar" | "telegram" | "whatsapp" | 
+/**  Docs, tasks, search and everything else, with what removed modules left (ADRs 0092 and 0093). */
 "workspace";
-
-/**  How far a submission went: the first `sent` drafts are on the forge, even on an error. */
-export type SubmittedView = SubmittedView_Serialize | SubmittedView_Deserialize;
-
-/**  How far a submission went: the first `sent` drafts are on the forge, even on an error. */
-export type SubmittedView_Deserialize = {
-	sent: number,
-	/**  The summary went out: the UI clears it so a retry does not post it twice. */
-	summary_sent: boolean,
-	error?: string | null,
-};
-
-/**  How far a submission went: the first `sent` drafts are on the forge, even on an error. */
-export type SubmittedView_Serialize = {
-	sent: number,
-	/**  The summary went out: the UI clears it so a retry does not post it twice. */
-	summary_sent: boolean,
-	error: string | null,
-};
 
 export type SyncStatus = SyncStatus_Serialize | SyncStatus_Deserialize;
 
@@ -2875,16 +2105,6 @@ export type Tag = {
 	name: string,
 	/**  Lowercase `#rrggbb`. */
 	color: string,
-};
-
-export type TagAction = 
-/**  With a message, an annotated tag. */
-{ kind: "create"; name: string; commit: string; message: string } | { kind: "delete"; name: string };
-
-export type TagView = {
-	name: string,
-	commit: string,
-	message: string,
 };
 
 export type TaskStatus = "todo" | "in_progress" | "done" | "cancelled";
@@ -3127,38 +2347,6 @@ export type ThreadView_Serialize = {
 	folder: string | null,
 };
 
-/**
- *  A comment, a review's summary when `review` is set, or a comment on the code at `path`
- *  with the diff above its line. `body` is the forge's Markdown.
- */
-export type TimelineEntryView = TimelineEntryView_Serialize | TimelineEntryView_Deserialize;
-
-/**
- *  A comment, a review's summary when `review` is set, or a comment on the code at `path`
- *  with the diff above its line. `body` is the forge's Markdown.
- */
-export type TimelineEntryView_Deserialize = {
-	author: PersonView_Deserialize,
-	body: string,
-	created_at: string,
-	review?: ReviewStateView | null,
-	path?: string | null,
-	diff_hunk?: string | null,
-};
-
-/**
- *  A comment, a review's summary when `review` is set, or a comment on the code at `path`
- *  with the diff above its line. `body` is the forge's Markdown.
- */
-export type TimelineEntryView_Serialize = {
-	author: PersonView_Serialize,
-	body: string,
-	created_at: string,
-	review: ReviewStateView | null,
-	path: string | null,
-	diff_hunk: string | null,
-};
-
 export type TreeFile = {
 	id: string,
 	/**  Inside the folder, with `/` separators. */
@@ -3253,8 +2441,6 @@ export type VaultTree = {
 	/**  Paths of its files that are no docs (`.base`, `.csv`), opened outside Orbit. */
 	plain_files: string[],
 };
-
-export type VerdictInput = "approve" | "request_changes" | "comment";
 
 export type WhatsAppChat = WhatsAppChat_Serialize | WhatsAppChat_Deserialize;
 

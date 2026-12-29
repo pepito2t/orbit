@@ -1,6 +1,5 @@
 import Calendar from "lucide-solid/icons/calendar";
 import FileText from "lucide-solid/icons/file-text";
-import GitPullRequest from "lucide-solid/icons/git-pull-request";
 import House from "lucide-solid/icons/house";
 import Mail from "lucide-solid/icons/mail";
 import MessageCircle from "lucide-solid/icons/message-circle";
@@ -126,19 +125,6 @@ export const MODULES: ModuleMeta[] = [
       return t("No boards yet.");
     },
   },
-  {
-    id: "forges",
-    get label() {
-      return t("Forges");
-    },
-    icon: GitPullRequest,
-    goKeys: "g f",
-    kind: null,
-    creates: null,
-    get emptyHint() {
-      return t("Nothing waiting for you.");
-    },
-  },
 ];
 
 /** Tasks and Docs share the Notes rail entry and sidebar; each keeps its own route (ADR 0035). */
@@ -179,6 +165,5 @@ export function moduleForKind(kind: BlockKind): ModuleId {
   if (kind === "doc") return "docs";
   if (kind === "task") return "tasks";
   if (kind === "mail" || kind === "mail_thread") return "mail";
-  if (kind === "issue" || kind === "pull_request") return "forges";
   return "home";
 }

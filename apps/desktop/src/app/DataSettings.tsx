@@ -32,7 +32,6 @@ import { showError, showSuccess } from "./state";
 const SERVICES: Record<StorageService, { label: string; tint: Tint }> = {
   mail: { label: "Mail", tint: "mail" },
   calendar: { label: "Calendar", tint: "task" },
-  forges: { label: "Forges", tint: "forge" },
   telegram: { label: "Telegram", tint: "person" },
   whatsapp: { label: "WhatsApp", tint: "file" },
   workspace: { label: "Docs, tasks and search", tint: "doc" },

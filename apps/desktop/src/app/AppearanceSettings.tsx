@@ -2,7 +2,6 @@ import Check from "lucide-solid/icons/check";
 import ChevronRight from "lucide-solid/icons/chevron-right";
 import CircleCheck from "lucide-solid/icons/circle-check";
 import FileCog from "lucide-solid/icons/file-cog";
-import GitPullRequest from "lucide-solid/icons/git-pull-request";
 import Mail from "lucide-solid/icons/mail";
 import RotateCcw from "lucide-solid/icons/rotate-ccw";
 import { createResource, createSignal, For, type JSX, Show } from "solid-js";
@@ -229,7 +228,7 @@ function ModeTiles(): JSX.Element {
   );
 }
 
-/** The current look on a few of Orbit's own rows: a task, a mail, a pull request, a chat. */
+/** The current look on a few of Orbit's own rows: a task, a mail, a chat. */
 function LivePreview(): JSX.Element {
   const row = "flex h-8 items-center gap-2.5 rounded-key px-2 text-row text-text";
   const tokens = [
@@ -263,11 +262,6 @@ function LivePreview(): JSX.Element {
           <Mail size={14} class="text-kind-mail" />
           <span class="flex-1 truncate">{t("Re: pricing numbers")}</span>
           <span class="font-mono text-mono text-faint">10:18</span>
-        </div>
-        <div class={row}>
-          <GitPullRequest size={14} class="text-kind-forge" />
-          <span class="flex-1 truncate">{t("#482 Add the dune palette")}</span>
-          <span class="font-mono text-mono text-faint">38m</span>
         </div>
         <div class="mt-1.5 flex flex-col gap-1 border-t border-border pt-3">
           <span class="pl-8 text-meta font-medium text-kind-person">Maya Chen</span>

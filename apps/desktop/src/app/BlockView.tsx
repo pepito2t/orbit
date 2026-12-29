@@ -6,7 +6,6 @@ import { NO_TEXT_ASSIST, smallButton } from "../ui/inputs";
 import { dataVersion, displayTitle, KIND_META, notifyDataChanged, ready } from "./blocks";
 import { DocActions } from "./DocActions";
 import { errorMessage } from "./errors";
-import { ForgePanel } from "./ForgePanel";
 import { back, withTab } from "./layout";
 import { MailThread } from "./MailThread";
 import { MetaRow } from "./MetaRow";
@@ -143,22 +142,17 @@ export function BlockView(props: BlockViewProps): JSX.Element {
               when={hasBody(current().block.kind)}
               fallback={
                 <Show
-                  when={current().block.kind !== "issue" && current().block.kind !== "pull_request"}
-                  fallback={<ForgePanel id={current().block.id} />}
+                  when={current().block.kind === "mail_thread"}
+                  fallback={
+                    <div class="rounded-card border border-dashed border-border p-6 text-muted">
+                      {t("This kind of block is coming in a later phase.")}
+                    </div>
+                  }
                 >
-                  <Show
-                    when={current().block.kind === "mail_thread"}
-                    fallback={
-                      <div class="rounded-card border border-dashed border-border p-6 text-muted">
-                        {t("This kind of block is coming in a later phase.")}
-                      </div>
-                    }
-                  >
-                    <MailThread
-                      id={current().block.id}
-                      archived={current().block.archived_at !== null}
-                    />
-                  </Show>
+                  <MailThread
+                    id={current().block.id}
+                    archived={current().block.archived_at !== null}
+                  />
                 </Show>
               }
             >

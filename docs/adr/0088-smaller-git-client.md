@@ -1,6 +1,6 @@
 # 0088 — A smaller Git client
 
-- Status: accepted
+- Status: superseded by [0093](0093-no-forges-no-git-client.md)
 - Date: 2026-12-29
 - Amends ADR 0017
 

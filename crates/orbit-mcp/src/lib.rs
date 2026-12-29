@@ -146,7 +146,7 @@ pub struct SearchArgs {
     /// Words from the title; accents and case are ignored. Empty: most recent blocks.
     #[serde(default)]
     pub query: String,
-    /// Only this kind: doc, file, person, issue, pull_request.
+    /// Only this kind: doc, file, person.
     pub kind: Option<String>,
     /// Maximum results (default 20, at most 100).
     pub limit: Option<u32>,
@@ -356,7 +356,7 @@ fn parse_choice<T: std::str::FromStr>(field: &str, text: &str, allowed: &str) ->
         .map_err(|_| format!("invalid {field} `{text}`; use one of: {allowed}"))
 }
 
-const KINDS: &str = "doc, file, person, issue, pull_request";
+const KINDS: &str = "doc, file, person";
 
 fn json(value: &impl Serialize) -> Result<String, String> {
     serde_json::to_string_pretty(value).map_err(fail)
@@ -503,9 +503,10 @@ fn is_private(kind: BlockKind) -> bool {
 
 const PRIVATE_MAIL: &str = "mail is not shared with MCP clients";
 
-/// Orbit's own tasks stay in the database but are no longer shown (ADR 0071).
+/// Orbit's own tasks (ADR 0071) and the blocks of removed modules (ADRs 0092 and 0093) stay in
+/// the database but are no longer shown.
 fn is_retired(kind: BlockKind) -> bool {
-    kind == BlockKind::Task
+    kind == BlockKind::Task || kind.is_removed()
 }
 
 #[tool_router(router = tool_router)]

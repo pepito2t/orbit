@@ -41,7 +41,7 @@ describe("MetaRow", () => {
       return null;
     });
     render(() => <MetaRow block={block("doc")} markdown={undefined} vaultName={undefined} />);
-    render(() => <MetaRow block={block("issue")} markdown={undefined} vaultName={undefined} />);
+    render(() => <MetaRow block={block("person")} markdown={undefined} vaultName={undefined} />);
     await waitFor(() => expect(asked).toEqual(["current_user"]));
     await Promise.resolve();
     expect(screen.getAllByText(/^Edited/)).toHaveLength(2);

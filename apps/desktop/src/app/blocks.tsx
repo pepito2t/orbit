@@ -1,6 +1,4 @@
-import CircleDot from "lucide-solid/icons/circle-dot";
 import FileText from "lucide-solid/icons/file-text";
-import GitPullRequest from "lucide-solid/icons/git-pull-request";
 import Inbox from "lucide-solid/icons/inbox";
 import Mail from "lucide-solid/icons/mail";
 import Paperclip from "lucide-solid/icons/paperclip";
@@ -64,20 +62,6 @@ export const KIND_META: Record<BlockKind, KindMeta> = {
     },
     icon: User,
     colorClass: "text-kind-person",
-  },
-  issue: {
-    get label() {
-      return t("Issue");
-    },
-    icon: CircleDot,
-    colorClass: "text-kind-forge",
-  },
-  pull_request: {
-    get label() {
-      return t("Pull request");
-    },
-    icon: GitPullRequest,
-    colorClass: "text-kind-forge",
   },
 };
 

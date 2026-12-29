@@ -1,6 +1,6 @@
 # 0087 — One Forges sidebar for the inbox and every repo
 
-- Status: accepted
+- Status: superseded by [0093](0093-no-forges-no-git-client.md)
 - Date: 2026-12-19
 - Replaces the navigation part of ADR 0017 (tabs, sidebar, `Enter`).
 

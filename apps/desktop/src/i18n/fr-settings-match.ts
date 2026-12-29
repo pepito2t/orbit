@@ -15,7 +15,6 @@ export const FR_SETTINGS_MATCH: Readonly<Record<string, string>> = {
   "Live preview": "Aperçu en direct",
   "Finalize pricing tiers": "Finaliser les paliers de prix",
   "Re: pricing numbers": "Re : chiffres de prix",
-  "#482 Add the dune palette": "#482 Ajouter la palette dune",
   "Did the pricing numbers land?": "Les chiffres de prix sont arrivés ?",
   "Tokens in use": "Variables utilisées",
   "Light, dark, or follow the system. Both are tuned to stay soft on the eyes.":
@@ -64,12 +63,9 @@ export const FR_SETTINGS_MATCH: Readonly<Record<string, string>> = {
   "{count} accounts": "{count} comptes",
   "{linked} on this device": "{linked} sur cet appareil",
   "Add account": "Ajouter un compte",
-  "More for {login}": "Plus pour {login}",
   "OAuth · IMAP": "OAuth · IMAP",
   "OAuth · CalDAV": "OAuth · CalDAV",
   "OAuth · GitHub": "OAuth · GitHub",
-  "OAuth · GitLab": "OAuth · GitLab",
-  "SSH key": "Clé SSH",
   "Local server": "Serveur local",
   "Local folder": "Dossier local",
   "QR code · phone": "QR code · téléphone",
@@ -104,7 +100,6 @@ export const FR_SETTINGS_MATCH: Readonly<Record<string, string>> = {
   "Quiet hours, {from} to {to}": "Heures calmes, de {from} à {to}",
   "{count} unread": "{count} à lire",
   "{minutes} min before": "{minutes} min avant",
-  "review requested": "relecture demandée",
   "Badges on the rail": "Pastilles dans la barre latérale",
   "Counts on the rail icons, for what waits for you":
     "Des compteurs sur les icônes de la barre, pour ce qui vous attend",

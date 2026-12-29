@@ -160,7 +160,7 @@ export function AccountSettings(): JSX.Element {
               onClick={() => openApps("github")}
               class="text-accent hover:underline"
             >
-              {t("Link a work GitHub account in Apps →")}
+              {t("Connect mail and calendar in Apps →")}
             </button>
           </p>
           <Show when={error()}>

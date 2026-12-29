@@ -11,7 +11,6 @@ const DAYZ: RemoteFolder = {
   name: "orbit-dayz",
   host: "dev@box:2222",
   path: "/srv/orbit-dayz",
-  repo: "ssh://dev@box:2222/srv/orbit-dayz",
 };
 
 const NOTES_TREE = {
@@ -53,12 +52,11 @@ describe("VaultSettings notes folder", () => {
 });
 
 describe("VaultSettings remote folders", () => {
-  it("lists a remote folder with its host, its repo and a connection test", async () => {
+  it("lists a remote folder with its host and a connection test", async () => {
     const calls = mockVaults([DAYZ]);
     render(() => <VaultSettings />);
     expect(await screen.findByText("dev@box · SSH")).toBeTruthy();
     expect(screen.getByText("dev@box :2222")).toBeTruthy();
-    expect(screen.getByText("Open in Forges")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Test connection" }));
     expect(await screen.findByText("Connected")).toBeTruthy();
     expect(calls).toContainEqual([
@@ -75,7 +73,7 @@ describe("VaultSettings remote folders", () => {
     fireEvent.input(screen.getByLabelText("Port"), { target: { value: "2222" } });
     fireEvent.input(screen.getByLabelText("Folder path"), { target: { value: "/srv/orbit-dayz" } });
     fireEvent.click(screen.getByRole("button", { name: "Test" }));
-    expect(await screen.findByText(/Key accepted\. \.git found in \/srv\/orbit-dayz/)).toBeTruthy();
+    expect(await screen.findByText(/Key accepted\. \/srv\/orbit-dayz is ready/)).toBeTruthy();
     expect(screen.getByText("~/.ssh/id_ed25519")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Add folder" }));
     await waitFor(() =>

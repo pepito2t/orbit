@@ -1,4 +1,4 @@
-//! Opening web pages (a pull request, a calendar event) in the user's browser, and chats in the
+//! Opening web pages (a link, a calendar event) in the user's browser, and chats in the
 //! official messaging apps.
 
 use serde::Deserialize;

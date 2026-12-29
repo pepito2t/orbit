@@ -4,7 +4,6 @@ import { t } from "../i18n";
 import { BlockView } from "./BlockView";
 import { CalendarView } from "./CalendarView";
 import { DocTabs } from "./DocTabs";
-import { GitView } from "./GitView";
 import { HomeView } from "./HomeView";
 import { closeFocused, currentRoute, focusPane, type Pane } from "./layout";
 import { MailView } from "./MailView";
@@ -78,9 +77,6 @@ export function PaneView(props: PaneViewProps): JSX.Element {
       <Show when={moduleId() === "calendar"}>
         <CalendarView paneIndex={props.index} focused={focused()} />
       </Show>
-      <Show when={moduleId() === "forges"}>
-        <GitView paneIndex={props.index} focused={focused()} />
-      </Show>
       <Show
         when={
           moduleId() !== "home" &&
@@ -90,7 +86,6 @@ export function PaneView(props: PaneViewProps): JSX.Element {
           moduleId() !== "telegram" &&
           moduleId() !== "whatsapp" &&
           moduleId() !== "calendar" &&
-          moduleId() !== "forges" &&
           moduleId()
         }
         keyed

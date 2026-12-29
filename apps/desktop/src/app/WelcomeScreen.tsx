@@ -48,7 +48,7 @@ export function WelcomeScreen(props: { onSignedIn: (user: OrbitUser) => void }):
               />
             </Match>
             <Match when={signIn.code()}>
-              {(current) => <DeviceCodePanel signIn={signIn} code={current()} forge="GitHub" />}
+              {(current) => <DeviceCodePanel signIn={signIn} code={current()} />}
             </Match>
             <Match when={configured()}>
               <button
@@ -73,7 +73,7 @@ export function WelcomeScreen(props: { onSignedIn: (user: OrbitUser) => void }):
           </Show>
           <p class="text-xs text-muted">
             {t(
-              "GitHub is only used to identify you. Your repos, issues and PRs are linked separately afterwards, in Settings › Apps, with the GitHub account of your choice.",
+              "GitHub is only used to identify you: Orbit reads your profile and email, not your repos.",
             )}
           </p>
           <Show when={signIn.error() ?? (configured.error ? t("Couldn't start.") : null)}>

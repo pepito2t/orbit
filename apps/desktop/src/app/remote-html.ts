@@ -137,10 +137,10 @@ function blocksOf(
 }
 
 /**
- * A forge body's Markdown-with-HTML as editor content. Comments, scripts, frames and unknown
+ * A service's Markdown-with-HTML as editor content. Comments, scripts, frames and unknown
  * tags are dropped (text kept), `<details>` become collapsible blocks, code stays literal.
  */
-export function parseForgeBody(text: string, parse: ParseMarkdown): JSONContent {
+export function parseRemoteBody(text: string, parse: ParseMarkdown): JSONContent {
   const { prose, restore } = protectCode(text);
   return { type: "doc", content: blocksOf(dropUnsafeAndUnknown(prose), restore, parse) };
 }

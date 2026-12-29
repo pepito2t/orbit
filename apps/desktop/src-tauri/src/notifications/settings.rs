@@ -46,16 +46,6 @@ pub enum NotificationKind {
     TaskOverdue,
     #[serde(rename = "task.reminder")]
     TaskReminder,
-    #[serde(rename = "forge.review_requested")]
-    ForgeReviewRequested,
-    #[serde(rename = "forge.ci_failed")]
-    ForgeCiFailed,
-    #[serde(rename = "forge.mentioned")]
-    ForgeMentioned,
-    #[serde(rename = "forge.assigned")]
-    ForgeAssigned,
-    #[serde(rename = "forge.merged")]
-    ForgeMerged,
     #[serde(rename = "telegram.direct")]
     TelegramDirect,
     #[serde(rename = "telegram.message")]
@@ -77,7 +67,7 @@ pub enum NotificationKind {
 use NotificationKind as K;
 
 impl NotificationKind {
-    pub const ALL: [NotificationKind; 25] = [
+    pub const ALL: [NotificationKind; 20] = [
         K::MailImportant,
         K::MailDirect,
         K::MailVip,
@@ -90,11 +80,6 @@ impl NotificationKind {
         K::TaskDue,
         K::TaskOverdue,
         K::TaskReminder,
-        K::ForgeReviewRequested,
-        K::ForgeCiFailed,
-        K::ForgeMentioned,
-        K::ForgeAssigned,
-        K::ForgeMerged,
         K::TelegramDirect,
         K::TelegramMessage,
         K::WhatsAppDirect,
@@ -119,11 +104,6 @@ impl NotificationKind {
             K::TaskDue => "task.due",
             K::TaskOverdue => "task.overdue",
             K::TaskReminder => "task.reminder",
-            K::ForgeReviewRequested => "forge.review_requested",
-            K::ForgeCiFailed => "forge.ci_failed",
-            K::ForgeMentioned => "forge.mentioned",
-            K::ForgeAssigned => "forge.assigned",
-            K::ForgeMerged => "forge.merged",
             K::TelegramDirect => "telegram.direct",
             K::TelegramMessage => "telegram.message",
             K::WhatsAppDirect => "whatsapp.direct",
@@ -143,7 +123,7 @@ impl NotificationKind {
 
     fn default_rule(self) -> KindRule {
         let delivery = match self {
-            K::MailOther | K::CalendarRsvp | K::ForgeMerged => Delivery::Muted,
+            K::MailOther | K::CalendarRsvp => Delivery::Muted,
             _ => Delivery::System,
         };
         // Sound for what needs the user now.
@@ -179,7 +159,6 @@ pub struct BadgeStyles {
     pub mail: BadgeStyle,
     pub calendar: BadgeStyle,
     pub tasks: BadgeStyle,
-    pub forges: BadgeStyle,
 }
 
 /// No system banners during these hours, except what the user lets through.
@@ -420,7 +399,7 @@ mod tests {
             settings.rule(K::CalendarReminder).delivery,
             Delivery::System
         );
-        assert_eq!(settings.rule(K::ForgeCiFailed).delivery, Delivery::System);
+        assert_eq!(settings.rule(K::TelegramDirect).delivery, Delivery::System);
     }
 
     #[test]
@@ -449,9 +428,10 @@ mod tests {
             "rules": [
                 { "kind": "mail.direct", "delivery": "in_app", "sound": true },
                 { "kind": "mail.vip", "delivery": "carrier_pigeon", "sound": true },
-                { "kind": "agent.confirm", "delivery": "system", "sound": true }
+                { "kind": "agent.confirm", "delivery": "system", "sound": true },
+                { "kind": "forge.ci_failed", "delivery": "system", "sound": true }
             ],
-            "badges": { "mail": "dot", "agent": "dot" },
+            "badges": { "mail": "dot", "agent": "dot", "forges": "dot" },
             "vip": ["Camille@X.ch"]
         });
         let settings = NotificationSettings::from_stored(stored);

@@ -5,8 +5,6 @@ import { resetTextSize, stepTextSize } from "../theme/appearance";
 import { toggleTheme } from "../theme/theme";
 import { notifyDataChanged } from "./blocks";
 import { reportBug } from "./bug-report";
-import { forgeCommands } from "./forge-actions";
-import { gitRepo, openGitAt } from "./git";
 import {
   back,
   closeFocused,
@@ -199,14 +197,6 @@ export function appCommands(): Command[] {
         const route = activeRoute();
         if (route?.type === "module" && isMessages(route.module)) switchMessenger(route.module);
       }),
-    },
-    ...forgeCommands(),
-    {
-      id: "go.repos",
-      title: t("Go to {label}", { label: t("Repos") }),
-      group: "Navigation",
-      keys: ["g r"],
-      run: thenRefocus(() => openGitAt(gitRepo())),
     },
     {
       id: "nav.back",

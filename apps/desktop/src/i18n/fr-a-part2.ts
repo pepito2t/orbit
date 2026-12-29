@@ -3,7 +3,7 @@ export const PART2: Readonly<Record<string, string>> = {
   "Your Orbit account": "Ton compte Orbit",
   "Signed in with GitHub (@{login})": "Connecté avec GitHub (@{login})",
   "Sign out": "Se déconnecter",
-  "Link a work GitHub account in Apps →": "Lier un compte GitHub de travail dans Apps →",
+  "Connect mail and calendar in Apps →": "Connecter le mail et le calendrier dans Apps →",
   "Address rejected.": "Adresse refusée.",
   "Sync between devices": "Synchronisation entre appareils",
   "Server address": "Adresse du serveur",
@@ -26,7 +26,6 @@ export const PART2: Readonly<Record<string, string>> = {
   "Docs, tasks, tags and links sync; mail and settings stay on each device. When edits collide, the last one sent wins field by field; docs merge without loss.":
     "Docs, tâches, tags et liens se synchronisent ; le mail et les réglages restent propres à chaque appareil. En cas de modifications simultanées, la dernière envoyée gagne champ par champ ; les docs fusionnent sans perte.",
   "Couldn't send.": "Envoi impossible.",
-  Conversation: "Conversation",
   Accept: "Accepter",
   Decline: "Refuser",
   "Remove {title}": "Retirer {title}",
@@ -36,14 +35,11 @@ export const PART2: Readonly<Record<string, string>> = {
   "Couldn't delete.": "Suppression impossible.",
   Edit: "Modifier",
   "Delete {name}": "Supprimer {name}",
-  Name: "Nom",
   Cancel: "Annuler",
   name: "nom",
-  'Add repos in Forges ("+" button). Git uses your usual configuration: SSH keys, signing, hooks.':
-    "Ajoute des dépôts dans les Forges (bouton « + »). Git utilise ta configuration habituelle : clés SSH, signature, hooks.",
   Apps: "Apps",
-  "The apps you link to Orbit. They are separate from your Orbit account: linking GitHub here gives access to your issues and PRs, not your identity.":
-    "Les apps que tu lies à Orbit. Elles sont distinctes de ton compte Orbit : lier GitHub ici donne accès à tes issues et PR, pas à ton identité.",
+  "The apps you link to Orbit. They are separate from your Orbit account.":
+    "Les apps que tu lies à Orbit. Elles sont distinctes de ton compte Orbit.",
   Soon: "Bientôt",
   "{count} linked": "{count} lié(s)",
   "More apps are coming with the marketplace.": "D'autres apps arrivent avec la marketplace.",
@@ -68,9 +64,6 @@ export const PART2: Readonly<Record<string, string>> = {
   Development: "Développement",
   AI: "IA",
   "Notes and files": "Notes et fichiers",
-  "Issues, pull requests, reviews and CI": "Issues, pull requests, revues et CI",
-  "Issues, merge requests and pipelines": "Issues, merge requests et pipelines",
-  "Your local repos: stage, commit, push": "Tes dépôts locaux : stage, commit, push",
   "The pi coding agent, plugged into Orbit": "L'agent de code pi, branché sur Orbit",
   "Claude and MCP clients": "Claude et clients MCP",
   "Claude Code, Claude Desktop, opencode": "Claude Code, Claude Desktop, opencode",

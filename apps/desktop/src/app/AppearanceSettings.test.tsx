@@ -67,8 +67,7 @@ describe("Appearance settings", () => {
     const badges = {
       mail: "number",
       calendar: "none",
-      tasks: "number",
-      forges: "dot",
+      tasks: "dot",
     };
     mockIPC((command, args) => {
       calls.push([command, args]);
@@ -87,7 +86,6 @@ describe("Appearance settings", () => {
             mail: "number",
             calendar: "none",
             tasks: "number",
-            forges: "number",
           },
         },
       },

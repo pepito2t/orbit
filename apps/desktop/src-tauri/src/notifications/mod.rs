@@ -74,11 +74,6 @@ pub(crate) fn tr(locale: Locale, english: &'static str) -> &'static str {
         "accepted" => "a accepté",
         "declined" => "a refusé",
         "tentative" => "a peut-être accepté",
-        "Review requested" => "Relecture demandée",
-        "CI failed" => "CI en échec",
-        "Mentioned" => "Mention",
-        "Assigned to you" => "Assigné à toi",
-        "Merged" => "Fusionnée",
         "Video" => "Vidéo",
         "File" => "Fichier",
         "Location" => "Position",
@@ -101,7 +96,6 @@ fn burst_summary(locale: Locale, kind: NotificationKind, count: usize) -> (Strin
         "mail" => "Mail",
         "calendar" => "Calendar",
         "task" => "Tasks",
-        "forge" => "Forges",
         "telegram" => "Telegram",
         "whatsapp" => "WhatsApp",
         _ => "Orbit",
@@ -197,7 +191,7 @@ pub async fn set_locale(
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(default)]
 pub struct NoticeData {
-    /// A link to open: a meeting to join, a pull request.
+    /// A link to open: a meeting to join.
     pub url: Option<String>,
     /// A mail's sender, to mute.
     pub sender: Option<String>,
@@ -734,7 +728,7 @@ mod tests {
         assert_eq!(fr[0].body, "5 nouveaux messages");
 
         let mut mixed = mails[..3].to_vec();
-        mixed.push(notice(NotificationKind::ForgeCiFailed, "CI"));
+        mixed.push(notice(NotificationKind::TaskDue, "Report"));
         let shown = banners(&mixed, Locale::En, &mut HashMap::new(), 0);
         assert_eq!(shown.len(), 4);
         assert!(shown.iter().all(|banner| banner.notice.is_some()));

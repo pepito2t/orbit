@@ -1,7 +1,6 @@
 import { commands, type NotificationView } from "../bindings";
 import { t } from "../i18n";
 import { addDays, localDay } from "./calendar";
-import { approve, rerunCi, setChangesAsked } from "./forge-actions";
 import { myAddresses, replyTarget, replyTo, setComposing } from "./mail";
 import { joinMeeting } from "./meetings";
 import { inMinutes, tomorrowAt } from "./reminders";
@@ -27,10 +26,6 @@ async function runAction(work: () => Promise<unknown>, failure: string): Promise
   } catch (error) {
     showError(error, failure);
   }
-}
-
-function openLink(url: string): Promise<unknown> {
-  return commands.openExternal(url);
 }
 
 async function reply(thread: string): Promise<void> {
@@ -120,21 +115,6 @@ export function notificationActions(notification: NotificationView): ToastAction
           void run(() => commands.setTaskDue(block, tomorrow()), t("Couldn't update the task.")),
       },
     );
-  }
-  if (app === "forge" && url) {
-    actions.push({
-      label: t("Open"),
-      run: () => void run(() => openLink(url), t("Couldn't open the link.")),
-    });
-  }
-  if (notification.kind === "forge.review_requested" && block) {
-    actions.push(
-      { label: t("Approve"), run: () => void approve(block) },
-      { label: t("Request changes"), run: () => setChangesAsked(block) },
-    );
-  }
-  if (notification.kind === "forge.ci_failed" && block) {
-    actions.push({ label: t("Re-run failed CI"), run: () => void rerunCi(block) });
   }
   if (notification.kind === "system.reconnect" || notification.kind === "system.sync_error") {
     actions.push({

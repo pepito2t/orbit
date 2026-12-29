@@ -2,16 +2,14 @@ import { DropdownMenu } from "@kobalte/core/dropdown-menu";
 import Plus from "lucide-solid/icons/plus";
 import History from "lucide-solid/icons/rotate-ccw-clock";
 import Settings from "lucide-solid/icons/settings";
-import { createEffect, createMemo, createResource, For, type JSX, Show } from "solid-js";
+import { createEffect, createMemo, For, type JSX, Show } from "solid-js";
 import { Dynamic } from "solid-js/web";
 import { commands } from "../bindings";
 import { t } from "../i18n";
 import { motion } from "../theme/appearance";
-import { Avatar } from "../ui/Avatar";
 import { menuContent, menuItem } from "../ui/inputs";
-import { openApps } from "./AppsSettings";
 import { type Badge, trayAttention, useRailBadges } from "./badges";
-import { dataVersion, displayTitle, ready } from "./blocks";
+import { displayTitle } from "./blocks";
 import { creatableKind } from "./commands";
 import { focusedPane, goToHistory, type ModuleId, navigate, type Route } from "./layout";
 import {
@@ -83,8 +81,6 @@ export function Rail(props: { activeModule?: ModuleId }): JSX.Element {
   const badges = useRailBadges(() => props.activeModule);
   const telegram = useTelegramStatus();
   const whatsapp = useWhatsAppStatus();
-  const [forgeAccounts] = createResource(dataVersion, () => commands.forgeAccounts());
-  const github = () => ready(forgeAccounts)?.find((account) => account.kind === "github");
   const signedIn = createMemo(() => ({
     ...(whatsapp()?.signed_in ? { whatsapp: whatsapp()?.unread ?? 0 } : {}),
     ...(telegram()?.signed_in ? { telegram: telegram()?.unread ?? 0 } : {}),
@@ -149,13 +145,6 @@ export function Rail(props: { activeModule?: ModuleId }): JSX.Element {
         <RailButton title="Settings" onClick={() => setSettingsOpen(true)}>
           <Settings size={17} />
         </RailButton>
-        <Show when={github()}>
-          {(account) => (
-            <RailButton title={`GitHub · ${account().login}`} onClick={() => openApps("github")}>
-              <Avatar name={account().name ?? account().login} src={account().avatar} size={24} />
-            </RailButton>
-          )}
-        </Show>
       </div>
     </nav>
   );

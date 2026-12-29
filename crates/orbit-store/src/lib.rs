@@ -6,7 +6,6 @@ pub mod calendar;
 mod codec;
 mod docs;
 mod error;
-pub mod forge;
 mod links;
 pub mod mail;
 mod notifications;
@@ -393,10 +392,6 @@ impl Store {
 
     pub fn calendar(&self) -> calendar::SqliteCalendar {
         calendar::SqliteCalendar::new(self.pool.clone())
-    }
-
-    pub fn forge(&self) -> forge::SqliteForge {
-        forge::SqliteForge::new(self.pool.clone())
     }
 
     pub fn mail(&self) -> SqliteMail {

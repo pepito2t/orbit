@@ -6,7 +6,6 @@ const counts: BadgeCounts = {
   mail: 3,
   event_soon: false,
   invitations: 2,
-  forges: 0,
 };
 
 describe("rail badges", () => {
@@ -17,7 +16,6 @@ describe("rail badges", () => {
       value: null,
       danger: false,
     });
-    expect(waiting(counts, "forges")).toBeNull();
   });
 
   it("hides what was seen until the count grows, and follows the style", () => {

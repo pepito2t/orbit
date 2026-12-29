@@ -1,6 +1,5 @@
 import { Popover } from "@kobalte/core/popover";
 import Calendar from "lucide-solid/icons/calendar";
-import GitPullRequest from "lucide-solid/icons/git-pull-request";
 import Info from "lucide-solid/icons/info";
 import Mail from "lucide-solid/icons/mail";
 import MessageCircle from "lucide-solid/icons/message-circle";
@@ -63,14 +62,6 @@ const KIND_TEXTS: Record<NotificationKind, { title: string; hint: string }> = {
   },
   "task.overdue": { title: "Overdue tasks", hint: "Once, when the due date has passed." },
   "task.reminder": { title: "Task reminders", hint: "At the time set with “Remind me”." },
-  "forge.review_requested": { title: "Review requests", hint: "Someone asks for your review." },
-  "forge.ci_failed": {
-    title: "Failing CI",
-    hint: "The checks of one of your pull requests turn red.",
-  },
-  "forge.mentioned": { title: "Mentions", hint: "Someone mentions you." },
-  "forge.assigned": { title: "Assignments", hint: "An issue or pull request is assigned to you." },
-  "forge.merged": { title: "Merged pull requests", hint: "One of your pull requests is merged." },
   "telegram.direct": {
     title: "Messages to you",
     hint: "A private message, or a mention or a reply to you in a group.",
@@ -111,7 +102,6 @@ const GROUPS: {
   { app: "whatsapp", title: "WhatsApp", tint: "person", icon: MessageCircle },
   { app: "telegram", title: "Telegram", tint: "mail", icon: Send },
   { app: "calendar", title: "Calendar", tint: "mail", icon: Calendar },
-  { app: "forge", title: "Forges", tint: "forge", icon: GitPullRequest },
   { app: "system", title: "Orbit", tint: "muted", icon: Info },
 ];
 
@@ -126,7 +116,6 @@ const MENTIONS: Record<string, NotificationKind[]> = {
   whatsapp: ["whatsapp.direct"],
   telegram: ["telegram.direct"],
   calendar: ["calendar.reminder", "calendar.invite"],
-  forge: ["forge.review_requested", "forge.mentioned", "forge.assigned"],
 };
 
 /** Kinds off by default that the level picker leaves alone: they're set under "Fine-tune". */
@@ -162,13 +151,11 @@ const NO_BADGES: BadgeStyles = {
   mail: "none",
   calendar: "none",
   tasks: "none",
-  forges: "none",
 };
 const DEFAULT_BADGES: BadgeStyles = {
   mail: "number",
   calendar: "number",
   tasks: "number",
-  forges: "number",
 };
 
 /** The badge styles to bring back when badges are switched on again. */
@@ -202,7 +189,6 @@ async function unreadCounts(): Promise<Record<string, number | undefined>> {
 const BADGES: { key: keyof BadgeStyles; title: string }[] = [
   { key: "mail", title: "Mail" },
   { key: "calendar", title: "Calendar" },
-  { key: "forges", title: "Forges" },
 ];
 
 const BADGE_STYLES: { value: BadgeStyle; label: string }[] = [
@@ -468,8 +454,6 @@ export function NotificationSettingsPanel(): JSX.Element {
         return count ? t("{count} unread", { count }) : null;
       case "calendar":
         return t("{minutes} min before", { minutes: DEFAULT_REMINDER_MINUTES });
-      case "forge":
-        return t("review requested");
       default:
         return null;
     }

@@ -3,11 +3,6 @@ import { FR_APPLE_NOTES } from "./fr-apple-notes";
 import { FR_B } from "./fr-b";
 import { FR_CALENDAR } from "./fr-calendar";
 import { FR_CONNECTIONS } from "./fr-connections";
-import { FR_FORGE_ACTIONS } from "./fr-forge-actions";
-import { FR_FORGE_CLI } from "./fr-forge-cli";
-import { FR_FORGE_DETAIL } from "./fr-forge-detail";
-import { FR_FORGES_MATCH } from "./fr-forges-match";
-import { FR_GITLAB_SIGN_IN } from "./fr-gitlab-sign-in";
 import { FR_HOME } from "./fr-home";
 import { FR_MAIL } from "./fr-mail";
 import { FR_MAIL_FOLDERS } from "./fr-mail-folders";
@@ -25,10 +20,8 @@ import { FR_NOTES_TASKS } from "./fr-notes-tasks";
 import { FR_NOTES_TREE } from "./fr-notes-tree";
 import { FR_NOTIFICATIONS } from "./fr-notifications";
 import { FR_PALETTE } from "./fr-palette";
-import { FR_PIPELINES } from "./fr-pipelines";
 import { FR_PROVIDERS } from "./fr-providers";
 import { FR_REMOTE_FOLDERS } from "./fr-remote-folders";
-import { FR_REVIEW } from "./fr-review";
 import { FR_RUST } from "./fr-rust";
 import { FR_SETTINGS } from "./fr-settings";
 import { FR_SETTINGS_DATA } from "./fr-settings-data";
@@ -50,11 +43,6 @@ export const FR: Readonly<Record<string, string>> = {
   ...FR_RUST,
   ...FR_NOTES_TREE,
   ...FR_CALENDAR,
-  ...FR_REVIEW,
-  ...FR_FORGE_ACTIONS,
-  ...FR_FORGE_DETAIL,
-  ...FR_FORGES_MATCH,
-  ...FR_PIPELINES,
   ...FR_TELEGRAM,
   ...FR_TRELLO,
   ...FR_WHATSAPP,
@@ -76,8 +64,6 @@ export const FR: Readonly<Record<string, string>> = {
   ...FR_PROVIDERS,
   ...FR_PALETTE,
   ...FR_CONNECTIONS,
-  ...FR_GITLAB_SIGN_IN,
-  ...FR_FORGE_CLI,
   ...FR_HOME,
   ...FR_B,
   ...FR_A,

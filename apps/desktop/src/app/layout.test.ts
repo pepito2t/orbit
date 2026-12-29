@@ -177,18 +177,21 @@ describe("parseLayout", () => {
     expect(only.panes[0]?.history).toEqual([{ type: "module", module: "home" }]);
   });
 
-  it("opens a pane saved on Repos in Forges, and drops one saved on the agent", () => {
+  it("drops panes saved on Forges, Repos or the agent", () => {
     const parsed = parseLayout({
       panes: [
-        { id: "p1", history: [{ type: "module", module: "repos" }], index: 0 },
+        { id: "p1", history: [{ type: "module", module: "forges" }], index: 0 },
         { id: "p2", history: [{ type: "module", module: "agents" }], index: 0 },
         { id: "p3", history: [docs, { type: "module", module: "agent" }], index: 1 },
+        { id: "p4", history: [{ type: "module", module: "repos" }, docs], index: 0 },
       ],
       focused: 0,
     });
-    expect(parsed.panes[0]?.history).toEqual([{ type: "module", module: "forges" }]);
-    expect(parsed.panes[1]?.history).toEqual([docs]);
-    expect(parsed.panes).toHaveLength(2);
+    expect(parsed.panes.map((pane) => pane.history)).toEqual([[docs], [docs]]);
+    const only = { id: "p1", history: [{ type: "module", module: "forges" }], index: 0 };
+    expect(parseLayout({ panes: [only], focused: 0 }).panes[0]?.history).toEqual(
+      initialLayout().panes[0]?.history,
+    );
   });
 
   it("keeps panes saved on Docs or Tasks on that part of Notes", () => {

@@ -7,7 +7,6 @@ import type {
   BlockSummary_Serialize,
   EventView_Serialize,
   FeedItem_Serialize,
-  ForgeItemView_Serialize,
   KanbanCard_Serialize,
   ThreadView,
 } from "../bindings";
@@ -107,38 +106,10 @@ const thread = (id: string, from: string, subject: string): ThreadView => ({
   labels: [],
 });
 
-const pull = (
-  id: string,
-  title: string,
-  extra: Partial<ForgeItemView_Serialize>,
-): ForgeItemView_Serialize => ({
-  block_id: id,
-  account_id: "forge",
-  account_login: "me",
-  host: "github.com",
-  kind: "pull_request",
-  title,
-  repo: "acme/app",
-  number: 7,
-  state: "open",
-  url: "https://github.com/acme/app/pull/7",
-  author: "sam",
-  author_avatar: null,
-  involvement: "review_requested",
-  ci: null,
-  labels: [],
-  updated_at: at(-30),
-  additions: null,
-  deletions: null,
-  in_inbox: true,
-  ...extra,
-});
-
 interface World {
   connected: boolean;
   events?: EventView_Serialize[];
   threads?: ThreadView[];
-  pulls?: ForgeItemView_Serialize[];
   /** Trello cards of one board; absent: Trello isn't connected. */
   trello?: KanbanCard_Serialize[];
   feed?: FeedItem_Serialize[];
@@ -206,7 +177,6 @@ function mockWorld(world: World) {
         };
       case "calendar_accounts":
       case "mail_accounts":
-      case "forge_accounts":
         return accounts;
       case "events":
         return world.events ?? [];
@@ -222,8 +192,6 @@ function mockWorld(world: World) {
         ];
       case "mail_threads":
         return world.threads ?? [];
-      case "forge_inbox":
-        return world.pulls ?? [];
       case "list_blocks":
         return [];
       default:
@@ -247,7 +215,7 @@ const showEveryCard = () =>
     "orbit.home.layout",
     JSON.stringify({
       version: 3,
-      left: ["today", "forges", "notes"],
+      left: ["today", "notes"],
       right: ["mail", "activity"],
       hidden: [],
     }),
@@ -263,11 +231,6 @@ describe("Home dashboard", () => {
         event("e0", "Done earlier", -120, -60),
       ],
       threads: [thread("m1", "Priya Shah", "Launch date")],
-      pulls: [
-        pull("p1", "Review me", {}),
-        pull("p2", "My red PR", { involvement: "authored", ci: "failure" }),
-        pull("p3", "My draft", { involvement: "authored", ci: "failure", state: "draft" }),
-      ],
     });
     showEveryCard();
     render(() => <HomeView paneIndex={0} focused={false} />);
@@ -282,14 +245,9 @@ describe("Home dashboard", () => {
     expect(within(mail).getByText("Inbox · 1 unread")).toBeTruthy();
     expect(within(mail).getByText("Launch date")).toBeTruthy();
 
-    const forges = await card("Forges");
-    await within(forges).findByText("Review me");
-    expect(within(forges).getByText("My red PR")).toBeTruthy();
-    expect(within(forges).queryByText("My draft")).toBeNull();
-
     expect(screen.queryByText("Connect mail and calendar…")).toBeNull();
-    // One unread mail, one review asked of you; no tasks card any more (ADR 0071).
-    expect(screen.getByText("2 things need you")).toBeTruthy();
+    // One unread mail; no tasks card any more (ADR 0071).
+    expect(screen.getByText("1 thing needs you")).toBeTruthy();
     expect(screen.queryByRole("region", { name: "Due today" })).toBeNull();
   });
 
@@ -299,7 +257,7 @@ describe("Home dashboard", () => {
     render(() => <HomeView paneIndex={0} focused={false} />);
     await within(await card("Today")).findByText("Nothing else today");
     await within(await card("Inbox")).findByText("Inbox zero");
-    await within(await card("Forges")).findByText("Nothing waiting for you.");
+    await within(await card("Recent docs")).findByText("No docs yet.");
     expect(screen.queryByText(/needs? you/)).toBeNull();
   });
 
@@ -308,7 +266,7 @@ describe("Home dashboard", () => {
     render(() => <HomeView paneIndex={0} focused={false} />);
     await screen.findByText("Connect mail and calendar…");
     await card("What changed");
-    for (const name of ["Today", "Inbox", "Forges"]) {
+    for (const name of ["Today", "Inbox"]) {
       expect(screen.queryByRole("region", { name })).toBeNull();
     }
   });
@@ -390,16 +348,16 @@ describe("Home dashboard", () => {
     const user = userEvent.setup();
     const header = (await card("Due today")).querySelector("header") as HTMLElement;
     await user.pointer({ keys: "[MouseRight]", target: header });
-    await user.click(await screen.findByRole("menuitem", { name: "Show Forges" }));
-    await card("Forges");
-    expect(column(0)).toEqual(["Today", "Due today", "Forges"]);
+    await user.click(await screen.findByRole("menuitem", { name: "Show Recent docs" }));
+    await card("Recent docs");
+    expect(column(0)).toEqual(["Today", "Due today", "Recent docs"]);
   });
 
   it("keeps Add card on screen once every card is hidden", async () => {
-    const all = ["today", "due", "forges", "notes", "mail", "activity"];
+    const all = ["today", "due", "notes", "mail", "activity"];
     localStorage.setItem(
       "orbit.home.layout",
-      JSON.stringify({ version: 3, left: all.slice(0, 4), right: all.slice(4), hidden: all }),
+      JSON.stringify({ version: 3, left: all.slice(0, 3), right: all.slice(3), hidden: all }),
     );
     mockWorld({ connected: true });
     render(() => <HomeView paneIndex={0} focused={false} />);
@@ -422,8 +380,8 @@ describe("Home dashboard", () => {
     );
     mockWorld({ connected: true });
     render(() => <HomeView paneIndex={0} focused={false} />);
-    for (const name of ["Recent docs", "Forges"]) await card(name);
-    expect(column(0)).toEqual(["Today", "Forges", "Recent docs"]);
+    for (const name of ["Recent docs", "Inbox"]) await card(name);
+    expect(column(0)).toEqual(["Today", "Recent docs"]);
     expect(column(1)).toEqual(["Inbox", "What changed"]);
   });
 
@@ -574,17 +532,11 @@ describe("Home dashboard", () => {
     mockWorld({
       connected: true,
       threads: [thread("m1", "Priya Shah", "Launch date")],
-      pulls: [pull("p1", "Add the dune palette", { number: 482, author: "maya" })],
-      feed: [
-        item("m1", "mail_thread", "Launch date"),
-        item("p1", "pull_request", "Add the dune palette"),
-        item("d1", "doc", "Pricing model"),
-      ],
+      feed: [item("m1", "mail_thread", "Launch date"), item("d1", "doc", "Pricing model")],
     });
     render(() => <HomeView paneIndex={0} focused={false} />);
     const list = await screen.findByRole("listbox", { name: "Home" });
-    await within(list).findByText("PR #482 · Add the dune palette");
-    expect(within(list).getByText("maya requested your review")).toBeTruthy();
+    await within(list).findByText("Pricing model");
     expect(within(list).getByText("Doc edited")).toBeTruthy();
     await waitFor(() => expect(within(list).queryByText("Launch date")).toBeNull());
   });

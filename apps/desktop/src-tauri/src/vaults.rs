@@ -741,7 +741,6 @@ mod tests {
             name: "notes".into(),
             host: "box".into(),
             path: "/srv/notes".into(),
-            repo: None,
         };
         store
             .set_setting(crate::remote_folders::REMOTE_FOLDERS_SETTING, &[folder])

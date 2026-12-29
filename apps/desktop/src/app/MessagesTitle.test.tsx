@@ -22,7 +22,6 @@ function signIn(apps: { whatsapp: boolean; telegram: boolean }): void {
         return { signed_in: apps.whatsapp, pairing: null, unread: 3 };
       if (command === "telegram_status")
         return { available: true, signed_in: apps.telegram, unread: 2 };
-      if (command === "forge_accounts") return [];
       return 0;
     },
     { shouldMockEvents: true },

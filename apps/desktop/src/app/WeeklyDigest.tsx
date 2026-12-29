@@ -58,7 +58,7 @@ function Group(props: { title: string; count?: number; children: JSX.Element }):
 const row = `${listRow} -mx-2 h-9 w-auto! px-2`;
 const when = "w-16 shrink-0 font-mono text-mono text-faint tabular-nums";
 
-function openModule(module: "calendar" | "mail" | "forges"): void {
+function openModule(module: "calendar" | "mail"): void {
   setDigestOpen(false);
   updateLayout((current) => navigate(current, { type: "module", module }));
 }
@@ -185,20 +185,6 @@ function Digest(props: { digest: WeekDigest; now: Date }): JSX.Element {
             </Group>
           )}
         </Show>
-        <Show when={props.digest.reviews}>
-          {(reviews) => (
-            <Group title={t("Reviews asked of you")} count={reviews().length}>
-              <Rows items={reviews()}>
-                {(item) => (
-                  <button type="button" class={row} onClick={() => openItem(item.block_id)}>
-                    <span class="w-28 shrink-0 truncate text-meta text-faint">{item.repo}</span>
-                    <span class="min-w-0 flex-1 truncate">{item.title}</span>
-                  </button>
-                )}
-              </Rows>
-            </Group>
-          )}
-        </Show>
       </Card>
     </div>
   );
@@ -224,7 +210,7 @@ export function WeeklyDigestDialog(): JSX.Element {
               when={!isEmpty(loaded())}
               fallback={
                 <p class="py-6 text-center text-row text-muted">
-                  {t("Connect a calendar, mail, tasks or a forge to see your week here.")}
+                  {t("Connect a calendar, mail or tasks to see your week here.")}
                 </p>
               }
             >
