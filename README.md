@@ -78,7 +78,7 @@ One search for docs, mail, pull requests and issues (by title, repo, number or a
 
 Docs and tasks share one module, Notes: its sidebar lists Tasks, with your Trello boards, then Docs, with recent docs and the Markdown vaults.
 
-Sheets are `.csv` files in the notes folder, edited in a spreadsheet grid: formulas (`=SUM(A1:A3)`, IF, VLOOKUP and more) are kept as the cell text, as Excel writes them, so the file opens anywhere. New sheet sits next to New doc.
+`.csv` files in the notes folder show in the tree and open in your spreadsheet app.
 
 A doc can be shared (copied as Markdown or saved as a `.md` file) and starred; favourites sit at the top of the sidebar. Under its title, a doc shows when you last edited it, its word count and where it lives (Orbit or the vault's name); click that pill to see the file in the Finder.
 

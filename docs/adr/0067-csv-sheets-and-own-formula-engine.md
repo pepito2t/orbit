@@ -1,6 +1,6 @@
 # 0067. Sheets are CSV files; formulas run on a small engine of our own
 
-Date: 2026-12-13 · Status: accepted
+Date: 2026-12-13 · Status: superseded by [0089](0089-sheets-open-in-their-own-app.md)
 
 ## Context
 

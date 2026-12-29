@@ -162,6 +162,8 @@ export const commands = {
 	 *  top). Returns its path inside the vault.
 	 */
 	createPlainFile: (vault: string, folder: string, title: string, kind: FileKind, text: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("create_plain_file", { vault, folder, title, kind, text }, options),
+	/**  Opens a plain file Orbit has no view for (a spreadsheet) in the system's app for it. */
+	openPlainFile: (vault: string, path: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_plain_file", { vault, path }, options),
 	/**  Every note of a folder (the notes folder or a vault) with its properties, read from disk. */
 	noteRows: (vault: string, options?: InvokeOptions) => __TAURI_INVOKE<NoteRow_Serialize[]>("note_rows", { vault }, options),
 	/**  Replaces a note's properties with `properties` (YAML, without `---` lines). */

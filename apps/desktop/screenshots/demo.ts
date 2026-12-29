@@ -2521,10 +2521,7 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
   rename_note_entry: () => null,
   move_note_entry: () => null,
   trash_note_entry: () => null,
-  read_plain_file: (args) => ({
-    text: String(args.path).endsWith(".csv") ? BUDGET_CSV : READING_BASE,
-    modified_ms: 1,
-  }),
+  read_plain_file: () => ({ text: READING_BASE, modified_ms: 1 }),
   write_plain_file: () => 0,
   create_plain_file: () => "Untitled.base",
   note_rows: () =>
@@ -3064,18 +3061,6 @@ const TRELLO_BOARD_CARDS: Record<string, KanbanCard_Serialize[]> = {
 };
 
 /** Answers the app's IPC like the Rust backend would, from the demo data above. */
-const BUDGET_CSV = [
-  "Item,Qty,Unit price,Total",
-  "Design system audit,12,95,=B2*C2",
-  "Pricing page copy,6,80,=B3*C3",
-  "Launch video,1,1200,=B4*C4",
-  "Customer interviews,8,60,=B5*C5",
-  "",
-  "Total,=SUM(B2:B5),,=SUM(D2:D5)",
-  "Average,,,=ROUND(AVERAGE(D2:D5);2)",
-  "Video share (%),,,=ROUND(D4/D7*100;1)",
-].join("\n");
-
 export function answer(command: string, args?: unknown): unknown {
   const handler = HANDLERS[command];
   if (handler) return handler((args ?? {}) as Args);

@@ -9,7 +9,7 @@ use orbit_core::{FileKind, Uuid};
 use orbit_docs::{modified_ms, note_file_name, write_inside};
 use orbit_store::Store;
 use orbit_sync::safe_rel_path;
-use tauri::State;
+use tauri::{AppHandle, State};
 
 use crate::error::CommandError;
 
@@ -157,6 +157,22 @@ pub async fn create_plain_file(
     tokio::task::spawn_blocking(move || create(&root, &folder, &title, kind, &text))
         .await
         .map_err(CommandError::internal)?
+}
+
+/// Opens a plain file Orbit has no view for (a spreadsheet) in the system's app for it.
+#[tauri::command]
+#[specta::specta]
+pub async fn open_plain_file(
+    app: AppHandle,
+    store: State<'_, Store>,
+    vault: Uuid,
+    path: String,
+) -> Result<(), CommandError> {
+    use tauri_plugin_opener::OpenerExt;
+    let file = inside(&vault_root(&store, vault).await?, &path)?;
+    app.opener()
+        .open_path(file.to_string_lossy(), None::<&str>)
+        .map_err(CommandError::internal)
 }
 
 #[cfg(test)]

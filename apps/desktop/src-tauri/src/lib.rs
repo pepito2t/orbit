@@ -160,6 +160,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             plain_files::read_plain_file,
             plain_files::write_plain_file,
             plain_files::create_plain_file,
+            plain_files::open_plain_file,
             note_properties::note_rows,
             note_properties::set_note_properties,
             note_properties::create_note_with_properties,

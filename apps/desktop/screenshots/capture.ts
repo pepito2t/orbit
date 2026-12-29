@@ -240,16 +240,6 @@ const SHOTS: Shot[] = [
     ],
   },
   {
-    name: "notes-sheet",
-    route: { type: "module", module: "docs" },
-    onDemand: true,
-    prepare: async (page) => {
-      await page.getByRole("button", { name: "Budget" }).click();
-      await visible(page.getByRole("grid", { name: "Sheet" }));
-      await page.locator("[data-cell='6:3']").click();
-    },
-  },
-  {
     name: "base",
     route: { type: "file", vault: "vault-notes", path: "Reading list.base" },
     onDemand: true,

@@ -94,10 +94,10 @@ describe("Sidebar", () => {
     expect(screen.getByRole("button", { name: /^Tasks/ }).getAttribute("aria-current")).toBeNull();
   });
 
-  it("marks no part as current while a base or a sheet is open", () => {
+  it("marks no part as current while a base is open", () => {
     mockData([]);
     updateLayout(() =>
-      navigate(initialLayout(), { type: "file", vault: "v1", path: "Budget.csv" }),
+      navigate(initialLayout(), { type: "file", vault: "v1", path: "Books.base" }),
     );
     render(() => <Sidebar module="docs" />);
     expect(screen.getByRole("button", { name: "Docs" }).getAttribute("aria-current")).toBeNull();

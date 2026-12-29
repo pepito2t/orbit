@@ -53,7 +53,7 @@ export function openBlock(
   });
 }
 
-/** Opens a vault file that is no doc (a base, a spreadsheet) like `openBlock`. */
+/** Opens a vault file that is no doc (a base) like `openBlock`. */
 export function openFile(
   vault: string,
   path: string,

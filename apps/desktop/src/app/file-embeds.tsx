@@ -1,5 +1,4 @@
 import {
-  type Component,
   createMemo,
   createResource,
   createRoot,
@@ -13,13 +12,11 @@ import { commands, type VaultTree } from "../bindings";
 import { registerCodeWidget } from "../editor/code-widgets";
 import { registerEmbed } from "../editor/embeds";
 import { t } from "../i18n";
-import { SheetFile } from "../sheet/SheetFile";
 import { EmptyState } from "../ui/Feedback";
 import { BaseView } from "./BaseView";
 import { parseBase } from "./base-file";
 import { dataVersion, ready } from "./blocks";
-import type { FileViewProps } from "./FileView";
-import { type PlainKind, plainKindOf } from "./plain-files";
+import { plainKindOf } from "./plain-files";
 
 export interface ResolvedFile {
   vault: string;
@@ -53,13 +50,6 @@ export function resolveEmbed(
   return best ? { vault: tree.vault.id, path: best } : null;
 }
 
-const VIEWS: Partial<
-  Record<PlainKind, Component<FileViewProps & { embedded?: boolean; view?: string }>>
-> = {
-  base: BaseView,
-  csv: SheetFile,
-};
-
 // One vault listing for every embed on screen, read only while at least one is mounted.
 const [mountedEmbeds, setMountedEmbeds] = createSignal(0);
 const [trees] = createRoot(() =>
@@ -87,9 +77,8 @@ function FileEmbed(props: { docId: string | null; target: string; view?: string 
       >
         {(key) => {
           const [vault = "", path = ""] = key.split("\n");
-          const View = VIEWS[plainKindOf(path) ?? "base"] ?? BaseView;
           return (
-            <View
+            <BaseView
               vault={vault}
               path={path}
               view={props.view}
@@ -170,13 +159,10 @@ export function registerInlineBases(): () => void {
 /** `View` of `![[x.base#View|alias]]`. */
 const embedView = (raw: string) => raw.split("|")[0]?.split("#")[1]?.trim() || undefined;
 
-/** Draws `![[x.base]]` and `![[x.csv]]` in notes as the file's own view. */
+/** Draws `![[x.base]]` in notes as the base's own view. */
 export function registerFileEmbeds(): () => void {
   return registerEmbed({
-    matches: (target) => {
-      const kind = plainKindOf(target);
-      return kind !== null && kind in VIEWS;
-    },
+    matches: (target) => plainKindOf(target) === "base",
     mount: ({ target, raw, docId, dom }) => {
       dom.classList.add("orbit-file-embed");
       return render(() => <FileEmbed docId={docId} target={target} view={embedView(raw)} />, dom);
