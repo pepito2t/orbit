@@ -5,7 +5,6 @@ import {
   commands,
   type OperationAction,
   type RepoEntry,
-  type StashView,
   type TagView,
 } from "../bindings";
 import { t } from "../i18n";
@@ -21,7 +20,6 @@ export type GitPlace =
   | { kind: "changes" }
   /** `ref`: the sidebar entry (branch, tag) that led to `commit`. */
   | { kind: "history"; commit?: string; ref?: string }
-  | { kind: "stash"; index: number; commit: string; message: string }
   /** The repo's recent CI/CD pipelines, their jobs and logs. */
   | { kind: "pipelines" }
   /** An issue or pull request (its block id), on its conversation or a pull request's files;
@@ -54,7 +52,7 @@ export interface GitAsk {
   confirm: string;
   danger?: boolean;
   /** A line to type first (a name), with its label and starting text. */
-  name?: { label: string; initial: string; optional?: boolean };
+  name?: { label: string; initial: string };
   /** A free text under it (an annotated tag's message). */
   message?: boolean;
   run: (name: string, message: string) => void;
@@ -208,7 +206,7 @@ export function removeRepo(entry: RepoEntry): void {
   });
 }
 
-/** Merge, rebase, cherry-pick, revert, continue: they may stop on conflicts. */
+/** Merge, revert, continue: they may stop on conflicts. */
 export function runOperation(path: string, label: string, action: OperationAction): void {
   void runGit(label, async () => {
     const outcome = await commands.gitOperation(path, action);
@@ -225,12 +223,12 @@ const askName = (
   title: string,
   initial: string,
   run: (name: string, message: string) => void,
-  options: { message?: boolean; label?: string } = {},
+  options: { message?: boolean } = {},
 ) =>
   setGitAsk({
     title,
     confirm: title,
-    name: { label: options.label ?? t("Name"), initial, optional: options.label !== undefined },
+    name: { label: t("Name"), initial },
     message: options.message,
     run,
   });
@@ -306,16 +304,10 @@ export function branchActions(
   }
   actions.push({ label: t("New branch from {name}…", { name }), run: () => newBranch(path, name) });
   if (!branch.current && current) {
-    actions.push(
-      {
-        label: t("Merge {name} into {current}", { name, current }),
-        run: () => runOperation(path, t("Merge"), { kind: "merge", branch: name }),
-      },
-      {
-        label: t("Rebase {current} onto {name}", { name, current }),
-        run: () => runOperation(path, t("Rebase"), { kind: "rebase", onto: name }),
-      },
-    );
+    actions.push({
+      label: t("Merge {name} into {current}", { name, current }),
+      run: () => runOperation(path, t("Merge"), { kind: "merge", branch: name }),
+    });
   }
   // Longest match: a remote's own name may hold a slash.
   const remote = branch.remote
@@ -400,85 +392,14 @@ export function tagActions(path: string, tag: TagView, current: string | null): 
   ];
 }
 
-export function stashActions(path: string, stash: StashView): GitAction[] {
-  const { index, commit } = stash;
-  // Its number now belongs to the next stash: show the changes instead.
-  const leave = (ok: boolean) => ok && setGitPlace({ kind: "changes" });
+export function commitActions(path: string, commit: CommitView): GitAction[] {
   return [
-    {
-      label: t("Apply and delete the stash"),
-      run: () =>
-        void runGit(
-          t("Apply"),
-          () => commands.gitStash(path, { kind: "pop", index, commit }),
-          t("Applied"),
-        ).then(leave),
-    },
-    {
-      label: t("Apply and keep the stash"),
-      run: () =>
-        void runGit(
-          t("Apply"),
-          () => commands.gitStash(path, { kind: "apply", index, commit }),
-          t("Applied"),
-        ),
-    },
-    {
-      label: t("Delete…"),
-      danger: true,
-      run: () =>
-        setGitAsk({
-          title: t("Delete the stash “{name}”?", { name: stash.message }),
-          body: t("Its changes are lost."),
-          confirm: t("Delete"),
-          danger: true,
-          run: () =>
-            void runGit(t("Delete"), () =>
-              commands.gitStash(path, { kind: "drop", index, commit }),
-            ).then(leave),
-        }),
-    },
-  ];
-}
-
-export function stashAll(path: string): void {
-  askName(
-    t("Stash all changes"),
-    "",
-    (message) => {
-      void runGit(
-        t("Stash"),
-        () => commands.gitStash(path, { kind: "push", message }),
-        t("Changes put aside"),
-      );
-    },
-    { label: t("Message (optional)") },
-  );
-}
-
-export function commitActions(
-  path: string,
-  commit: CommitView,
-  current: string | null,
-  files: readonly string[],
-  blame: (file: string) => void,
-): GitAction[] {
-  const target = current ?? t("Detached HEAD");
-  return [
-    {
-      label: t("Cherry-pick onto {current}", { current: target }),
-      run: () => runOperation(path, t("Cherry-pick"), { kind: "cherry_pick", commit: commit.id }),
-    },
     {
       label: t("Revert this commit"),
       run: () => runOperation(path, t("Revert"), { kind: "revert", commit: commit.id }),
     },
     { label: t("New branch here…"), run: () => newBranch(path, commit.id) },
     { label: t("New tag here…"), run: () => newTag(path, commit.id) },
-    ...files.map((file) => ({
-      label: t("Blame {path}", { path: file }),
-      run: () => blame(file),
-    })),
   ];
 }
 

@@ -59,7 +59,6 @@ import {
   showActions,
   shownPlace,
   showRepo,
-  stashAll,
 } from "./git";
 import { openExternal } from "./links";
 import { persistedSet } from "./persisted-set";
@@ -108,8 +107,6 @@ function placeKey(place: GitPlace): string {
       return "changes";
     case "pipelines":
       return "pipelines";
-    case "stash":
-      return "history";
     case "history":
       return place.ref ?? "history";
     case "overview":
@@ -407,7 +404,6 @@ export function GitSidebar(): JSX.Element {
     { label: t("Fetch"), run: () => remoteAction(repo.path, "fetch") },
     { label: t("Pull"), run: () => remoteAction(repo.path, "pull") },
     { label: t("Push"), run: () => remoteAction(repo.path, "push") },
-    { label: t("Stash all changes…"), run: () => stashAll(repo.path) },
     { label: t("Remove from Orbit…"), danger: true, run: () => removeRepo(repo) },
   ];
   const showMenu = (index: number) => {

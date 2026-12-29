@@ -485,69 +485,6 @@ fn paths_with_glob_characters_only_touch_that_file() {
 }
 
 #[test]
-fn stashes_push_apply_pop_and_drop() {
-    let dir = repo();
-    let git = Repo::open(&dir).unwrap();
-    std::fs::write(dir.join("plan.md"), "changed\n").unwrap();
-    std::fs::write(dir.join("new.md"), "new\n").unwrap();
-    git.stash_push("Work in progress").unwrap();
-    assert!(git.status().unwrap().files.is_empty(), "clean after stash");
-    let stashes = git.stashes().unwrap();
-    assert_eq!(stashes.len(), 1);
-    assert_eq!(stashes[0].index, 0);
-    assert!(
-        stashes[0].message.contains("Work in progress"),
-        "{}",
-        stashes[0].message
-    );
-    let shown = git.stash_diff(0).unwrap();
-    assert!(
-        shown.iter().any(|file| file.path == "new.md"),
-        "untracked files kept"
-    );
-
-    let first = &stashes[0].commit;
-    git.stash_apply(0, first, false).unwrap();
-    assert!(dir.join("new.md").exists());
-    assert_eq!(git.stashes().unwrap().len(), 1, "apply keeps the stash");
-    git.discard(&["plan.md", "new.md"]).unwrap();
-    git.stash_apply(0, first, true).unwrap();
-    assert!(git.stashes().unwrap().is_empty(), "pop drops it");
-
-    git.stash_push("").unwrap();
-    let only = git.stashes().unwrap()[0].commit.clone();
-    git.stash_drop(0, &only).unwrap();
-    assert!(git.stashes().unwrap().is_empty());
-    assert!(
-        git.status().unwrap().files.is_empty(),
-        "drop changes nothing on disk"
-    );
-}
-
-#[test]
-fn a_stash_renumbered_since_it_was_listed_is_left_alone() {
-    let dir = repo();
-    let git = Repo::open(&dir).unwrap();
-    std::fs::write(dir.join("plan.md"), "first\n").unwrap();
-    git.stash_push("First").unwrap();
-    let listed = git.stashes().unwrap()[0].clone();
-    std::fs::write(dir.join("plan.md"), "second\n").unwrap();
-    git.stash_push("Second").unwrap();
-
-    assert!(git.stash_drop(listed.index, &listed.commit).is_err());
-    assert!(git.stash_apply(listed.index, &listed.commit, true).is_err());
-    assert_eq!(git.stashes().unwrap().len(), 2, "both stashes kept");
-    let moved = &git.stashes().unwrap()[1];
-    assert_eq!(moved.commit, listed.commit);
-    git.stash_drop(moved.index, &moved.commit).unwrap();
-    assert!(git.stashes().unwrap()[0].message.contains("Second"));
-    assert!(
-        git.stash_drop(5, &listed.commit).is_err(),
-        "no stash there any more"
-    );
-}
-
-#[test]
 fn creates_lists_and_deletes_tags() {
     let dir = repo();
     let git = Repo::open(&dir).unwrap();
@@ -593,7 +530,7 @@ fn searches_history_by_message_author_and_id() {
 }
 
 #[test]
-fn compares_two_commits_and_blames_lines() {
+fn compares_two_commits() {
     let dir = repo();
     let git = Repo::open(&dir).unwrap();
     let first = head(&dir);
@@ -604,34 +541,16 @@ fn compares_two_commits_and_blames_lines() {
     let paths: Vec<&str> = changes.iter().map(|file| file.path.as_str()).collect();
     assert_eq!(paths, ["other.md", "plan.md"]);
     assert!(git.compare("HEAD~1", &first).is_err(), "ids only");
-
-    let blame = git.blame("plan.md", None).unwrap();
-    assert_eq!(blame.len(), 4);
-    assert_eq!(
-        (blame[0].author.as_str(), blame[0].text.as_str()),
-        ("Test", "un")
-    );
-    assert_eq!(
-        (blame[2].author.as_str(), blame[2].summary.as_str()),
-        ("Camille", "Trois")
-    );
-    let then = git.blame("plan.md", Some(&first)).unwrap();
-    assert_eq!(then.len(), 3);
 }
 
 #[test]
-fn cherry_picks_and_reverts() {
+fn reverts_a_commit() {
     let dir = repo();
     let git = Repo::open(&dir).unwrap();
-    git.create_branch("side", None).unwrap();
     commit_file(&git, &dir, "s.md", "s\n", "Side work");
-    let side = head(&dir);
-    git.checkout("main").unwrap();
-    assert_eq!(git.cherry_pick(&side).unwrap(), Outcome::Done);
-    assert!(dir.join("s.md").exists());
     assert_eq!(git.revert(&head(&dir)).unwrap(), Outcome::Done);
     assert!(!dir.join("s.md").exists());
-    assert!(git.cherry_pick("--abort").is_err());
+    assert!(git.revert("--abort").is_err());
 }
 
 /// `main` and `side` both rewrite line 2 of plan.md.
@@ -645,6 +564,18 @@ fn diverged() -> (PathBuf, Repo) {
     (dir, git)
 }
 
+/// Runs git as in a terminal, where the operation stops on a conflict.
+fn stops(at: &Path, args: &[&str]) {
+    let status = Command::new("git")
+        .arg("-C")
+        .arg(at)
+        .args(args)
+        .output()
+        .unwrap()
+        .status;
+    assert!(!status.success(), "git {args:?} should stop on a conflict");
+}
+
 #[test]
 fn a_merge_stops_on_conflicts_then_continues() {
     let (dir, git) = diverged();
@@ -655,7 +586,7 @@ fn a_merge_stops_on_conflicts_then_continues() {
         .files
         .iter()
         .any(|file| file.conflicted && file.path == "plan.md"));
-    assert!(git.rebase("side").is_err(), "one operation at a time");
+    assert!(git.merge("side").is_err(), "one operation at a time");
 
     std::fs::write(dir.join("plan.md"), "un\nBOTH\nquatre\n").unwrap();
     git.stage(&["plan.md"]).unwrap();
@@ -681,7 +612,7 @@ fn a_clean_merge_creates_a_merge_commit_without_an_editor() {
 fn a_rebase_stops_on_conflicts_and_aborts() {
     let (dir, git) = diverged();
     let before = head(&dir);
-    assert_eq!(git.rebase("side").unwrap(), Outcome::Conflicts);
+    stops(&dir, &["rebase", "side"]);
     assert_eq!(git.status().unwrap().operation, Some(Operation::Rebase));
     git.abort_operation().unwrap();
     assert_eq!(git.status().unwrap().operation, None);
@@ -692,7 +623,7 @@ fn a_rebase_stops_on_conflicts_and_aborts() {
 #[test]
 fn a_rebase_continues_after_resolution() {
     let (dir, git) = diverged();
-    assert_eq!(git.rebase("side").unwrap(), Outcome::Conflicts);
+    stops(&dir, &["rebase", "side"]);
     std::fs::write(dir.join("plan.md"), "un\nBOTH\nquatre\n").unwrap();
     git.stage(&["plan.md"]).unwrap();
     assert_eq!(git.continue_operation().unwrap(), Outcome::Done);
@@ -704,8 +635,7 @@ fn a_rebase_continues_after_resolution() {
 #[test]
 fn a_conflicting_cherry_pick_stops_then_aborts() {
     let (dir, git) = diverged();
-    let side = sh(&dir, &["rev-parse", "side"]).trim().to_owned();
-    assert_eq!(git.cherry_pick(&side).unwrap(), Outcome::Conflicts);
+    stops(&dir, &["cherry-pick", "side"]);
     assert_eq!(git.status().unwrap().operation, Some(Operation::CherryPick));
     git.abort_operation().unwrap();
     assert_eq!(
@@ -757,7 +687,6 @@ fn a_repository_config_runs_no_program_when_read() {
     git.diff("plan.md", false, false).unwrap();
     let head = head(&dir);
     git.commit_diff(&head).unwrap();
-    git.blame("plan.md", None).unwrap();
     assert!(
         !marker.exists(),
         "a program from the repository's config ran"

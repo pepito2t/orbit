@@ -18,7 +18,6 @@ import { List } from "../ui/List";
 import { createColumnWidth, ResizeHandle } from "../ui/ResizeHandle";
 import { loadState, ready } from "./blocks";
 import { errorMessage } from "./errors";
-import { GitBlame } from "./GitBlame";
 import { GitDiff } from "./GitDiff";
 import { GraphCell } from "./GitGraph";
 import { PaneHeader, RepoMenu, SidebarButton } from "./GitHeader";
@@ -57,7 +56,7 @@ function DiffFileRow(props: { file: DiffView }): JSX.Element {
   );
 }
 
-/** A commit, comparison or stash: its files in a column, and only the picked file's diff beside it. */
+/** A commit or comparison: its files in a column, and only the picked file's diff beside it. */
 export function DiffFiles(props: { files: Resource<DiffView[]>; label: string }): JSX.Element {
   const [width, setWidth] = createColumnWidth("commit-files", COMMIT_FILES_WIDTH);
   const [index, setIndex] = createSignal(0);
@@ -138,7 +137,6 @@ export function GitHistory(props: {
   const [index, setIndex] = createSignal(0);
   const selected = () => items()[Math.min(index(), Math.max(0, items().length - 1))];
   const [marked, setMarked] = createSignal<CommitView | null>(null);
-  const [blame, setBlame] = createSignal<string | null>(null);
   const [opened, setOpened] = createSignal(false);
   const [searchOpen, setSearchOpen] = createSignal(false);
   const closeSearch = () => {
@@ -194,8 +192,6 @@ export function GitHistory(props: {
   const actions = () => {
     const commit = selected();
     if (!commit) return;
-    // A right-click on another commit asks before its diff is in: no stale files to blame.
-    const files = diff.loading ? [] : (ready(diff) ?? []).map((file) => file.path);
     showActions(commit.subject, [
       {
         label:
@@ -204,7 +200,7 @@ export function GitHistory(props: {
             : t("Mark to compare with another commit"),
         run: toggleMark,
       },
-      ...commitActions(props.path, commit, props.branch, files, (file) => setBlame(file)),
+      ...commitActions(props.path, commit),
       { label: t("Search commits…"), run: openSearch },
     ]);
   };
@@ -229,7 +225,7 @@ export function GitHistory(props: {
     <div class="relative flex min-h-0 flex-1" onKeyDown={onKeyDown}>
       <section
         class="@container flex min-w-0 flex-1 flex-col overflow-hidden"
-        classList={{ "border-r border-border": opened() || comparing() !== null || !!blame() }}
+        classList={{ "border-r border-border": opened() || comparing() !== null }}
       >
         <PaneHeader>
           <SidebarButton />
@@ -353,9 +349,9 @@ export function GitHistory(props: {
           />
         </div>
       </section>
-      <Show when={opened() || comparing() !== null || blame()}>
+      <Show when={opened() || comparing() !== null}>
         <section aria-label={t("Commit diff")} class="flex min-w-0 flex-1 flex-col">
-          <Show when={!comparing() && !blame()}>
+          <Show when={!comparing()}>
             <p class="flex h-11 shrink-0 items-center gap-2 border-b border-border px-3.5 text-row">
               <span class="min-w-0 truncate font-medium text-text">{selected()?.subject}</span>
               <button
@@ -369,51 +365,28 @@ export function GitHistory(props: {
               </button>
             </p>
           </Show>
-          <Show
-            when={blame()}
-            keyed
-            fallback={
-              <>
-                <Show when={comparing()}>
-                  {(pair) => (
-                    <p class="flex items-center gap-2 border-b border-border bg-hover px-3 py-1 text-xs">
-                      {t("Comparing {from} → {to}", {
-                        from: pair().from.short,
-                        to: pair().to.short,
-                      })}
-                      <button
-                        type="button"
-                        onClick={() => setMarked(null)}
-                        class="ml-auto text-muted hover:text-text"
-                      >
-                        {t("Stop comparing")}
-                      </button>
-                    </p>
-                  )}
-                </Show>
-                <div class="min-h-0 flex-1">
-                  <Show
-                    when={comparing()}
-                    fallback={<DiffFiles files={diff} label={t("Commit diff")} />}
-                  >
-                    <DiffFiles files={comparison} label={t("Comparison")} />
-                  </Show>
-                </div>
-              </>
-            }
-          >
-            {(file) => (
-              <GitBlame
-                path={props.path}
-                file={file}
-                commit={selected()?.id}
-                onLeave={() => {
-                  setBlame(null);
-                  focusList();
-                }}
-              />
+          <Show when={comparing()}>
+            {(pair) => (
+              <p class="flex items-center gap-2 border-b border-border bg-hover px-3 py-1 text-xs">
+                {t("Comparing {from} → {to}", {
+                  from: pair().from.short,
+                  to: pair().to.short,
+                })}
+                <button
+                  type="button"
+                  onClick={() => setMarked(null)}
+                  class="ml-auto text-muted hover:text-text"
+                >
+                  {t("Stop comparing")}
+                </button>
+              </p>
             )}
           </Show>
+          <div class="min-h-0 flex-1">
+            <Show when={comparing()} fallback={<DiffFiles files={diff} label={t("Commit diff")} />}>
+              <DiffFiles files={comparison} label={t("Comparison")} />
+            </Show>
+          </div>
         </section>
       </Show>
     </div>

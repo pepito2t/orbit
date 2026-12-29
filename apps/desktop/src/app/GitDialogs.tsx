@@ -34,7 +34,7 @@ export function GitDialogs(): JSX.Element {
   };
   const canConfirm = () => {
     const field = gitAsk()?.name;
-    return !field || field.optional || name().trim() !== "";
+    return !field || name().trim() !== "";
   };
 
   return (

@@ -10,7 +10,6 @@ import { checkbox, iconButton, menuContent, menuItem, primaryButton } from "../u
 import { List } from "../ui/List";
 import { createColumnWidth, ResizeHandle } from "../ui/ResizeHandle";
 import { loadState, ready } from "./blocks";
-import { GitBlame } from "./GitBlame";
 import { GitDiff } from "./GitDiff";
 import { PaneHeader, RepoMenu, SidebarButton } from "./GitHeader";
 import {
@@ -22,7 +21,6 @@ import {
   runGit,
   setCommitDraft,
   showActions,
-  stashAll,
 } from "./git";
 
 interface Row {
@@ -101,7 +99,6 @@ export function GitChanges(props: {
     ready(lineCounts)?.get(`${row.staged ? "s" : "u"}:${row.file.path}`);
   const [selected, setSelected] = createSignal(0);
   const current = () => rows()[Math.min(selected(), Math.max(0, rows().length - 1))];
-  const [blame, setBlame] = createSignal<string | null>(null);
   const [diff] = createResource(
     () => {
       const row = current();
@@ -145,7 +142,6 @@ export function GitChanges(props: {
     void runGit(t("Stage"), () => commands.gitStage(props.path, paths, stage));
   };
   const canDiscard = (row: Row) => !row.staged && !row.file.conflicted;
-  const canBlame = (row: Row) => !row.file.untracked && row.file.staged !== "added";
   const applyLines = (hunk: number, lines: number[], stage: boolean) => {
     const row = current();
     const signature = ready(diff)?.hunks[hunk]?.signature;
@@ -181,8 +177,6 @@ export function GitChanges(props: {
         danger: true,
         run: () => discard(props.path, row.file.path),
       });
-    if (canBlame(row)) list.push({ label: t("Blame"), run: () => setBlame(row.file.path) });
-    list.push({ label: t("Stash all changes…"), run: () => stashAll(props.path) });
     showActions(row.file.path, list);
   };
 
@@ -226,10 +220,7 @@ export function GitChanges(props: {
             {...loadState(props.status, props.onRetry)}
             label={t(FILES_LABEL)}
             selectedIndex={selected()}
-            onSelect={(index) => {
-              setSelected(index);
-              setBlame(null);
-            }}
+            onSelect={setSelected}
             onOpen={() => focusDiff()}
             sectionOf={(row) => row.section}
             renderSection={(section) => (
@@ -380,38 +371,19 @@ export function GitChanges(props: {
         </form>
       </section>
       <section class="flex min-w-0 flex-1 flex-col">
-        <Show
-          when={blame()}
-          keyed
-          fallback={
-            <>
-              <Show when={diff.state === "pending"}>
-                <div class="p-3">
-                  <SkeletonText label={t("Diff")} lines={8} />
-                </div>
-              </Show>
-              <GitDiff
-                diff={ready(diff) ?? null}
-                numbers={false}
-                staged={current()?.staged ?? false}
-                onApply={applyLines}
-                onLeave={focusList}
-                label={t("Diff")}
-              />
-            </>
-          }
-        >
-          {(file) => (
-            <GitBlame
-              path={props.path}
-              file={file}
-              onLeave={() => {
-                setBlame(null);
-                focusList();
-              }}
-            />
-          )}
+        <Show when={diff.state === "pending"}>
+          <div class="p-3">
+            <SkeletonText label={t("Diff")} lines={8} />
+          </div>
         </Show>
+        <GitDiff
+          diff={ready(diff) ?? null}
+          numbers={false}
+          staged={current()?.staged ?? false}
+          onApply={applyLines}
+          onLeave={focusList}
+          label={t("Diff")}
+        />
       </section>
     </div>
   );
