@@ -163,8 +163,6 @@ fn specta_builder() -> Builder<tauri::Wry> {
             mail::invites::mail_invite,
             mail::invites::answer_mail_invite,
             mail::archive_mail_thread,
-            mail::set_sender_category,
-            mail::clear_sender_category,
             mail::rules::mail_rules,
             mail::rules::save_mail_rule,
             mail::rules::delete_mail_rule,

@@ -226,13 +226,6 @@ export const commands = {
 	 */
 	answerMailInvite: (message: string, response: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("answer_mail_invite", { message, response }, options),
 	archiveMailThread: (id: string, archived: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("archive_mail_thread", { id, archived }, options),
-	/**
-	 *  "Always Signal / always Noise" for this sender, existing threads included. Returns the
-	 *  sender's previous rule, so an undo can restore it (or clear it when there was none).
-	 */
-	setSenderCategory: (address: string, category: MailCategory, options?: InvokeOptions) => __TAURI_INVOKE<MailCategory | null>("set_sender_category", { address, category }, options),
-	/**  Undo for a sender who had no rule: the rule goes, the threads go back under `category`. */
-	clearSenderCategory: (address: string, category: MailCategory, options?: InvokeOptions) => __TAURI_INVOKE<null>("clear_sender_category", { address, category }, options),
 	/**  Every rule, in the order they are tried. */
 	mailRules: (options?: InvokeOptions) => __TAURI_INVOKE<MailRuleView_Serialize[]>("mail_rules", undefined, options),
 	/**  Adds a rule after the others (no `id`), or changes one. It sorts mail that arrives from now on. */

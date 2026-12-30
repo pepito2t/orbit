@@ -94,12 +94,23 @@ async fn fetch(
     Ok(data)
 }
 
+/// The folders of `parent`; stray files, like the Finder's `.DS_Store`, are left out.
+fn subfolders(parent: &Path) -> std::io::Result<Vec<std::fs::DirEntry>> {
+    let mut folders = Vec::new();
+    for entry in std::fs::read_dir(parent)? {
+        let entry = entry?;
+        if entry.file_type()?.is_dir() {
+            folders.push(entry);
+        }
+    }
+    Ok(folders)
+}
+
 /// Every attachment folder of the cache (`account/message-index`): when it was filled, its bytes.
 fn cached_folders(cache: &Path) -> std::io::Result<Vec<(std::time::SystemTime, u64, PathBuf)>> {
     let mut folders = Vec::new();
-    for account in std::fs::read_dir(cache)? {
-        for folder in std::fs::read_dir(account?.path())? {
-            let folder = folder?;
+    for account in subfolders(cache)? {
+        for folder in subfolders(&account.path())? {
             let mut bytes = 0;
             for file in std::fs::read_dir(folder.path())? {
                 bytes += file?.metadata()?.len();
@@ -326,6 +337,8 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(20));
         }
         assert!(std::fs::metadata(file(1)).unwrap().permissions().readonly());
+        std::fs::write(cache.join(".DS_Store"), "").unwrap();
+        std::fs::write(cache.join("acc").join(".DS_Store"), "").unwrap();
         trim(&cache, 250, &file(3)).unwrap();
         assert!(!file(1).exists() && file(2).exists() && file(3).exists());
         trim(&cache, 10, &file(3)).unwrap();
