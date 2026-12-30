@@ -1834,28 +1834,28 @@ async fn the_outbox_hands_each_due_message_out_once_and_undo_loses_to_a_send_in_
     assert!(store.mail().cancel_outgoing(undone).await.unwrap());
     assert!(store
         .mail()
-        .claim_due_outgoing(now)
+        .claim_next_outgoing(now)
         .await
         .unwrap()
-        .is_empty());
+        .is_none());
 
     let due = store
         .mail()
-        .claim_due_outgoing(now + time::Duration::seconds(10))
+        .claim_next_outgoing(now + time::Duration::seconds(10))
         .await
+        .unwrap()
         .unwrap();
-    assert_eq!(due.len(), 1);
-    assert_eq!((due[0].id, due[0].draft.as_str()), (soon, "{\"to\":\"a\"}"));
+    assert_eq!((due.id, due.draft.as_str()), (soon, "{\"to\":\"a\"}"));
     assert!(
         !store.mail().cancel_outgoing(soon).await.unwrap(),
         "undo comes too late once the send started"
     );
     assert!(store
         .mail()
-        .claim_due_outgoing(now + time::Duration::seconds(10))
+        .claim_next_outgoing(now + time::Duration::seconds(10))
         .await
         .unwrap()
-        .is_empty());
+        .is_none());
     assert_eq!(
         store.mail().next_outgoing_at().await.unwrap(),
         Some(now + time::Duration::hours(1))
@@ -1867,13 +1867,9 @@ async fn the_outbox_hands_each_due_message_out_once_and_undo_loses_to_a_send_in_
         .retry_outgoing(soon, "Server unreachable.", retry)
         .await
         .unwrap();
-    let again = store.mail().claim_due_outgoing(retry).await.unwrap();
-    assert_eq!(again[0].error.as_deref(), Some("Server unreachable."));
-    store.mail().release_outgoing_claims().await.unwrap();
-    assert!(
-        store.mail().cancel_outgoing(soon).await.unwrap(),
-        "released at launch"
-    );
+    let again = store.mail().claim_next_outgoing(retry).await.unwrap();
+    assert_eq!(again.unwrap().error.as_deref(), Some("Server unreachable."));
+    store.mail().finish_outgoing(soon).await.unwrap();
     assert!(store.mail().cancel_outgoing(later).await.unwrap());
     assert_eq!(store.mail().next_outgoing_at().await.unwrap(), None);
 }
@@ -1887,23 +1883,39 @@ async fn mail_that_may_have_gone_is_never_sent_again_until_the_user_says_so() {
         .queue_outgoing(account, "{}", now)
         .await
         .unwrap();
-    store.mail().claim_due_outgoing(now).await.unwrap();
-    store.mail().stop_outgoing(id, "No answer.").await.unwrap();
-
-    store.mail().release_outgoing_claims().await.unwrap();
-    let later = now + time::Duration::days(1);
+    store.mail().claim_next_outgoing(now).await.unwrap();
+    // Orbit stops here, before it knows whether the message went.
+    let cut_short = store
+        .mail()
+        .stop_unfinished_outgoing("No answer.")
+        .await
+        .unwrap();
+    assert_eq!(cut_short.len(), 1);
     assert!(store
         .mail()
-        .claim_due_outgoing(later)
+        .stop_unfinished_outgoing("No answer.")
         .await
         .unwrap()
         .is_empty());
+
+    let later = now + time::Duration::days(1);
+    assert!(store
+        .mail()
+        .claim_next_outgoing(later)
+        .await
+        .unwrap()
+        .is_none());
     assert_eq!(store.mail().next_outgoing_at().await.unwrap(), None);
     let listed = store.mail().outgoing(id).await.unwrap().unwrap();
     assert_eq!(listed.error.as_deref(), Some("No answer."));
 
     assert!(store.mail().reschedule_outgoing(id, now).await.unwrap());
-    assert_eq!(store.mail().claim_due_outgoing(now).await.unwrap().len(), 1);
+    assert!(store
+        .mail()
+        .claim_next_outgoing(now)
+        .await
+        .unwrap()
+        .is_some());
 }
 
 #[tokio::test]
@@ -1931,9 +1943,8 @@ async fn scheduled_mail_is_listed_soonest_first_and_send_now_makes_it_due() {
     assert_eq!(listed, [tomorrow, monday]);
 
     assert!(store.mail().reschedule_outgoing(monday, now).await.unwrap());
-    let due = store.mail().claim_due_outgoing(now).await.unwrap();
-    assert_eq!(due.len(), 1);
-    assert_eq!(due[0].id, monday);
+    let due = store.mail().claim_next_outgoing(now).await.unwrap();
+    assert_eq!(due.map(|mail| mail.id), Some(monday));
     assert!(
         !store.mail().reschedule_outgoing(monday, now).await.unwrap(),
         "already going"

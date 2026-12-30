@@ -207,13 +207,13 @@ pub async fn send_mail(endpoints: &Endpoints, token: &str, raw: &[u8]) -> Result
         .body(STANDARD.encode(raw))
         .send()
         .await?;
-    if response.status().is_success() {
+    let status = response.status();
+    if status.is_success() {
         Ok(())
+    } else if status.is_client_error() && status != reqwest::StatusCode::TOO_MANY_REQUESTS {
+        Err(OAuthError::Denied(format!("sendMail {status}")))
     } else {
-        Err(OAuthError::Protocol(format!(
-            "sendMail {}",
-            response.status()
-        )))
+        Err(OAuthError::Protocol(format!("sendMail {status}")))
     }
 }
 

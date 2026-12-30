@@ -1958,7 +1958,7 @@ export type ScheduledMail_Deserialize = {
 	id: string,
 	draft: Draft_Deserialize,
 	send_at: string,
-	/**  Why the last try failed; it is tried again. */
+	/**  Why the last try failed. */
 	error?: string | null,
 };
 
@@ -1967,7 +1967,7 @@ export type ScheduledMail_Serialize = {
 	id: string,
 	draft: Draft_Serialize,
 	send_at: string,
-	/**  Why the last try failed; it is tried again. */
+	/**  Why the last try failed. */
 	error: string | null,
 };
 

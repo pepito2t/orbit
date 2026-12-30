@@ -338,12 +338,16 @@ fn transport(config: &ServerConfig) -> Result<AsyncSmtpTransport<Tokio1Executor>
 
 pub async fn send(config: &ServerConfig, message: Message) -> Result<(), MailError> {
     transport(config)?.send(message).await.map_err(|error| {
+        let permanent = error.is_permanent();
         // shortcut: lettre has no is_network(), so its pinned Display names the kind; the test
         // below breaks if an upgrade changes it.
         if error.is_response() || error.to_string().starts_with("network error") {
             MailError::SmtpUnconfirmed(error.to_string())
         } else {
-            smtp_error(error)
+            match smtp_error(error) {
+                MailError::Smtp(reason) if permanent => MailError::SmtpRefused(reason),
+                other => other,
+            }
         }
     })?;
     Ok(())
@@ -366,8 +370,9 @@ pub async fn check_smtp(config: &ServerConfig) -> Result<(), MailError> {
 mod tests {
     use super::*;
 
-    #[tokio::test]
-    async fn a_reply_lost_after_the_message_is_not_a_plain_failure() {
+    /// Sends a message to a server that answers `to_rcpt` to the recipient and hangs up once it
+    /// has the message.
+    async fn send_to_fake(to_rcpt: &'static str) -> Result<(), MailError> {
         use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
@@ -377,19 +382,21 @@ mod tests {
             let mut lines = BufReader::new(read).lines();
             write.write_all(b"220 fake\r\n").await.unwrap();
             let mut in_data = false;
-            while let Some(line) = lines.next_line().await.unwrap() {
-                let reply: &[u8] = if in_data {
+            while let Ok(Some(line)) = lines.next_line().await {
+                let reply = if in_data {
                     if line == "." {
                         return;
                     }
                     continue;
                 } else if line.starts_with("DATA") {
                     in_data = true;
-                    b"354 go on\r\n"
+                    "354 go on\r\n"
+                } else if line.starts_with("RCPT") {
+                    to_rcpt
                 } else {
-                    b"250 ok\r\n"
+                    "250 ok\r\n"
                 };
-                write.write_all(reply).await.unwrap();
+                write.write_all(reply.as_bytes()).await.unwrap();
             }
         });
         let config = ServerConfig {
@@ -407,10 +414,25 @@ mod tests {
             ..Outgoing::default()
         })
         .unwrap();
+        send(&config, message).await
+    }
+
+    #[tokio::test]
+    async fn a_reply_lost_after_the_message_is_not_a_plain_failure() {
         assert!(matches!(
-            send(&config, message).await,
+            send_to_fake("250 ok\r\n").await,
             Err(MailError::SmtpUnconfirmed(_))
         ));
+    }
+
+    #[tokio::test]
+    async fn a_refusal_for_good_ends_sending_and_a_busy_server_does_not() {
+        let refused = send_to_fake("550 no such user\r\n").await.unwrap_err();
+        assert!(matches!(refused, MailError::SmtpRefused(_)));
+        assert!(refused.ends_sending());
+        let busy = send_to_fake("451 try later\r\n").await.unwrap_err();
+        assert!(matches!(busy, MailError::Smtp(_)));
+        assert!(!busy.ends_sending());
     }
 
     fn address(email: &str) -> Address {

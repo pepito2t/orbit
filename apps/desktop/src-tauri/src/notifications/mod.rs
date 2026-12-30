@@ -69,6 +69,9 @@ pub(crate) fn tr(locale: Locale, english: &'static str) -> &'static str {
         "Sent now: Orbit was closed at the scheduled time" => {
             "Envoyé maintenant : Orbit était fermé à l'heure prévue"
         }
+        "Orbit stopped while sending: look in Sent before sending again" => {
+            "Orbit s'est arrêté pendant un envoi : regarde dans Envoyés avant de renvoyer"
+        }
         "Event moved" => "Événement déplacé",
         "Event cancelled" => "Événement annulé",
         "accepted" => "a accepté",

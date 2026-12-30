@@ -2897,25 +2897,23 @@ impl SqliteMail {
         Ok(removed.rows_affected() > 0)
     }
 
-    /// Marks every message due by `until` as being sent and returns them: a cancel from now on
-    /// fails, and a second caller does not get them too.
-    pub async fn claim_due_outgoing(
+    /// Marks the oldest message due by `until` as being sent and returns it: a cancel from now on
+    /// fails, and a second caller does not get it too. One at a time, so that only a message
+    /// really being sent is in doubt when Orbit stops.
+    pub async fn claim_next_outgoing(
         &self,
         until: OffsetDateTime,
-    ) -> Result<Vec<QueuedMail>, StoreError> {
-        let rows: Vec<QueuedRow> = sqlx::query_as(
-            "UPDATE mail_outbox SET claimed = 1 WHERE claimed = 0 AND send_at <= ?
+    ) -> Result<Option<QueuedMail>, StoreError> {
+        let row: Option<QueuedRow> = sqlx::query_as(
+            "UPDATE mail_outbox SET claimed = 1 WHERE id = (
+                 SELECT id FROM mail_outbox WHERE claimed = 0 AND send_at <= ?
+                 ORDER BY send_at, id LIMIT 1)
              RETURNING id, account_id, draft, send_at, error",
         )
         .bind(to_millis(until))
-        .fetch_all(&self.pool)
+        .fetch_optional(&self.pool)
         .await?;
-        let mut due = rows
-            .into_iter()
-            .map(QueuedMail::try_from)
-            .collect::<Result<Vec<_>, _>>()?;
-        due.sort_by_key(|mail| mail.send_at);
-        Ok(due)
+        row.map(QueuedMail::try_from).transpose()
     }
 
     /// Sent: it leaves the outbox.
@@ -2943,8 +2941,8 @@ impl SqliteMail {
         Ok(())
     }
 
-    /// May have gone (the server's answer was lost): kept with why, never sent again until the
-    /// user says so (send now) or deletes it.
+    /// Refused for good, or may have gone (the server's answer was lost): kept with why, never
+    /// sent again until the user says so (send now) or deletes it.
     pub async fn stop_outgoing(&self, id: Uuid, error: &str) -> Result<(), StoreError> {
         sqlx::query("UPDATE mail_outbox SET claimed = 2, error = ? WHERE id = ?")
             .bind(error)
@@ -2954,12 +2952,20 @@ impl SqliteMail {
         Ok(())
     }
 
-    /// At launch: a send cut short when Orbit quit is tried again.
-    pub async fn release_outgoing_claims(&self) -> Result<(), StoreError> {
-        sqlx::query("UPDATE mail_outbox SET claimed = 0 WHERE claimed = 1")
-            .execute(&self.pool)
-            .await?;
-        Ok(())
+    /// At launch: a send cut short when Orbit stopped may have gone, so it is stopped with
+    /// `error`. Returns those messages.
+    pub async fn stop_unfinished_outgoing(
+        &self,
+        error: &str,
+    ) -> Result<Vec<QueuedMail>, StoreError> {
+        let rows: Vec<QueuedRow> = sqlx::query_as(
+            "UPDATE mail_outbox SET claimed = 2, error = ? WHERE claimed = 1
+             RETURNING id, account_id, draft, send_at, error",
+        )
+        .bind(error)
+        .fetch_all(&self.pool)
+        .await?;
+        rows.into_iter().map(QueuedMail::try_from).collect()
     }
 
     /// Everything in the outbox, the soonest first.

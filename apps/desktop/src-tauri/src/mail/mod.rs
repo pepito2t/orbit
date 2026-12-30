@@ -38,6 +38,7 @@ use crate::changes::mark_seen;
 use crate::error::CommandError;
 use crate::microsoft;
 use crate::notifications::{self, Notice, NoticeData, NotificationKind, NotificationSettings};
+use crate::oauth::OAuthError;
 use credentials::{
     credential_for, graph_token, GoogleState, AUTH_GOOGLE, AUTH_MICROSOFT, AUTH_PASSWORD,
 };
@@ -177,14 +178,64 @@ const ATTACHMENTS_TOO_LARGE: &str = "Attachments are limited to 25 MB in total."
 /// The answer to a send was lost: the message may have gone, so it is never sent again by itself.
 pub(crate) const MAYBE_SENT: &str = "The server didn't answer: look in Sent before sending again.";
 
+/// Why a message did not go, and whether sending it again later by itself can help.
+#[derive(Debug)]
+pub(crate) enum SendFailure {
+    Later(CommandError),
+    /// Refused for good, or maybe gone: only the user may send it again.
+    Final(CommandError),
+}
+
+/// A mistake the user has to fix stays one; anything else may pass.
+impl From<CommandError> for SendFailure {
+    fn from(error: CommandError) -> Self {
+        match error {
+            CommandError::Invalid { .. } => SendFailure::Final(error),
+            _ => SendFailure::Later(error),
+        }
+    }
+}
+
+impl From<orbit_store::StoreError> for SendFailure {
+    fn from(error: orbit_store::StoreError) -> Self {
+        CommandError::from(error).into()
+    }
+}
+
+impl From<MailError> for SendFailure {
+    fn from(error: MailError) -> Self {
+        let shown = CommandError::invalid(describe(&error));
+        if error.ends_sending() {
+            SendFailure::Final(shown)
+        } else {
+            SendFailure::Later(shown)
+        }
+    }
+}
+
+impl From<SendFailure> for CommandError {
+    fn from(failure: SendFailure) -> Self {
+        match failure {
+            SendFailure::Later(error) | SendFailure::Final(error) => error,
+        }
+    }
+}
+
+/// Signing in failed before anything was sent.
+fn not_signed_in(message: String) -> SendFailure {
+    SendFailure::Later(CommandError::invalid(message))
+}
+
 pub(crate) fn describe(error: &MailError) -> String {
     match error {
         MailError::Login(_) => "Credentials refused by the server.".into(),
         MailError::Connect { host, port, .. } => format!("Server unreachable ({host}:{port})."),
         MailError::Tls(_) => "Encrypted connection failed (TLS).".into(),
         MailError::PlainTextRefused(_) => "Unencrypted connection refused.".into(),
-        MailError::Smtp(_) | MailError::SmtpLogin(_) => {
-            "The outgoing server (SMTP) refused the connection.".into()
+        MailError::Smtp(_) => "The outgoing server (SMTP) refused the connection.".into(),
+        MailError::SmtpLogin(_) => "Credentials refused by the server.".into(),
+        MailError::SmtpRefused(_) => {
+            "The outgoing server refused this message: check the recipients.".into()
         }
         MailError::SmtpUnconfirmed(_) => MAYBE_SENT.into(),
         MailError::Build(message) => format!("Invalid message: {message}"),
@@ -768,7 +819,14 @@ async fn read_attachments(
 async fn read_files(paths: &[PathBuf]) -> Result<Vec<OutgoingFile>, CommandError> {
     let mut total = 0u64;
     for path in paths {
-        total += tokio::fs::metadata(path).await?.len();
+        let metadata = tokio::fs::metadata(path).await.map_err(|error| {
+            if error.kind() == std::io::ErrorKind::NotFound {
+                CommandError::invalid("An attachment is no longer on this computer.")
+            } else {
+                error.into()
+            }
+        })?;
+        total += metadata.len();
     }
     if total > MAX_ATTACHMENTS_BYTES as u64 {
         return Err(CommandError::invalid(ATTACHMENTS_TOO_LARGE));
@@ -1244,6 +1302,7 @@ pub async fn send_mail(
         attachments,
     )
     .await
+    .map_err(Into::into)
 }
 
 /// The message as it goes out; fails on recipients the user has to fix.
@@ -1283,11 +1342,10 @@ async fn deliver(
     google_state: &GoogleState,
     draft: &Draft,
     attachments: Vec<OutgoingFile>,
-) -> Result<Option<Uuid>, CommandError> {
+) -> Result<Option<Uuid>, SendFailure> {
     let account = store.mail().account(draft.account_id).await?;
     let outgoing = compose(store, &account, draft, attachments).await?;
-    let (message, raw) =
-        build_message(&outgoing).map_err(|error| CommandError::invalid(describe(&error)))?;
+    let (message, raw) = build_message(&outgoing)?;
     let thread = send_and_file(store, secrets, google_state, &account, message, &raw).await?;
     if let Err(error) = after_sending(store, draft.reply_to, draft.from_draft).await {
         tracing::warn!(%error, "answered flag or draft cleanup not recorded");
@@ -1320,10 +1378,10 @@ async fn send_now(
     account: &MailAccount,
     message: orbit_mail::Message,
     raw: &[u8],
-) -> Result<(), CommandError> {
+) -> Result<(), SendFailure> {
     let credential = credential_for(store, secrets, google_state, account)
         .await
-        .map_err(CommandError::invalid)?;
+        .map_err(not_signed_in)?;
     let bcc = has_bcc(&message, raw);
     let smtp = server_config(
         &account.smtp,
@@ -1335,22 +1393,26 @@ async fn send_now(
         Err(MailError::SmtpLogin(refusal)) if account.auth == AUTH_MICROSOFT => {
             tracing::info!(%refusal, "SMTP refused, sending through Microsoft Graph");
             if !microsoft::graph_can_send(raw, bcc) {
-                return Err(CommandError::invalid("Outgoing mail (SMTP) is turned off for this mailbox: send without Bcc or large files, or ask your administrator to allow Authenticated SMTP."));
+                return Err(CommandError::invalid("Outgoing mail (SMTP) is turned off for this mailbox: send without Bcc or large files, or ask your administrator to allow Authenticated SMTP.").into());
             }
             let token = graph_token(store, secrets, google_state, account)
                 .await
-                .map_err(CommandError::invalid)?;
+                .map_err(not_signed_in)?;
             microsoft::send_mail(&google_state.microsoft, &token, raw)
                 .await
                 .map_err(|error| {
                     tracing::warn!(%error, "Microsoft Graph did not take the message");
-                    CommandError::invalid(match error {
-                        crate::oauth::OAuthError::Network(_) => MAYBE_SENT,
-                        _ => "Microsoft refused to send this message.",
-                    })
+                    let refused = "Microsoft refused to send this message.";
+                    match error {
+                        OAuthError::Network(_) => {
+                            SendFailure::Final(CommandError::invalid(MAYBE_SENT))
+                        }
+                        OAuthError::Denied(_) => SendFailure::Final(CommandError::invalid(refused)),
+                        _ => SendFailure::Later(CommandError::invalid(refused)),
+                    }
                 })
         }
-        Err(error) => Err(CommandError::invalid(describe(&error))),
+        Err(error) => Err(error.into()),
     }
 }
 
@@ -1362,7 +1424,7 @@ async fn send_and_file(
     account: &MailAccount,
     message: orbit_mail::Message,
     raw: &[u8],
-) -> Result<Option<Uuid>, CommandError> {
+) -> Result<Option<Uuid>, SendFailure> {
     send_now(store, secrets, google_state, account, message, raw).await?;
     if account.auth == AUTH_MICROSOFT {
         // Microsoft gives the message another Message-ID: a copy stored now would never match

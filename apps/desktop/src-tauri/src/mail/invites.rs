@@ -461,6 +461,7 @@ mod tests {
     use crate::google::CALENDAR_SCOPE;
     use crate::mail::credentials::AUTH_GOOGLE;
     use crate::mail::secrets::MemorySecrets;
+    use crate::mail::SendFailure;
     use crate::oauth::AccessToken;
 
     /// A mail server that takes every message and keeps it.
@@ -733,8 +734,10 @@ mod tests {
         assert_eq!(parse_message(&raw).unwrap().subject, "Plan");
 
         let refused = send(account, "hidden@example.com").await;
-        assert!(matches!(refused, Err(CommandError::Invalid { message })
-            if message.contains("Authenticated SMTP")));
+        assert!(
+            matches!(refused, Err(SendFailure::Final(CommandError::Invalid { message }))
+            if message.contains("Authenticated SMTP"))
+        );
         assert_eq!(fake.lock().unwrap().sent.len(), 1);
         assert!(sent.lock().unwrap().is_empty());
     }

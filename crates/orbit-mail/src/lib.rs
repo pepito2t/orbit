@@ -109,6 +109,9 @@ pub enum MailError {
     /// The outgoing server refused the login (535): nothing was sent.
     #[error("outgoing login refused: {0}")]
     SmtpLogin(String),
+    /// The outgoing server refused this message for good (5xx): trying again changes nothing.
+    #[error("message refused: {0}")]
+    SmtpRefused(String),
     /// The connection broke once the session was open: the server may have taken the message.
     #[error("sending not confirmed: {0}")]
     SmtpUnconfirmed(String),
@@ -120,6 +123,19 @@ impl MailError {
     /// The server answered NO (a folder renamed or gone…): that command failed, the session is fine.
     pub fn is_refused(&self) -> bool {
         matches!(self, MailError::Imap(async_imap::error::Error::No(_)))
+    }
+
+    /// Nothing changes by sending again later without the user: refused for good, or maybe gone.
+    pub fn ends_sending(&self) -> bool {
+        matches!(
+            self,
+            MailError::SmtpLogin(_)
+                | MailError::SmtpRefused(_)
+                | MailError::SmtpUnconfirmed(_)
+                | MailError::PlainTextRefused(_)
+                | MailError::Build(_)
+                | MailError::TooLarge
+        )
     }
 }
 

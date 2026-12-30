@@ -59,6 +59,9 @@ export const FR_RUST: Readonly<Record<string, string>> = {
   "Unencrypted connection refused.": "Connexion non chiffrée refusée.",
   "The outgoing server (SMTP) refused the connection.":
     "Le serveur d'envoi (SMTP) a refusé la connexion.",
+  "The outgoing server refused this message: check the recipients.":
+    "Le serveur d'envoi a refusé ce message : vérifie les destinataires.",
+  "An attachment is no longer on this computer.": "Une pièce jointe n'est plus sur cet ordinateur.",
   "IMAP server error.": "Erreur du serveur IMAP.",
   "Local error during sync.": "Erreur locale pendant la synchronisation.",
   "Sync took too long, will retry later.": "Synchronisation trop longue, réessai plus tard.",
