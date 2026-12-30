@@ -22,8 +22,8 @@ use crate::changes::mark_seen;
 use crate::docs::{resolve_links, stems_of};
 use crate::error::CommandError;
 use crate::vaults::{
-    pair_moves, record_plain_files, scan_folder, stem_of, time_from_ms, VaultWatchers,
-    WORKSPACE_CHANGED,
+    pair_moves, record_plain_files, scan_folder, scan_turn, stem_of, time_from_ms, VaultWatchers,
+    NOT_READ, WORKSPACE_CHANGED,
 };
 
 /// Notes folders found unavailable (missing, unreadable, or most files gone at once), by vault
@@ -557,6 +557,7 @@ pub async fn sync_notes_folder(store: &Store, vault: &Vault) -> anyhow::Result<b
 /// `gone_on_purpose`: the user said the missing files were deleted, so they are archived even
 /// when so many are gone that the folder looks unavailable.
 async fn take_in(store: &Store, vault: &Vault, gone_on_purpose: bool) -> anyhow::Result<bool> {
+    let _turn = scan_turn(vault.id).await;
     let root = PathBuf::from(&vault.path);
     let known: HashMap<String, VaultFile> = store
         .vaults()
@@ -664,6 +665,7 @@ async fn take_in(store: &Store, vault: &Vault, gone_on_purpose: bool) -> anyhow:
     {
         let modified = time_from_ms(scanned_file.modified_ms);
         let title = stem_of(&scanned_file.rel_path);
+        let mut new_doc = None;
         let block_id = if let Some(file) = known.get(&scanned_file.rel_path) {
             file.block_id
         } else if let Some(&id) = ids.get(&scanned_file.rel_path) {
@@ -681,7 +683,7 @@ async fn take_in(store: &Store, vault: &Vault, gone_on_purpose: bool) -> anyhow:
                 None => {
                     let mut block = Block::new(BlockKind::Doc, title, modified);
                     block.id = id;
-                    store.blocks().insert(&block).await?;
+                    new_doc = Some(block);
                 }
             }
             id
@@ -693,23 +695,29 @@ async fn take_in(store: &Store, vault: &Vault, gone_on_purpose: bool) -> anyhow:
             old.block_id
         } else {
             let block = Block::new(BlockKind::Doc, title, modified);
-            store.blocks().insert(&block).await?;
-            block.id
+            let id = block.id;
+            new_doc = Some(block);
+            id
         };
-        let file = VaultFile {
+        let mut file = VaultFile {
             block_id,
             vault_id: vault.id,
             rel_path: scanned_file.rel_path,
-            modified_ms: scanned_file.modified_ms,
+            modified_ms: NOT_READ,
         };
-        // A known file's new time is saved with its body (`take_body`), never before.
-        let read_from = match known.get(&file.rel_path) {
-            Some(known) => known.modified_ms,
-            None => {
+        // A file's time is saved with its body (`take_body`), never before.
+        let read_from = match (known.get(&file.rel_path), new_doc) {
+            (Some(known), _) => known.modified_ms,
+            (None, Some(block)) => {
+                store.vaults().insert_doc(&block, &file).await?;
+                NOT_READ
+            }
+            (None, None) => {
                 store.vaults().upsert_file(&file).await?;
-                file.modified_ms
+                NOT_READ
             }
         };
+        file.modified_ms = scanned_file.modified_ms;
         bodies.push((file, read_from, body));
         anything = true;
     }
@@ -1186,6 +1194,32 @@ mod tests {
         assert_eq!(plans, 1);
         assert!(ensure(&store, &elsewhere).await.unwrap().is_some());
         assert!(!elsewhere.exists());
+        std::fs::remove_dir_all(root).ok();
+    }
+
+    #[tokio::test]
+    async fn a_note_whose_scan_was_cut_short_keeps_its_text() {
+        let root = temp_dir("cut-short");
+        let store = Store::in_memory().await.unwrap();
+        let notes = ensure(&store, &root.join("Orbit")).await.unwrap().unwrap();
+        let path = PathBuf::from(&notes.path).join("Plan.md");
+        std::fs::write(&path, "the text").unwrap();
+        let block = Block::new(BlockKind::Doc, "Plan", OffsetDateTime::now_utc());
+        let file = VaultFile {
+            block_id: block.id,
+            vault_id: notes.id,
+            rel_path: "Plan.md".into(),
+            modified_ms: NOT_READ,
+        };
+        store.vaults().insert_doc(&block, &file).await.unwrap();
+
+        // Nothing read yet: an empty doc never replaces the file.
+        write_doc_file(&store, block.id, None).await.unwrap();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "the text");
+
+        assert!(sync_notes_folder(&store, &notes).await.unwrap());
+        let doc = store.docs().get(block.id).await.unwrap().unwrap();
+        assert_eq!(doc.markdown, "the text");
         std::fs::remove_dir_all(root).ok();
     }
 
