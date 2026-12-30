@@ -4,7 +4,6 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
-use orbit_core::Uuid;
 use orbit_search::{IndexedBlock, SearchError, SearchIndex};
 use orbit_store::{workspace, Store};
 use tauri::{AppHandle, Manager};
@@ -33,6 +32,9 @@ pub fn start(app: &AppHandle, store: Store, dir: &Path) {
     let index = Arc::new(index);
     app.manage(index.clone());
     tauri::async_runtime::spawn(async move {
+        if let Err(error) = store.requeue_index().await {
+            tracing::error!(%error, "cannot resume the indexing cut short");
+        }
         if index.doc_count() == 0 {
             if let Err(error) = store.queue_full_reindex().await {
                 tracing::error!(%error, "cannot queue the search rebuild");
@@ -99,11 +101,6 @@ async fn drain(store: &Store, index: &SharedIndex) -> Result<(), String> {
                 updated_ms: orbit_store::to_millis(source.block.updated_at),
             })
             .collect();
-        let taken: Vec<Uuid> = upserts
-            .iter()
-            .map(|block| block.id)
-            .chain(removed.iter().copied())
-            .collect();
         let index = index.clone();
         // Committing to tantivy writes files: keep it off the async threads.
         let applied = tokio::task::spawn_blocking(move || index.apply(&upserts, &removed))
@@ -113,16 +110,22 @@ async fn drain(store: &Store, index: &SharedIndex) -> Result<(), String> {
         if let Err(error) = applied {
             // The ids already left the queue: put them back for the next attempt.
             store
-                .requeue_index(&taken)
+                .requeue_index()
                 .await
                 .map_err(|error| error.to_string())?;
             return Err(error);
         }
+        store
+            .finish_index()
+            .await
+            .map_err(|error| error.to_string())?;
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use orbit_core::Uuid;
+
     use super::*;
 
     #[test]

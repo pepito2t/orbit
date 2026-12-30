@@ -254,7 +254,8 @@ impl Store {
         rows.iter().map(|(id,)| codec::parse_uuid(id)).collect()
     }
 
-    /// Takes up to `limit` ids from the search index queue (filled by triggers).
+    /// Takes up to `limit` ids from the search index queue (filled by triggers). They stay noted
+    /// as taken until `finish_index`, so that a stop in between loses none.
     pub async fn take_index_queue(&self, limit: u32) -> Result<Vec<orbit_core::Uuid>, StoreError> {
         let mut transaction = crate::begin_write(&self.pool).await?;
         let ids: Vec<(String,)> = sqlx::query_as("SELECT block_id FROM index_queue LIMIT ?")
@@ -262,6 +263,10 @@ impl Store {
             .fetch_all(&mut *transaction)
             .await?;
         for (id,) in &ids {
+            sqlx::query("INSERT OR IGNORE INTO index_taken (block_id) VALUES (?)")
+                .bind(id)
+                .execute(&mut *transaction)
+                .await?;
             sqlx::query("DELETE FROM index_queue WHERE block_id = ?")
                 .bind(id)
                 .execute(&mut *transaction)
@@ -271,12 +276,27 @@ impl Store {
         ids.iter().map(|(id,)| codec::parse_uuid(id)).collect()
     }
 
-    /// Puts taken ids back in the search index queue, when indexing them failed.
-    pub async fn requeue_index(&self, ids: &[orbit_core::Uuid]) -> Result<(), StoreError> {
-        sqlx::query("INSERT OR IGNORE INTO index_queue (block_id) SELECT value FROM json_each(?)")
-            .bind(codec::ids_json(ids))
+    /// The ids taken are in the search index.
+    pub async fn finish_index(&self) -> Result<(), StoreError> {
+        sqlx::query("DELETE FROM index_taken")
             .execute(&self.pool)
             .await?;
+        Ok(())
+    }
+
+    /// Puts the ids taken back in the search index queue, when indexing them failed or was cut
+    /// short.
+    pub async fn requeue_index(&self) -> Result<(), StoreError> {
+        let mut transaction = crate::begin_write(&self.pool).await?;
+        sqlx::query(
+            "INSERT OR IGNORE INTO index_queue (block_id) SELECT block_id FROM index_taken",
+        )
+        .execute(&mut *transaction)
+        .await?;
+        sqlx::query("DELETE FROM index_taken")
+            .execute(&mut *transaction)
+            .await?;
+        transaction.commit().await?;
         Ok(())
     }
 
