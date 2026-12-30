@@ -1,9 +1,10 @@
 use std::collections::{HashMap, HashSet};
 
 use orbit_core::ports::VaultRepository;
-use orbit_core::{TrashedFile, Uuid, Vault, VaultFile};
+use orbit_core::{Block, TrashedFile, Uuid, Vault, VaultFile};
 use sqlx::SqlitePool;
 
+use crate::blocks::insert_block;
 use crate::codec::{ids_json, parse_uuid};
 use crate::StoreError;
 
@@ -15,6 +16,16 @@ pub struct SqliteVaults {
 impl SqliteVaults {
     pub(crate) fn new(pool: SqlitePool) -> Self {
         Self { pool }
+    }
+
+    /// Adds the doc of a new file together with its file: a doc left without one would be written
+    /// as another, empty note.
+    pub async fn insert_doc(&self, block: &Block, file: &VaultFile) -> Result<(), StoreError> {
+        let mut transaction = crate::begin_write(&self.pool).await?;
+        insert_block(&mut *transaction, block).await?;
+        save_file(&mut *transaction, file).await?;
+        transaction.commit().await?;
+        Ok(())
     }
 
     /// Orbit's notes folder, once set up.
@@ -190,6 +201,25 @@ fn into_file(
     })
 }
 
+async fn save_file(
+    executor: impl sqlx::Executor<'_, Database = sqlx::Sqlite>,
+    file: &VaultFile,
+) -> Result<(), StoreError> {
+    sqlx::query(
+        "INSERT INTO vault_files (block_id, vault_id, rel_path, modified_ms) VALUES (?, ?, ?, ?)
+         ON CONFLICT (block_id) DO UPDATE SET
+             rel_path = excluded.rel_path,
+             modified_ms = excluded.modified_ms",
+    )
+    .bind(file.block_id.to_string())
+    .bind(file.vault_id.to_string())
+    .bind(&file.rel_path)
+    .bind(file.modified_ms)
+    .execute(executor)
+    .await?;
+    Ok(())
+}
+
 impl VaultRepository for SqliteVaults {
     type Error = StoreError;
 
@@ -260,18 +290,6 @@ impl VaultRepository for SqliteVaults {
     }
 
     async fn upsert_file(&self, file: &VaultFile) -> Result<(), StoreError> {
-        sqlx::query(
-            "INSERT INTO vault_files (block_id, vault_id, rel_path, modified_ms) VALUES (?, ?, ?, ?)
-             ON CONFLICT (block_id) DO UPDATE SET
-                 rel_path = excluded.rel_path,
-                 modified_ms = excluded.modified_ms",
-        )
-        .bind(file.block_id.to_string())
-        .bind(file.vault_id.to_string())
-        .bind(&file.rel_path)
-        .bind(file.modified_ms)
-        .execute(&self.pool)
-        .await?;
-        Ok(())
+        save_file(&self.pool, file).await
     }
 }

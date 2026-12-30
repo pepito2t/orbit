@@ -130,26 +130,33 @@ impl SqliteBlocks {
     }
 }
 
+pub(crate) async fn insert_block(
+    executor: impl sqlx::Executor<'_, Database = sqlx::Sqlite>,
+    block: &Block,
+) -> Result<(), StoreError> {
+    sqlx::query(
+        "INSERT INTO blocks
+             (id, kind, title, search_title, created_at, updated_at, archived_at, done_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+    )
+    .bind(block.id.to_string())
+    .bind(block.kind.as_str())
+    .bind(&block.title)
+    .bind(fold(&block.title))
+    .bind(to_millis(block.created_at))
+    .bind(to_millis(block.updated_at))
+    .bind(block.archived_at.map(to_millis))
+    .bind(block.done_at.map(to_millis))
+    .execute(executor)
+    .await?;
+    Ok(())
+}
+
 impl BlockRepository for SqliteBlocks {
     type Error = StoreError;
 
     async fn insert(&self, block: &Block) -> Result<(), StoreError> {
-        sqlx::query(
-            "INSERT INTO blocks
-                 (id, kind, title, search_title, created_at, updated_at, archived_at, done_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-        )
-        .bind(block.id.to_string())
-        .bind(block.kind.as_str())
-        .bind(&block.title)
-        .bind(fold(&block.title))
-        .bind(to_millis(block.created_at))
-        .bind(to_millis(block.updated_at))
-        .bind(block.archived_at.map(to_millis))
-        .bind(block.done_at.map(to_millis))
-        .execute(&self.pool)
-        .await?;
-        Ok(())
+        insert_block(&self.pool, block).await
     }
 
     async fn get(&self, id: Uuid) -> Result<Option<Block>, StoreError> {

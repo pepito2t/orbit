@@ -1,10 +1,10 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::{LazyLock, Mutex};
+use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 use std::time::Duration;
 
 use notify::{RecommendedWatcher, RecursiveMode, Watcher};
-use orbit_core::ports::{BlockRepository, DocRepository, VaultRepository};
+use orbit_core::ports::{BlockRepository, VaultRepository};
 use orbit_core::{Block, BlockKind, DocContent, FileKind, OffsetDateTime, Uuid, Vault, VaultFile};
 use orbit_docs::{is_evicted, looks_unavailable, scan_readable_files, ScannedFile};
 use orbit_store::Store;
@@ -211,8 +211,25 @@ pub(crate) fn pair_moves<'a>(
         .collect()
 }
 
+/// The recorded time of a file whose text is not in the database yet: the next scan reads it.
+pub(crate) const NOT_READ: i64 = 0;
+
+/// Held for a whole scan: two scans of one folder at once would each add a doc for a new file.
+pub(crate) async fn scan_turn(vault: Uuid) -> tokio::sync::OwnedMutexGuard<()> {
+    static TURNS: LazyLock<Mutex<HashMap<Uuid, Arc<tokio::sync::Mutex<()>>>>> =
+        LazyLock::new(Mutex::default);
+    let turn = TURNS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .entry(vault)
+        .or_default()
+        .clone();
+    turn.lock_owned().await
+}
+
 /// Brings the database in line with the vault folder. Returns true if anything changed.
 pub async fn sync_vault(store: &Store, vault: &Vault) -> anyhow::Result<bool> {
+    let _turn = scan_turn(vault.id).await;
     let known: HashMap<String, VaultFile> = store
         .vaults()
         .files(vault.id)
@@ -276,34 +293,38 @@ pub async fn sync_vault(store: &Store, vault: &Vault) -> anyhow::Result<bool> {
     let mut updated = Vec::new();
     for (scanned_file, text) in changed {
         let modified = time_from_ms(scanned_file.modified_ms);
-        let block_id = if let Some(file) = known.get(&scanned_file.rel_path) {
-            store.blocks().touch(file.block_id, modified).await?;
-            file.block_id
-        } else if let Some(old) = moves.get(&scanned_file.rel_path) {
+        let mut file = VaultFile {
+            block_id: Uuid::nil(),
+            vault_id: vault.id,
+            rel_path: scanned_file.rel_path,
+            modified_ms: NOT_READ,
+        };
+        // The file's time is saved with its text (`take_file` below), never before: a scan cut
+        // short reads the file again.
+        let read_from = if let Some(known) = known.get(&file.rel_path) {
+            store.blocks().touch(known.block_id, modified).await?;
+            file.block_id = known.block_id;
+            known.modified_ms
+        } else if let Some(old) = moves.get(&file.rel_path) {
             // Same block under its new name: tags, properties, links and read state stay.
-            let title = stem_of(&scanned_file.rel_path);
+            let title = stem_of(&file.rel_path);
             store
                 .blocks()
                 .set_title(old.block_id, &title, modified)
                 .await?;
             added_any = true;
-            old.block_id
+            file.block_id = old.block_id;
+            store.vaults().upsert_file(&file).await?;
+            NOT_READ
         } else {
-            let block = Block::new(BlockKind::Doc, stem_of(&scanned_file.rel_path), modified);
-            store.blocks().insert(&block).await?;
+            let block = Block::new(BlockKind::Doc, stem_of(&file.rel_path), modified);
+            file.block_id = block.id;
+            store.vaults().insert_doc(&block, &file).await?;
             added_any = true;
-            block.id
+            NOT_READ
         };
-        store
-            .vaults()
-            .upsert_file(&VaultFile {
-                block_id,
-                vault_id: vault.id,
-                rel_path: scanned_file.rel_path,
-                modified_ms: scanned_file.modified_ms,
-            })
-            .await?;
-        updated.push((block_id, text));
+        file.modified_ms = scanned_file.modified_ms;
+        updated.push((file, read_from, text));
     }
 
     let files = store.vaults().files(vault.id).await?;
@@ -311,7 +332,8 @@ pub async fn sync_vault(store: &Store, vault: &Vault) -> anyhow::Result<bool> {
     let now = OffsetDateTime::now_utc();
     let changed_anything = !updated.is_empty() || deleted || plain_changed;
     let mut rewritten = HashSet::with_capacity(updated.len());
-    for (block_id, markdown) in updated {
+    for (file, read_from, markdown) in updated {
+        let block_id = file.block_id;
         let links = resolve_links(block_id, &markdown, &stems, now);
         let content = DocContent {
             block_id,
@@ -319,7 +341,10 @@ pub async fn sync_vault(store: &Store, vault: &Vault) -> anyhow::Result<bool> {
             markdown,
             updated_at: now,
         };
-        store.docs().save(&content, &links).await?;
+        store
+            .docs()
+            .take_file(&file, read_from, None, Some((&content, &links)))
+            .await?;
         rewritten.insert(block_id);
     }
 
@@ -693,7 +718,7 @@ async fn unmount(store: &Store, watchers: &VaultWatchers, id: Uuid) -> Result<()
 
 #[cfg(test)]
 mod tests {
-    use orbit_core::ports::LinkRepository;
+    use orbit_core::ports::{DocRepository, LinkRepository};
 
     use super::*;
 
@@ -959,6 +984,39 @@ mod tests {
             store.blocks().get(d).await.unwrap().is_none(),
             "two candidates: not paired"
         );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn a_note_whose_scan_was_cut_short_gets_its_text_at_the_next_one() {
+        let (dir, store, vault) = mounted(&[("A.md", b"a")]).await;
+        std::fs::write(dir.join("B.md"), "the text").unwrap();
+        let block = Block::new(BlockKind::Doc, "B", OffsetDateTime::now_utc());
+        let file = VaultFile {
+            block_id: block.id,
+            vault_id: vault.id,
+            rel_path: "B.md".into(),
+            modified_ms: NOT_READ,
+        };
+        store.vaults().insert_doc(&block, &file).await.unwrap();
+        assert!(sync_vault(&store, &vault).await.unwrap());
+        let doc = store.docs().get(block.id).await.unwrap().unwrap();
+        assert_eq!(doc.markdown, "the text");
+        assert!(!sync_vault(&store, &vault).await.unwrap(), "read once");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn two_scans_at_once_add_a_new_note_once() {
+        let (dir, store, vault) = mounted(&[("A.md", b"a")]).await;
+        std::fs::write(dir.join("B.md"), "b").unwrap();
+        let (first, second) = tokio::join!(sync_vault(&store, &vault), sync_vault(&store, &vault));
+        assert_ne!(
+            first.unwrap(),
+            second.unwrap(),
+            "the second finds nothing new"
+        );
+        assert_eq!(titles(&store).await, vec!["A", "B"]);
         std::fs::remove_dir_all(&dir).ok();
     }
 
