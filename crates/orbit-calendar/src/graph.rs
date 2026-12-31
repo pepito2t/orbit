@@ -1004,7 +1004,10 @@ mod tests {
             windows_zone("America/Toronto", now),
             "Eastern Standard Time"
         );
-        assert_eq!(windows_zone("America/Sao_Paulo", now), "America/Sao_Paulo");
+        assert_eq!(
+            windows_zone("America/Sao_Paulo", now),
+            "E. South America Standard Time"
+        );
         let summer = When::At(datetime!(2027-07-01 08:00 UTC));
         let (wire, _) = wire_time(summer, Some("Europe/Zurich")).unwrap();
         assert_eq!(wire["dateTime"], "2027-07-01T10:00:00");

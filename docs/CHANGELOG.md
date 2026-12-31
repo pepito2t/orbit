@@ -14,6 +14,7 @@
 - Fix: a new doc no longer loses the cursor while you type when Orbit refreshes, for example after a mail sync.
 - Fix: clicking into the text while renaming a doc no longer sends the cursor back to the title.
 - **Find events with `⌘K`.** The palette now lists calendar events. Opening one, from there, from Search or from Today on Home, shows its details in the calendar instead of only opening the calendar.
+- Fix: invitations from Outlook and Exchange show at the right time for every Windows time zone (Singapore, Dubai, Seoul, São Paulo…), not only the most common ones.
 - Calendars you show are filled with their color in the sidebar; hidden ones are an empty square.
 - Fix: "All day" no longer runs past the edge of the event window.
 - **Reply where you read.** With a conversation open, Reply, Reply all, `R` and `⇧R` put the cursor in the box under it instead of opening a window; `Esc` gives the keys back to the conversation. Snoozing it now opens the next one.
