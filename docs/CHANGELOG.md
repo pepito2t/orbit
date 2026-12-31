@@ -9,6 +9,8 @@
 - Fix: an event created at 11 PM ends at midnight on the next day, not before it starts.
 - **Write right away.** A new doc opens with the cursor in its text, `Enter` in the title goes to the text, and `- [ ] ` makes a checkbox.
 - **Trello cards open on a click**, as everywhere else in Orbit, and "+" on a list stays open to add several cards in a row.
+- Fix: a mail being sent when Orbit quits or crashes is no longer sent a second time at the next launch: Orbit asks you to look in Sent first.
+- Fix: a scheduled mail the server refuses for good (unknown recipient, wrong password, missing attachment) stops and says why, instead of being tried again every 5 minutes.
 - Fix: a new doc no longer loses the cursor while you type when Orbit refreshes, for example after a mail sync.
 - Fix: clicking into the text while renaming a doc no longer sends the cursor back to the title.
 - **Find events with `⌘K`.** The palette now lists calendar events. Opening one, from there, from Search or from Today on Home, shows its details in the calendar instead of only opening the calendar.

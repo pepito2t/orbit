@@ -18,7 +18,8 @@ use tauri::{AppHandle, Emitter, Manager, State};
 
 use super::credentials::GoogleState;
 use super::{
-    compose, deliver, describe, read_attachments, read_files, Draft, MailSecrets, MAYBE_SENT,
+    compose, deliver, describe, read_attachments, read_files, Draft, MailSecrets, SendFailure,
+    MAYBE_SENT,
 };
 use crate::drop::HandedFile;
 use crate::error::CommandError;
@@ -37,6 +38,8 @@ const QUIT_HORIZON: time::Duration = time::Duration::minutes(1);
 const QUIT_BUDGET: Duration = Duration::from_secs(15);
 
 static WAKE: LazyLock<Notify> = LazyLock::new(Notify::new);
+/// Held while messages go out, so that quitting waits for the one being sent.
+static SENDING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 #[derive(Debug, Clone, Serialize)]
 struct OutboxEvent {
@@ -49,9 +52,7 @@ pub fn start(app: &AppHandle) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         let store = app.state::<Store>().inner().clone();
-        if let Err(error) = store.mail().release_outgoing_claims().await {
-            tracing::error!(%error, "cannot release the outbox");
-        }
+        tell_cut_short(&app, &store).await;
         let mut missed = missed_while_closed(&store).await;
         loop {
             let sent = send_due(&app, &store, OffsetDateTime::now_utc()).await;
@@ -69,6 +70,30 @@ pub fn start(app: &AppHandle) {
             let _ = tokio::time::timeout(wait.max(MIN_WAIT), WAKE.notified()).await;
         }
     });
+}
+
+/// Orbit stopped in the middle of these sends: they may have gone, so the user decides.
+async fn tell_cut_short(app: &AppHandle, store: &Store) {
+    let stopped = match store.mail().stop_unfinished_outgoing(MAYBE_SENT).await {
+        Ok(stopped) => stopped,
+        Err(error) => {
+            tracing::error!(%error, "cannot check the outbox");
+            return;
+        }
+    };
+    if stopped.is_empty() {
+        return;
+    }
+    let subjects: Vec<String> = stopped
+        .iter()
+        .filter_map(read_draft)
+        .map(|draft| draft.subject)
+        .collect();
+    let title = notifications::tr(
+        notifications::locale(store).await,
+        "Orbit stopped while sending: look in Sent before sending again",
+    );
+    notifications::show_system(app, title, &subjects.join(", "));
 }
 
 /// Messages whose time passed while Orbit was closed.
@@ -112,15 +137,17 @@ async fn tell_missed(
 /// Sends every held message due by `until`, oldest first. Returns those sent, with their
 /// subject.
 async fn send_due(app: &AppHandle, store: &Store, until: OffsetDateTime) -> Vec<(Uuid, String)> {
-    let due = match store.mail().claim_due_outgoing(until).await {
-        Ok(due) => due,
-        Err(error) => {
-            tracing::error!(%error, "cannot read the outbox");
-            return Vec::new();
-        }
-    };
+    let _sending = SENDING.lock().await;
     let mut sent = Vec::new();
-    for queued in due {
+    loop {
+        let queued = match store.mail().claim_next_outgoing(until).await {
+            Ok(Some(queued)) => queued,
+            Ok(None) => break,
+            Err(error) => {
+                tracing::error!(%error, "cannot read the outbox");
+                break;
+            }
+        };
         let error = match send_queued(app, store, &queued).await {
             Ok(subject) => {
                 if let Err(error) = store.mail().finish_outgoing(queued.id).await {
@@ -129,14 +156,16 @@ async fn send_due(app: &AppHandle, store: &Store, until: OffsetDateTime) -> Vec<
                 sent.push((queued.id, subject));
                 None
             }
-            Err(message) if message == MAYBE_SENT => {
-                tracing::warn!(id = %queued.id, "held mail may have gone, not retried");
+            Err(SendFailure::Final(error)) => {
+                let message = shown(error);
+                tracing::warn!(id = %queued.id, %message, "held mail stopped, not retried");
                 if let Err(error) = store.mail().stop_outgoing(queued.id, &message).await {
                     tracing::error!(%error, "cannot record the outbox failure");
                 }
                 Some(message)
             }
-            Err(message) => {
+            Err(SendFailure::Later(error)) => {
+                let message = shown(error);
                 tracing::warn!(id = %queued.id, %message, "held mail not sent, will retry");
                 let retry_at = OffsetDateTime::now_utc() + RETRY_AFTER;
                 if let Err(error) = store
@@ -169,29 +198,28 @@ async fn send_queued(
     app: &AppHandle,
     store: &Store,
     queued: &QueuedMail,
-) -> Result<String, String> {
-    let draft =
-        read_draft(queued).ok_or_else(|| "Local error, the message was not sent.".to_owned())?;
+) -> Result<String, SendFailure> {
+    let draft = read_draft(queued).ok_or(SendFailure::Final(CommandError::Internal))?;
     let paths: Vec<PathBuf> = draft.attachments.iter().map(PathBuf::from).collect();
-    let sent = async {
-        let attachments = read_files(&paths).await?;
-        let secrets = app.state::<MailSecrets>();
-        let google_state = app.state::<GoogleState>();
-        deliver(
-            store,
-            secrets.0.as_ref(),
-            &google_state,
-            &draft,
-            attachments,
-        )
-        .await
-    };
-    sent.await
-        .map(|_| draft.subject.clone())
-        .map_err(|error| match error {
-            CommandError::Invalid { message } => message,
-            _ => "Local error, the message was not sent.".to_owned(),
-        })
+    let attachments = read_files(&paths).await?;
+    let secrets = app.state::<MailSecrets>();
+    let google_state = app.state::<GoogleState>();
+    deliver(
+        store,
+        secrets.0.as_ref(),
+        &google_state,
+        &draft,
+        attachments,
+    )
+    .await?;
+    Ok(draft.subject)
+}
+
+fn shown(error: CommandError) -> String {
+    match error {
+        CommandError::Invalid { message } => message,
+        _ => "Local error, the message was not sent.".to_owned(),
+    }
 }
 
 fn read_draft(queued: &QueuedMail) -> Option<Draft> {
@@ -206,7 +234,7 @@ pub struct ScheduledMail {
     pub id: Uuid,
     pub draft: Draft,
     pub send_at: String,
-    /// Why the last try failed; it is tried again.
+    /// Why the last try failed.
     pub error: Option<String>,
 }
 
@@ -304,7 +332,7 @@ pub async fn unsend_mail(store: State<'_, Store>, id: Uuid) -> Result<bool, Comm
 }
 
 /// Quitting sends what undo send still holds, rather than leaving it for the next launch.
-/// What does not go within the budget is sent at the next launch.
+/// What does not go within the budget waits for the next launch.
 pub async fn send_before_quit(app: &AppHandle) {
     let Some(store) = opened_store(app) else {
         return;
@@ -314,7 +342,7 @@ pub async fn send_before_quit(app: &AppHandle) {
         .await
         .is_err()
     {
-        tracing::warn!("held mail not sent before quitting, it goes at the next launch");
+        tracing::warn!("held mail not all sent before quitting");
     }
 }
 
