@@ -137,9 +137,13 @@ async fn requeued_ids_are_taken_again() {
     let taken = store.take_index_queue(10).await.unwrap();
     assert_eq!(taken, vec![doc.id]);
     assert!(store.take_index_queue(10).await.unwrap().is_empty());
-    store.requeue_index(&taken).await.unwrap();
-    store.requeue_index(&taken).await.unwrap();
+    // Orbit stopped, or failed, before they were indexed.
+    store.requeue_index().await.unwrap();
+    store.requeue_index().await.unwrap();
     assert_eq!(store.take_index_queue(10).await.unwrap(), vec![doc.id]);
+    store.finish_index().await.unwrap();
+    store.requeue_index().await.unwrap();
+    assert!(store.take_index_queue(10).await.unwrap().is_empty());
 }
 
 #[tokio::test]

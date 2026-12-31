@@ -251,7 +251,7 @@ pub struct IndexSource {
 }
 
 /// Next blocks waiting for (re)indexing: those to index, and ids to drop from the index
-/// (deleted or archived). The ids are removed from the queue in the same transaction.
+/// (deleted or archived). Call `Store::finish_index` once they are.
 pub async fn take_index_batch(
     store: &Store,
     limit: u32,
@@ -264,7 +264,7 @@ pub async fn take_index_batch(
         Ok(batch) => Ok(batch),
         Err(error) => {
             // Taken ids left the queue: put them back, or these blocks are never indexed.
-            store.requeue_index(&ids).await?;
+            store.requeue_index().await?;
             Err(error)
         }
     }
