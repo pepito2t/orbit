@@ -1193,43 +1193,6 @@ impl MailCategory {
     }
 }
 
-/// "Always Signal / always Noise" for this sender, existing threads included. Returns the
-/// sender's previous rule, so an undo can restore it (or clear it when there was none).
-#[tauri::command]
-#[specta::specta]
-pub async fn set_sender_category(
-    store: State<'_, Store>,
-    address: String,
-    category: MailCategory,
-) -> Result<Option<MailCategory>, CommandError> {
-    if !address.contains('@') {
-        return Err(CommandError::invalid("Invalid address."));
-    }
-    let previous = store.mail().sender_rule(address.trim()).await?;
-    store
-        .mail()
-        .set_sender_rule(address.trim(), category.as_str())
-        .await?;
-    mark_seen(&store).await;
-    Ok(previous.as_deref().map(MailCategory::parse))
-}
-
-/// Undo for a sender who had no rule: the rule goes, the threads go back under `category`.
-#[tauri::command]
-#[specta::specta]
-pub async fn clear_sender_category(
-    store: State<'_, Store>,
-    address: String,
-    category: MailCategory,
-) -> Result<(), CommandError> {
-    store
-        .mail()
-        .clear_sender_rule(address.trim(), category.as_str())
-        .await?;
-    mark_seen(&store).await;
-    Ok(())
-}
-
 /// Splits on commas, semicolons and new lines, except inside quotes ("Dupont, Marie" <m@x.ch>).
 fn split_recipients(text: &str) -> Vec<&str> {
     let mut parts = Vec::new();

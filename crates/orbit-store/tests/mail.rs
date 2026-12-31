@@ -461,58 +461,6 @@ async fn reconcile_applies_changes_made_on_other_devices() {
 }
 
 #[tokio::test]
-async fn sender_rules_refile_existing_threads_except_conversations() {
-    let (store, account) = setup().await;
-    store
-        .mail()
-        .ingest(account, &mail(1, "a@x", "a@x", "Deals@Shop.com", 0))
-        .await
-        .unwrap();
-    let mut answered = mail(2, "b@x", "b@x", "deals@shop.com", 1);
-    answered.outgoing = false;
-    let conversation = store
-        .mail()
-        .ingest(account, &answered)
-        .await
-        .unwrap()
-        .unwrap()
-        .thread_id;
-    let mut mine = mail(3, "c@x", "b@x", "me@orbit.test", 2);
-    mine.outgoing = true;
-    store.mail().ingest(account, &mine).await.unwrap();
-
-    store
-        .mail()
-        .set_sender_rule("DEALS@shop.com", "noise")
-        .await
-        .unwrap();
-    assert_eq!(
-        store
-            .mail()
-            .sender_rule("deals@shop.com")
-            .await
-            .unwrap()
-            .as_deref(),
-        Some("noise")
-    );
-    let noise = store
-        .mail()
-        .threads("noise", false, None, 10)
-        .await
-        .unwrap();
-    assert_eq!(noise.len(), 1);
-    assert_eq!(
-        store
-            .mail()
-            .thread_category(conversation)
-            .await
-            .unwrap()
-            .as_deref(),
-        Some("signal")
-    );
-}
-
-#[tokio::test]
 async fn mail_text_is_indexed_and_removing_an_account_removes_its_threads() {
     let (store, account) = setup().await;
     let thread = store
@@ -1187,41 +1135,6 @@ async fn uids_found_again_by_message_id_after_a_renumbering_work_again() {
     assert_eq!(
         store.mail().oldest_uid(account, "INBOX").await.unwrap(),
         Some(101)
-    );
-}
-
-#[tokio::test]
-async fn clearing_a_sender_rule_forgets_it_and_refiles_the_threads() {
-    let (store, account) = setup().await;
-    let thread = store
-        .mail()
-        .ingest(account, &mail(1, "a@x", "a@x", "camille@x.com", 0))
-        .await
-        .unwrap()
-        .unwrap()
-        .thread_id;
-    store
-        .mail()
-        .set_sender_rule("Camille@x.com", "noise")
-        .await
-        .unwrap();
-    store
-        .mail()
-        .clear_sender_rule("camille@x.com", "signal")
-        .await
-        .unwrap();
-    assert_eq!(
-        store.mail().sender_rule("camille@x.com").await.unwrap(),
-        None
-    );
-    assert_eq!(
-        store
-            .mail()
-            .thread_category(thread)
-            .await
-            .unwrap()
-            .as_deref(),
-        Some("signal")
     );
 }
 

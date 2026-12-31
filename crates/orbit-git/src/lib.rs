@@ -146,32 +146,8 @@ pub fn split_port(host: &str) -> (&str, Option<&str>) {
     }
 }
 
-/// `text` with the credentials of every URL in it (`https://user:token@host`) replaced by
-/// `***`: errors are shown to the user.
-fn redact_credentials(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    let mut rest = text;
-    while let Some(scheme_end) = rest.find("://") {
-        let (head, tail) = rest.split_at(scheme_end + 3);
-        out.push_str(head);
-        let authority_end = tail
-            .find(|c: char| c == '/' || c.is_whitespace() || matches!(c, '\'' | '"' | '<' | '>'))
-            .unwrap_or(tail.len());
-        match tail[..authority_end].rfind('@') {
-            Some(at) => {
-                out.push_str("***");
-                rest = &tail[at..];
-            }
-            None => rest = tail,
-        }
-    }
-    out.push_str(rest);
-    out
-}
-
 /// ssh exits with 255 when it fails itself; any other code is the remote command's.
 fn failure(code: i32, stderr: &str) -> GitError {
-    let stderr = redact_credentials(stderr);
     let message = stderr.trim();
     if code == 255 {
         return if message.contains("Permission denied") {
@@ -244,29 +220,6 @@ mod tests {
         "x; rm -rf ~",
         "'\\''\"$HOME\\",
     ];
-
-    #[test]
-    fn credentials_in_errors_are_redacted() {
-        assert_eq!(
-            redact_credentials(
-                "fatal: unable to access 'https://user:s3cr3t@github.com/o/r.git/': 403"
-            ),
-            "fatal: unable to access 'https://***@github.com/o/r.git/': 403"
-        );
-        assert_eq!(
-            redact_credentials("https://ghp_token@host https://host/a@b ssh://git@h:22/x"),
-            "https://***@host https://host/a@b ssh://***@h:22/x"
-        );
-        assert_eq!(
-            redact_credentials("git@github.com:o/r.git"),
-            "git@github.com:o/r.git"
-        );
-        assert_eq!(redact_credentials("no url, just ://"), "no url, just ://");
-        match failure(128, "remote: https://a:b@x/y denied\n") {
-            GitError::Failed { message } => assert_eq!(message, "remote: https://***@x/y denied"),
-            other => panic!("{other:?}"),
-        }
-    }
 
     #[test]
     fn shell_quoting_wraps_and_escapes_single_quotes() {

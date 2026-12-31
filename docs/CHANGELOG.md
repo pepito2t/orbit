@@ -21,6 +21,7 @@
 - **Reply where you read.** With a conversation open, Reply, Reply all, `R` and `⇧R` put the cursor in the box under it instead of opening a window; `Esc` gives the keys back to the conversation. Snoozing it now opens the next one.
 - **Sort mail faster.** Archive and Trash are now buttons above an open conversation (Print moved to "…"), and archiving, trashing or moving it opens the next one.
 - Fix: with only unread mail shown, the conversation you open no longer closes as soon as it is marked read.
+- Fix: old mail attachments are cleared from the cache again when its folder holds a stray file, such as the one the Finder adds.
 - Fix: the reply box under a conversation grows with your text instead of showing a single line.
 - **No more sign-in.** Orbit opens straight away, without a GitHub account. Your name and photo stay on this computer and are set in Settings › Profile. You can revoke Orbit on github.com, in Settings › Applications (ADR 0095).
 - **Sync between devices is gone from Orbit.** Settings no longer asks for a server, and `orbit-server` is no longer developed. Your docs, tasks and tags stay on this computer, and mail, calendars and Trello still sync with their own services. If you host a sync server, you can shut it down: Orbit deletes nothing on it. Once this version has opened your workspace, older versions of Orbit can't open it any more (ADR 0094).

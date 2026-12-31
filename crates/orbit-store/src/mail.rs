@@ -706,24 +706,6 @@ async fn refresh_threads(
 }
 
 /// Files the stored threads of this sender under `category`, except those where the user wrote.
-async fn refile_sender(
-    transaction: &mut Transaction<'_, Sqlite>,
-    address: &str,
-    category: &str,
-) -> Result<(), StoreError> {
-    sqlx::query(
-        "UPDATE mail_threads SET category = ?
-         WHERE block_id IN (SELECT thread_id FROM mail_messages WHERE from_address = ?)
-           AND NOT EXISTS (SELECT 1 FROM mail_messages m
-                           WHERE m.thread_id = mail_threads.block_id AND m.outgoing = 1)",
-    )
-    .bind(category)
-    .bind(address)
-    .execute(&mut **transaction)
-    .await?;
-    Ok(())
-}
-
 /// Sorts the conversation of `message` under `category` if that message is its newest, unless
 /// the user wrote in it.
 async fn sort_thread(
@@ -1709,6 +1691,8 @@ impl SqliteMail {
         rows.into_iter().map(|(value,)| uid(value)).collect()
     }
 
+    /// The category an older Orbit let the user choose for a sender. Rules (`save_rule`) replaced
+    /// it and have the last word.
     pub async fn sender_rule(&self, address: &str) -> Result<Option<String>, StoreError> {
         let row: Option<(String,)> =
             sqlx::query_as("SELECT category FROM mail_sender_rules WHERE address = ?")
@@ -1716,38 +1700,6 @@ impl SqliteMail {
                 .fetch_optional(&self.pool)
                 .await?;
         Ok(row.map(|(category,)| category))
-    }
-
-    /// Files this sender under `category` from now on, including the threads already stored
-    /// (except those where the user wrote, which stay Signal).
-    pub async fn set_sender_rule(&self, address: &str, category: &str) -> Result<(), StoreError> {
-        let address = address.to_lowercase();
-        let mut transaction = crate::begin_write(&self.pool).await?;
-        sqlx::query(
-            "INSERT INTO mail_sender_rules (address, category) VALUES (?, ?)
-             ON CONFLICT (address) DO UPDATE SET category = excluded.category",
-        )
-        .bind(&address)
-        .bind(category)
-        .execute(&mut *transaction)
-        .await?;
-        refile_sender(&mut transaction, &address, category).await?;
-        transaction.commit().await?;
-        Ok(())
-    }
-
-    /// Forgets the rule for this sender (an undo, when there was none), putting the threads
-    /// already stored back under `category`.
-    pub async fn clear_sender_rule(&self, address: &str, category: &str) -> Result<(), StoreError> {
-        let address = address.to_lowercase();
-        let mut transaction = crate::begin_write(&self.pool).await?;
-        sqlx::query("DELETE FROM mail_sender_rules WHERE address = ?")
-            .bind(&address)
-            .execute(&mut *transaction)
-            .await?;
-        refile_sender(&mut transaction, &address, category).await?;
-        transaction.commit().await?;
-        Ok(())
     }
 
     /// Stores a message in its thread, creating the thread block if needed. `None` when the

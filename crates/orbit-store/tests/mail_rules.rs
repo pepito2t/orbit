@@ -314,11 +314,6 @@ async fn a_rule_does_all_its_actions_on_the_matching_message_only() {
 #[tokio::test]
 async fn a_rule_has_the_last_word_over_the_senders_category() {
     let (store, account) = setup().await;
-    store
-        .mail()
-        .set_sender_rule("ana@x.ch", "noise")
-        .await
-        .unwrap();
     let important = MailRule {
         subject: "urgent".into(),
         category: Some("signal".into()),

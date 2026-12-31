@@ -12,36 +12,23 @@ pub struct ScannedFile {
     pub modified_ms: i64,
 }
 
-/// Every file of one of `kinds` under `root`, skipping hidden entries (`.obsidian`, `.trash`,
-/// `.git`…) and `node_modules`. Symlinked files are listed when they point inside `root`;
-/// symlinked folders are not followed, so a link loop cannot hang the scan.
-pub fn scan_files(root: &Path, kinds: &[FileKind]) -> io::Result<Vec<ScannedFile>> {
-    scan(root, kinds, &mut |_, error| Err(error))
+fn or_skip<T>(
+    result: io::Result<T>,
+    path: &Path,
+    skipped: &mut dyn FnMut(&Path, io::Error),
+) -> Option<T> {
+    result.map_err(|error| skipped(path, error)).ok()
 }
 
-/// Like `scan_files`, but a subfolder or file that cannot be read is handed to `skipped` and
-/// left out: only an unreadable `root` fails.
+/// Every file of one of `kinds` under `root`, skipping hidden entries (`.obsidian`, `.trash`,
+/// `.git`…) and `node_modules`. Symlinked files are listed when they point inside `root`;
+/// symlinked folders are not followed, so a link loop cannot hang the scan. A subfolder or file
+/// that cannot be read is handed to `skipped` and left out: only an unreadable `root` fails.
 pub fn scan_readable_files(
     root: &Path,
     kinds: &[FileKind],
     skipped: &mut dyn FnMut(&Path, io::Error),
 ) -> io::Result<Vec<ScannedFile>> {
-    scan(root, kinds, &mut |path, error| {
-        skipped(path, error);
-        Ok(())
-    })
-}
-
-type OnError<'a> = dyn FnMut(&Path, io::Error) -> io::Result<()> + 'a;
-
-fn or_skip<T>(result: io::Result<T>, path: &Path, on_error: &mut OnError) -> io::Result<Option<T>> {
-    match result {
-        Ok(value) => Ok(Some(value)),
-        Err(error) => on_error(path, error).map(|()| None),
-    }
-}
-
-fn scan(root: &Path, kinds: &[FileKind], on_error: &mut OnError) -> io::Result<Vec<ScannedFile>> {
     let real_root = fs::canonicalize(root)?;
     let mut found = Vec::new();
     let mut pending = vec![root.to_path_buf()];
@@ -49,13 +36,13 @@ fn scan(root: &Path, kinds: &[FileKind], on_error: &mut OnError) -> io::Result<V
         let entries = if dir == root {
             fs::read_dir(&dir)?
         } else {
-            let Some(entries) = or_skip(fs::read_dir(&dir), &dir, on_error)? else {
+            let Some(entries) = or_skip(fs::read_dir(&dir), &dir, skipped) else {
                 continue;
             };
             entries
         };
         for entry in entries {
-            let Some(entry) = or_skip(entry, &dir, on_error)? else {
+            let Some(entry) = or_skip(entry, &dir, skipped) else {
                 continue;
             };
             let name = entry.file_name();
@@ -64,7 +51,7 @@ fn scan(root: &Path, kinds: &[FileKind], on_error: &mut OnError) -> io::Result<V
                 continue;
             }
             let path = entry.path();
-            let Some(file_type) = or_skip(entry.file_type(), &path, on_error)? else {
+            let Some(file_type) = or_skip(entry.file_type(), &path, skipped) else {
                 continue;
             };
             if file_type.is_dir() {
@@ -90,7 +77,7 @@ fn scan(root: &Path, kinds: &[FileKind], on_error: &mut OnError) -> io::Result<V
                 {
                     continue;
                 }
-                let Some(modified_ms) = or_skip(modified, &path, on_error)? else {
+                let Some(modified_ms) = or_skip(modified, &path, skipped) else {
                     continue;
                 };
                 found.push(ScannedFile {
@@ -203,6 +190,10 @@ pub fn write_atomic(path: &Path, contents: &str) -> io::Result<i64> {
 mod tests {
     use super::*;
 
+    fn scanned(root: &Path, kinds: &[FileKind]) -> io::Result<Vec<ScannedFile>> {
+        scan_readable_files(root, kinds, &mut |path, error| panic!("{path:?}: {error}"))
+    }
+
     fn temp_vault() -> std::path::PathBuf {
         let dir = std::env::temp_dir().join(format!("orbit-vault-{}", orbit_core::Uuid::now_v7()));
         fs::create_dir_all(dir.join("Projets/Archive")).unwrap();
@@ -220,7 +211,7 @@ mod tests {
     #[test]
     fn finds_markdown_files_and_skips_hidden_ones() {
         let dir = temp_vault();
-        let paths: Vec<String> = scan_files(&dir, &[FileKind::Markdown])
+        let paths: Vec<String> = scanned(&dir, &[FileKind::Markdown])
             .unwrap()
             .into_iter()
             .map(|file| file.rel_path)
@@ -239,7 +230,7 @@ mod tests {
         std::os::unix::fs::symlink(dir.join("Projets/Plan.md"), dir.join("Lien.md")).unwrap();
         std::os::unix::fs::symlink(dir.join("Projets"), dir.join("Dossier lié")).unwrap();
         std::os::unix::fs::symlink(dir.join("Absent.md"), dir.join("Cassé.md")).unwrap();
-        let paths: Vec<String> = scan_files(&dir, &[FileKind::Markdown])
+        let paths: Vec<String> = scanned(&dir, &[FileKind::Markdown])
             .unwrap()
             .into_iter()
             .map(|file| file.rel_path)
@@ -261,7 +252,7 @@ mod tests {
         let dir = temp_vault();
         fs::write(dir.join("Projets/Tâches.base"), "views: []").unwrap();
         fs::write(dir.join("Budget.csv"), "a,b").unwrap();
-        let paths: Vec<String> = scan_files(&dir, &FileKind::PLAIN)
+        let paths: Vec<String> = scanned(&dir, &FileKind::PLAIN)
             .unwrap()
             .into_iter()
             .map(|file| file.rel_path)
@@ -332,7 +323,7 @@ mod tests {
         fs::write(outside.join(".bashrc.md"), "keep").unwrap();
         std::os::unix::fs::symlink(outside.join(".bashrc.md"), dir.join("Idees.md")).unwrap();
         std::os::unix::fs::symlink(&outside, dir.join("Dehors")).unwrap();
-        let paths: Vec<String> = scan_files(&dir, &[FileKind::Markdown])
+        let paths: Vec<String> = scanned(&dir, &[FileKind::Markdown])
             .unwrap()
             .into_iter()
             .map(|file| file.rel_path)
